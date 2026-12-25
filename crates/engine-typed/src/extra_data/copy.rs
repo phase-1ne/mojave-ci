@@ -33,6 +33,7 @@ const NAME_COMPARE_LIST_FOR_CONTAINER: u32 = 0x0101_455c;
 const NAME_COMPARE_LIST: u32 = 0x0101_4588;
 /// The thread's word at +0x294 of the TLS block whose bit 2 `RemoveNonPersistentCellData` tests.
 const THREAD_FLAGS: u32 = 0x294;
+
 /// The copies of the word at +0xc (`list.Setter(word)`): this family's setters as typed calls, the
 /// others by address. False for a type with no such setter.
 fn copy_word(e: &mut Engine, list: u32, kind: u8, extra: u32) -> bool {

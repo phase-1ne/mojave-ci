@@ -4,8 +4,8 @@
 //!
 //! **Native.** The constructor runs `TESForm`'s (this family's typed call), stores the vtable,
 //! constructs the editor id string, sets the type to `'s'`, the value to 0.0 and the form type to
-//! 6. The record functions call `TESForm`'s chunk functions (this family's typed calls) and keep the
-//! vtable slots. The copy and compare cast with `__RTDynamicCast` by address, call `TESForm`'s
+//! 6. The record functions call `TESForm`'s chunk functions (this family's typed calls) and keep
+//! the vtable slots. The copy and compare cast with `__RTDynamicCast` by address, call `TESForm`'s
 //! component copy and compare (this family's), and move the type and value through the global's
 //! getters as the exe does. The condition functions walk the player's lists through the leaves,
 //! with the x87 arithmetic of the exe's order.

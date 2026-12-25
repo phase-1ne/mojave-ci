@@ -9317,6 +9317,7 @@ pub fn next_matching_word(e: &mut Engine, this: Ptr, key: u32, cursor: u32) -> u
         }
     })
 }
+
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
         entry!(

@@ -77,6 +77,7 @@ const VTABLE_EXTRA_TYPE_92: u32 = 0x0101_4458;
 /// `operator delete` (`cdecl(block)`); the reference lists' destructors are a typed call into the
 /// extra data family.
 const OPERATOR_DELETE: u32 = 0x0040_1030;
+
 // ---- What the operations share --------------------------------------------------------------
 
 /// The extra data lock taken (`0040fbf0`) under `name`.

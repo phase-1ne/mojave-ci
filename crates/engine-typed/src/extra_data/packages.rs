@@ -25,6 +25,7 @@ const KIND_OWNERSHIP: u8 = 0x21;
 const KIND_LEVELED_ITEM: u8 = 0x2f;
 const KIND_PLAYER_CRIME_LIST: u8 = 0x35;
 const KIND_ENABLE_STATE_PARENT: u8 = 0x37;
+
 /// The constructors (other units') the setters build their extra data with (`thiscall(block, ...)`).
 const EXTRA_TRESPASS_PACKAGE_INIT: u32 = 0x0043_28d0;
 const EXTRA_PLAYER_CRIME_LIST_INIT: u32 = 0x0043_2aa0;

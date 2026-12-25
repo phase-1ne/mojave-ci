@@ -13440,8 +13440,8 @@ fn xs_clean_up_loaded() {
     .assert_same();
 }
 
-/// [`xs_world`]'s buffered world with a time-left extra data (type 0x27) at the list's head that the
-/// buffer's save kind lets through.
+/// [`xs_world`]'s buffered world with a time-left extra data (type 0x27) at the list's head that
+/// the buffer's save kind lets through.
 fn xs_time_left_world(e: &mut Engine, seed: u32) -> [u32; 3] {
     let [list, first, buffer] = xs_world(e, seed, true);
     let mut d = Draw(seed ^ 0x0042_7f30);

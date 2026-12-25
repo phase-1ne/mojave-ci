@@ -10941,6 +10941,8 @@ mod tests {
         assert_eq!(calls_to(&log, 0x006f_cdb0), vec![vec![0x7001, pos]]);
         // The interior is detached; the cell test (`00454bd0` false) unloads it.
         assert_eq!(calls_to(&log, CELL_DETACH), vec![vec![0x6200, 1]]);
+        // The loaded interior cell is cleared (`008d7dc0` with 0).
+        assert_eq!(calls_to(&log, 0x008d_7dc0), vec![vec![tes.addr(), 0]]);
         let handler: u32 = e.global(DATA_HANDLER);
         assert_eq!(calls_to(&log, 0x0046_2290), vec![vec![handler, 0x6200]]);
         assert_eq!(e.get(tes, TES::iSaveGridX), 0x7fff_ffff);

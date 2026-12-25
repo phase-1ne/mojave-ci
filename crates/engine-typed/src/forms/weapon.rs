@@ -952,6 +952,7 @@ fn vector_words(e: &Engine, pointer: u32) -> [u32; 3] {
         e.mem.u32(pointer + 8),
     ]
 }
+
 /// `BGSEntryPoint::HandleEntryPoint` (Xbox PDB), `cdecl` (entry point,
 /// actor, item, pointer to the value).
 const HANDLE_ENTRY_POINT: u32 = 0x005e_58f0;
