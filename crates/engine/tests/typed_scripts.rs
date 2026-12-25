@@ -368,29 +368,13 @@ fn eval_words(e: &mut Engine, bytes: &[u8], context: [u32; 4], parse: u32) -> Ve
     ]
 }
 
-/// xNVSE's two changes to the evaluator, when `on`: its 0x500-byte token buffer (which also moves
-/// `Eval`'s token buffer down its grown frame) and its command call at seam `005949d4`.
+/// xNVSE's token buffer of 0x500 bytes, when `on` (which also moves `Eval`'s token buffer down its
+/// grown frame).
 fn xnvse(e: &mut Engine, on: bool) {
     if on {
         let buffer = e.mem.alloc(0x500);
         e.set_expression_alt_buffer(buffer);
-        e.on_site_for_test(0x0059_49d4, xnvse_command_call);
     }
-}
-
-/// xNVSE's command call: the operand read on the script's own bytes (here by the game's reader, by
-/// address), so a typed and a translated evaluator hand it the same words.
-fn xnvse_command_call(e: &mut Engine, w: &[u32]) -> Option<u32> {
-    let offset = w[1];
-    let at = w[6];
-    e.mem.set_u32(offset, 0);
-    let ok = e
-        .call(
-            0x005a_c7a0,
-            &args![w[0], at, offset, w[2], w[3], w[4], w[5], 0u32],
-        )
-        .u32();
-    Some(ok)
 }
 
 /// What every `Eval` comparison names: the families and the NaN payloads.

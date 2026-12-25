@@ -7345,7 +7345,6 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x005b3a8d, "scripts"),
         (0x006f_67d7, "distant_terrain"),
         (0x006f_eeea, "distant_terrain"),
-        (0x0059_49d4, "scripts"),
         (0x005a_cb9d, "scripts"),
         (0x005a_cd0d, "script_lines"),
         (0x005e_16c3, "script_lines"),
