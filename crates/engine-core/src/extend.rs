@@ -6,8 +6,8 @@
 //! xNVSE changes the exe in two ways that the port cannot copy as byte writes: it detours a
 //! function's entry to its own code, which then runs the original (`Hooks_Other.cpp`: the script
 //! context pushed around `ScriptRunner::Run` `005e0d20`), and it patches an instruction inside a
-//! function (`Hooks_Gameplay.cpp`: the main-loop call at `0086B386`). The first is a wrap, the
-//! second a seam.
+//! function (the call at `005AEBB1` in the script compiler). The first is a wrap, the second a
+//! seam.
 //!
 //! Both are fixed at build time: every address that may be wrapped and every seam is a row of a
 //! static table here ([`WRAPS`], [`SITES`]) that lists its owners in the order they run (fix
@@ -122,12 +122,6 @@ const LOD_FIXES: &[Owner] = &[Owner::Row("NV_LOD_FIXES_INSTALLED")];
 /// address; xNVSE detours its entry (`Hooks_Other.cpp`, `Hooks_Script.cpp` (xNVSE)). An import
 /// slot is registered by the platform layer, as Windows' loader fills it; xNVSE writes the slot.
 pub const WRAPS: &[Entry] = &[
-    // ScriptEventList destructor: the string and array variables an event list holds are freed.
-    Entry {
-        addr: 0x0041_af70,
-        owners: NVSE,
-        step: "I-5",
-    },
     // TESObjectCELL::SetState: cell attach and detach events.
     Entry {
         addr: 0x0045_12a0,
@@ -528,12 +522,6 @@ pub const SITES: &[Entry] = &[
         owners: NVSE,
         step: "I-9",
     },
-    // main: the extender's tick, in place of the call to 0043c4b0, before Main::OnIdle.
-    Entry {
-        addr: 0x0086_b386,
-        owners: NVSE,
-        step: "I-5",
-    },
     // Main::OnIdle_UpdateImageSpace 0086fd90: OnRemoveIMOD, an instance that ran out.
     Entry {
         addr: 0x0086_fe75,
@@ -720,8 +708,8 @@ impl WrapSlot {
 /// ```compile_fail
 /// use engine_core::extend::{Owner, SiteSlot};
 /// engine_core::assemble!();
-/// // No fix row is an owner of the tick.
-/// const NOT_LISTED: SiteSlot = SiteSlot::new(Owner::Row("a.row"), 0x0086_b386);
+/// // The fix row `a.row` is no owner of the LOD block's prepare.
+/// const NOT_LISTED: SiteSlot = SiteSlot::new(Owner::Row("a.row"), 0x006f_67d7);
 /// fn main() {
 ///     let _ = NOT_LISTED;
 /// }
@@ -730,9 +718,9 @@ impl WrapSlot {
 /// ```
 /// use engine_core::extend::{Owner, SiteSlot};
 /// engine_core::assemble!();
-/// const TICK: SiteSlot = SiteSlot::new(Owner::Nvse, 0x0086_b386);
+/// const PREPARE: SiteSlot = SiteSlot::new(Owner::Row("NV_LOD_FIXES_INSTALLED"), 0x006f_67d7);
 /// fn main() {
-///     assert_eq!(TICK.addr(), 0x0086_b386);
+///     assert_eq!(PREPARE.addr(), 0x006f_67d7);
 /// }
 /// ```
 #[derive(Debug, Clone, Copy)]
@@ -1958,9 +1946,9 @@ mod tests {
     #[test]
     fn a_seam_with_no_handler_changes_nothing() {
         let mut e = engine();
-        assert_eq!(e.site(0x0086_b386, &[1, 2]), None);
+        assert_eq!(e.site(0x006f_67d7, &[1, 2]), None);
         assert_eq!(e.site(AT, &[1]), None);
-        assert!(e.site_owners(0x0086_b386).is_empty());
+        assert!(e.site_owners(0x006f_67d7).is_empty());
     }
 
     /// Handlers run rows first, then nvse, whatever order they were registered in; the first that
@@ -1981,16 +1969,16 @@ mod tests {
         assert_eq!(e.site(AT, &[0]), None);
         assert_eq!(marks(&e), b"abn");
         // Another seam is untouched.
-        assert_eq!(e.site(0x0086_b386, &[0]), None);
+        assert_eq!(e.site(0x006f_67d7, &[0]), None);
     }
 
     #[test]
     #[should_panic(expected = "has a handler at this seam already")]
     fn a_seam_slot_takes_one_handler() {
         let mut e = engine();
-        const TICK: SiteSlot = SiteSlot::new(Owner::Nvse, 0x0086_b386);
-        e.on_site(TICK, nvse_site);
-        e.on_site(TICK, nvse_site);
+        const PREPARE: SiteSlot = SiteSlot::new(Owner::Row("NV_LOD_FIXES_INSTALLED"), 0x006f_67d7);
+        e.on_site(PREPARE, row_a);
+        e.on_site(PREPARE, row_a);
     }
 
     /// xNVSE's expression token buffer: 0 until a built-in sets it, then the same on a real
@@ -2034,7 +2022,6 @@ mod tests {
     #[test]
     fn the_seam_table_lists_the_extender_core_sites() {
         for a in [
-            0x0086_b386,
             0x0059_49d4,
             0x005a_cb9d,
             0x005a_cd0d,
@@ -2044,7 +2031,7 @@ mod tests {
         ] {
             assert!(find(SITES, Owner::Nvse, a).is_some(), "{a:08x}");
         }
-        assert_eq!(SITES.len(), 60);
+        assert_eq!(SITES.len(), 59);
         // LOD Fixes and Improvements' every shape of an object LOD block, its fix row's alone.
         for a in [0x006f_67d7, 0x006f_eeea] {
             assert!(
