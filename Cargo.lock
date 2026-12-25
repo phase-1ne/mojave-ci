@@ -1495,14 +1495,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "nvse"
-version = "0.1.0"
-dependencies = [
- "engine-core",
- "esm",
-]
-
-[[package]]
 name = "objc-sys"
 version = "0.3.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
