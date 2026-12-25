@@ -432,17 +432,6 @@ pub const SITES: &[Entry] = &[
         owners: NVSE,
         step: "I-9",
     },
-    // RepairMenu::DoClick 007b5b40 and RepairServicesMenu::RepairItem 007b7f70: OnRepair.
-    Entry {
-        addr: 0x007b_5cac,
-        owners: NVSE,
-        step: "I-12",
-    },
-    Entry {
-        addr: 0x007b_800e,
-        owners: NVSE,
-        step: "I-12",
-    },
     // The form extra data detour in 00867f90 (FormExtraData; for now the cells whose references
     // all loaded).
     Entry {
@@ -1944,7 +1933,7 @@ mod tests {
         ] {
             assert!(find(SITES, Owner::Nvse, a).is_some(), "{a:08x}");
         }
-        assert_eq!(SITES.len(), 46);
+        assert_eq!(SITES.len(), 44);
         // LOD Fixes and Improvements' every shape of an object LOD block, its fix row's alone.
         for a in [0x006f_67d7, 0x006f_eeea] {
             assert!(
