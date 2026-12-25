@@ -161,8 +161,9 @@ image! {
 /// command table (opcodes 0x1000 to 0x127f).
 const CONSOLE_COMMANDS: u32 = 0x0118_e8e0;
 const SCRIPT_COMMANDS: u32 = 0x0119_0910;
-/// The opcode word (+8) of the entry just past the console table.
+/// The opcode word (+8) of the entry just past each table.
 const CONSOLE_END_OPCODE: u32 = 0x0119_08f0;
+const SCRIPT_END_OPCODE: u32 = 0x0119_6d18;
 
 /// `BSStringT<char>`: constructor, destructor, `Set(text, length)` and the C-string assign.
 /// The addresses of a compile data's lists: variables (+0x3C), referenced objects (+0x44) and
@@ -609,11 +610,9 @@ pub fn script_compile_data_get_variable(e: &mut Engine, this: Ptr<CompileData>, 
 // Typed from 005aea50
 /// `ScriptCompiler::ScriptCompiler`: checks that the script command table ends with opcode
 /// `0x1280` and the console table with `0x1CD`, reporting each mismatch through `Error`.
-/// Returns `this`. The script table's end and highest opcode are read from
-/// [`Engine::script_tables`] (ADR-0016).
+/// Returns `this`.
 pub fn script_compiler_script_compiler(e: &mut Engine, this: Ptr) -> Ptr {
-    let tables = e.script_tables();
-    if e.mem.u32(tables.end.wrapping_add(8)) != tables.max_opcode {
+    if e.mem.u32(SCRIPT_END_OPCODE) != 0x1280 {
         typed_call!(leaf::FAMILY, 0x0040_fbe0, leaf::nothing(e); words SCRIPT_LIST_INCOMPLETE);
     }
     if e.mem.u32(CONSOLE_END_OPCODE) != 0x1cd {
