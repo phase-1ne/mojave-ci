@@ -9044,8 +9044,6 @@ pub fn start_choose_main_menu(e: &mut Engine) {
         0x007d_0b90,
         crate::interface::fields::startmenu_write_u8_at_2(e, crate::word_as(Ptr::<()>::new(main)))
     );
-
-    e.site(0x007d_0b17, &[]);
     let texture_owner = e.global::<u32>(TEXTURE_OWNER);
     engine_core::typed_call!(crate::cell_refs::FAMILY, 0x0045_7d70, crate::cell_refs::tes_p2::fn_00457d70(e, crate::word_as(texture_owner), 1u8, engine_core::Ptr::new(0), 0u8); words texture_owner, 1u32, 0u32, 0u32);
     e.with_stack(0x40, |e, name| {
@@ -9102,8 +9100,6 @@ pub fn hide_menu_models(e: &mut Engine) {
         0x005b_6cb0,
         crate::scripts::fields::tesscriptfunctions_write_u8_at_1(e, crate::word_as(main))
     );
-
-    e.site(0x007d_0c3e, &[]);
 }
 
 // Typed from 007d0e40

@@ -7328,9 +7328,6 @@ fn body_calls_site(scan: &SiteScan, start: u32, seam: u32) -> bool {
 fn no_member_of_a_family_on_by_default_holds_a_seam() {
     // Each checked in its typed body (2026-11-25): the `e.site` call at the seam, behind the
     // same extender test as the translation's.
-    /// The loading screen's present notification: neither the translation nor the native calls
-    /// `e.site` there yet (`extend.rs`).
-    const NOT_WIRED: u32 = 0x0071_47c4;
     const KEPT: &[(u32, &str)] = &[
         // Checked 2026-12-22 for the conversions of #69, #103 and #109: each address reaches its
         // `e.site` call under the translation's condition.
@@ -7357,7 +7354,6 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x00847fd9, "save"),
         (0x00848c3c, "save"),
         (0x00848c91, "save"),
-        (0x0087055e, "main"),
         (0x006f_67d7, "distant_terrain"),
         (0x006f_eeea, "distant_terrain"),
         (0x0055_18a5, "game_update"),
@@ -7371,8 +7367,6 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x007b_800e, "interface"),
         (0x0076_717a, "interface"),
         (0x0076_74b0, "interface"),
-        (0x007d_0b17, "interface"),
-        (0x007d_0c3e, "interface"),
         (0x007d_33ce, "interface"),
         (0x0059_49d4, "scripts"),
         (0x005a_cb9d, "scripts"),
@@ -7393,8 +7387,7 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x005c_47b6, "scripts"),
         // The unplaced bodies keep these hooks at the corresponding extension points.
         (0x0057_515a, "forms"), // xNVSE dropped item
-        // xNVSE's hooks in the IK commands and the garbage collector.
-        (0x005b_6ca6, "scripts"),
+        // xNVSE's hook in the garbage collector.
         (0x0086_80a4, "garbage"),
         // The function xNVSE's line reader takes over: the native body asks at the same point as its
         // translation.
@@ -7421,7 +7414,7 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
     }
     let unkept: Vec<_> = found
         .iter()
-        .filter(|(seam, family, _)| *seam != NOT_WIRED && !KEPT.contains(&(*seam, *family)))
+        .filter(|(seam, family, _)| !KEPT.contains(&(*seam, *family)))
         .collect();
     assert!(
         unkept.is_empty(),
