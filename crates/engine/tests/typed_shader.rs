@@ -6701,10 +6701,11 @@ fn active_non_shadow_light_count() {
     .assert_same();
 }
 
-/// `GetNumberofActiveNonShadowLights` (`00b707d0`, typed) with a light without its light data: every
-/// list shape with one light (case word 2: 0 the head, 1 the second, 2 the third) whose `+0xf8` is
-/// null, and the byte the game then reads at `0x30` (page 0, mapped here) clear or set (case word
-/// 3): the typed count takes or passes over that light exactly where the translation does.
+/// `GetNumberofActiveNonShadowLights` (`00b707d0`, typed) with a light without its light data:
+/// every list shape with one light (case word 2: 0 the head, 1 the second, 2 the third) whose
+/// `+0xf8` is null, and the byte the game then reads at `0x30` (page 0, mapped here) clear or set
+/// (case word 3): the typed count takes or passes over that light exactly where the translation
+/// does.
 #[test]
 fn active_non_shadow_light_count_of_a_light_without_data() {
     Diff::new(entry!(
