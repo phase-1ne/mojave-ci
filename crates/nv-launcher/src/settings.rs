@@ -219,7 +219,6 @@ const PLAIN: &[(&str, &str, &str)] = &[
     ("bStripLodWater", "No hidden water under the Strip", "The distant water under the Strip's ground, which is never seen, is no longer made."),
     ("bLODFixesInstalled", "Full distant LOD", "Distant buildings and objects made with LOD generators draw whole, not only the first part of each block, as with LOD Fixes and Improvements."),
     ("bDirectFiles", "More mods and larger files", "The game reads its files directly, without its limits of about 140 plugins and 2 GB for a file or an archive."),
-    ("bNVSEVarSearch", "Script number variable fix", "A script that reads a number variable always looks it up, as with xNVSE; off, it can read an old one the game remembers, as in the original."),
     ("bHavokRefCounts", "No physics wait", "The game no longer waits for the physics step to end each time it takes up or lets go of a physics object, so frames stall less. Still being checked."),
 ];
 
