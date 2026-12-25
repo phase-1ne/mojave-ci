@@ -388,11 +388,18 @@ unfollowed() {
 }
 unfollowed 'a comment counts when the path of what is read is put together' \
     'const R: &str = include_str!(concat!("read", ".rs"));'
-unfollowed 'when a macro passes the path on' \
-    'macro_rules! text { ($f:expr) => { include_str!($f) }; }
-const R: &str = text!("read.rs");'
+printf 'macro_rules! text { ($f:expr) => { include_str!($f) }; }\n' >"$engine/src/passes.rs"
+unfollowed 'when a macro of another file passes the path on' 'const R: &str = text!("read.rs");'
+rm -- "$engine/src/passes.rs"
+unfollowed 'when the file that reads it makes macros' \
+    'macro_rules! own { () => { include_str!("read.rs") }; }'
 unfollowed 'when the string is a raw one' 'const R: &str = include_str!(r"read.rs");'
 unfollowed 'when the file is from elsewhere' 'const R: &str = include_str!("../../../elsewhere.rs");'
+unfollowed 'when the path goes up behind the name of a folder' \
+    'const R: &str = include_str!("part/../read.rs");'
+printf 'const R: &str = include_str!("read.rs");\n' >"$engine/src/part.inc"
+unfollowed 'when a file that is no Rust file reads it' 'include!("part.inc");'
+rm -- "$engine/src/part.inc"
 ln -s read.rs "$engine/src/link.rs"
 unfollowed 'when it is read through a link' 'const R: &[u8] = include_bytes!("link.rs");'
 rm -- "$engine/src/link.rs"
