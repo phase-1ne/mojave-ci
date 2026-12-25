@@ -11972,16 +11972,11 @@ impl Activation {
         let player = Self::player(e);
         let (a, t) = (self.activator, self.target);
 
-        let teammate = match e.site(0x0060_7c8e, &[t]) {
-            Some(answer) => answer & 0xff != 0,
-            None => {
-                (engine_core::typed_call!(
-                    crate::ai::FAMILY,
-                    0x0056_6950,
-                    crate::ai::movement::is_player_teammate(e, crate::word_as(t))
-                ) != 0)
-            }
-        };
+        let teammate = engine_core::typed_call!(
+            crate::ai::FAMILY,
+            0x0056_6950,
+            crate::ai::movement::is_player_teammate(e, crate::word_as(t))
+        ) != 0;
         if teammate && self.activator_ref == player {
             if engine_core::typed_call!(crate::interface::FAMILY, 0x0075_4d90, crate::interface::companion_wheel_menu::companion_wheel_menu_get_should_companion_wheel_open(e, crate::word_as(t))) {
                 self.queue_menu(e, 8, self.target_ref, 0, 0, 0);

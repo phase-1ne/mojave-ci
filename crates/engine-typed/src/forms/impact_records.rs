@@ -1285,7 +1285,6 @@ fn expel_from_node(e: &mut Engine, this: Ptr<TesObjectWeap>, actor: Ptr, node: u
     }
 
     let first_person_player = actor.addr() == player
-        && !player_casing_path_skipped(e)
         && engine_core::typed_call!(
             crate::game_update::FAMILY,
             0x004e_af60,
@@ -1796,11 +1795,6 @@ fn part_differs(e: &mut Engine, part: u32, other: u32) -> bool {
 
 fn player(e: &Engine) -> Ptr {
     e.global(PLAYER_REFERENCE)
-}
-
-fn player_casing_path_skipped(e: &mut Engine) -> bool {
-    e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0
-        && e.site(0x0052_51a3, &[]).is_some()
 }
 
 pub(crate) fn random(e: &mut Engine) -> u32 {

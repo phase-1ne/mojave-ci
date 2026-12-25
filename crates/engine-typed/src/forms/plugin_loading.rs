@@ -4261,9 +4261,6 @@ fn open_with_scratch(
         )
     );
 
-    if e.jip_patches() & engine_core::extend::jip_patches::INSTALLED != 0 {
-        e.site(0x0047_0d56, &[this.addr(), file_name.addr()]);
-    }
     engine_core::typed_call!(
         crate::crt::FAMILY,
         0x0040_6d30,
@@ -7907,10 +7904,6 @@ pub fn tes_file(
     );
     e.set(this, TESFile::bCached, false);
     e.set(this, TESFile::bCloseFileOverride, false);
-
-    if e.jip_patches() & engine_core::extend::jip_patches::INSTALLED != 0 {
-        e.site(0x0047_079d, &[this.addr()]);
-    }
     e.set(this, TESFile::pDecompressedFormBuffer, Ptr::NULL);
     e.set(this, TESFile::iDecompressedFormBufferSize, 0);
     e.set(this, TESFile::m_firstCellOffset, 0);
