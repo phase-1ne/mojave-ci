@@ -7263,9 +7263,7 @@ fn called_names(body: &str) -> std::collections::HashSet<&str> {
 /// Whether the typed body of `start` (its text from its `Typed from` mark to the next mark) calls
 /// `e.site` at `seam`: with the address or a constant holding it, or through a function of the
 /// family's sources that calls `e.site`, or a function that does, and is given the address or
-/// holds it, or
-/// through a table of the family's sources with a row `site: <seam>,` that the code reads as
-/// `e.site(spec.site, ..)`. Comments don't count: the text read is each line's code up to its `//`.
+/// holds it. Comments don't count: the text read is each line's code up to its `//`.
 fn body_calls_site(scan: &SiteScan, start: u32, seam: u32) -> bool {
     let mut names = vec![
         format!("0x{:04x}_{:04x}", seam >> 16, seam & 0xffff),
@@ -7276,17 +7274,10 @@ fn body_calls_site(scan: &SiteScan, start: u32, seam: u32) -> bool {
             names.push(name.clone());
         }
     }
-    let in_table = |n: &String| {
-        scan.sources
-            .iter()
-            .any(|source| bare_code(source).contains(&format!("site:{n},")))
-    };
     let calls_site = |text: &str| {
-        names.iter().any(|n| {
-            text.contains(&format!(".site({n},"))
-                || (text.contains(".site(spec.site,") && in_table(n))
-                || text.contains(&format!(".site({n})"))
-        })
+        names
+            .iter()
+            .any(|n| text.contains(&format!(".site({n},")) || text.contains(&format!(".site({n})")))
     };
     let mark = format!("Typed from {start:08x}");
     let Some(body) = scan.sources.iter().find_map(|text| {
@@ -7407,8 +7398,8 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         // xNVSE's hooks in the IK commands and the garbage collector.
         (0x005b_6ca6, "scripts"),
         (0x0086_80a4, "garbage"),
-        // The functions a script extender or a game patch takes over or joins: each native body asks at
-        // the same point as its translation.
+        // The function xNVSE's line reader takes over: the native body asks at the same point as its
+        // translation.
         (0x005a_f3f0, "wrapped"),
     ];
     let e = Engine::new_untyped_for_test();
@@ -7422,8 +7413,7 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
     }
     let mut found = Vec::new();
     for site in engine_core::extend::all_sites() {
-        // Back as far as the longest member holding a seam reaches (`LoadGame_ov2`, `00428150`, holds
-        // JIP's `0x42C328` 0x41d8 bytes in).
+        // Back as far as a member holding a seam may reach.
         let holder = (0..0x8000u32)
             .map(|back| site.addr.wrapping_sub(back))
             .find(|&start| e.is_translated(start));

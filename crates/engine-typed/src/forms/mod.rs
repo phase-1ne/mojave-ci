@@ -41,9 +41,8 @@
 //! - [`queued_maps`]: the lock-free maps' scalar deleting destructors in the run after the string,
 //!   the queued task pointer's release and the map iterator's flag test.
 //! - [`object`]: every function of `TESObject`'s unit but `TESObject::IsMarker` (`0050f9e0`):
-//!   `TESObject`'s and the bound objects' constructors and destructors, the
-//!   `OBND` box (its points, size, save and load), `Clone3D`, the model registration and the scaled
-//!   model name.
+//!   `TESObject`'s and the bound objects' constructors and destructors, the `OBND` box (its
+//!   points, size, save and load), `Clone3D`, the model registration and the scaled model name.
 //! - [`package_list`]: the package list's functions (`PackageList`'s unit and the units beside it):
 //!   the destructor, clear, append, copy and compare, `InitItem`, the schedule window,
 //!   `FindCurrentPackage` and the missed packages' walk and sort, and the missable flag's test.

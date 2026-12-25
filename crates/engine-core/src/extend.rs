@@ -728,8 +728,8 @@ impl Slot {
     }
 }
 
-/// An owner's wrap at an address of [`WRAPS`]. Made in a
-/// `const`, an address or owner the tables do not list is a build error:
+/// An owner's wrap at an address of [`WRAPS`]. Made in a `const`, an address or owner the table
+/// does not list is a build error:
 ///
 /// ```compile_fail
 /// use engine_core::extend::{Owner, WrapSlot};
@@ -769,8 +769,8 @@ impl WrapSlot {
     }
 }
 
-/// An owner's handler at a seam of [`SITES`]. Made in a
-/// `const`, a seam or owner the tables do not list is a build error:
+/// An owner's handler at a seam of [`SITES`]. Made in a `const`, a seam or owner the table does
+/// not list is a build error:
 ///
 /// ```compile_fail
 /// use engine_core::extend::{Owner, SiteSlot};

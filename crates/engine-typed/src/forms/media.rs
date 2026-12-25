@@ -156,7 +156,7 @@ pub fn controller_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> 
     this
 }
 
-/// `00595560`'s address: the list pick, called by address (`overridable.tsv`).
+/// `00595560`'s address: the list pick, the wrapped family's, called by address.
 const PICK_MEDIA_SET: u32 = 0x0059_5560;
 
 /// Drops the current entry: `00595cb0` on `+0x50` when it is set, then `+0x50` = 0.
