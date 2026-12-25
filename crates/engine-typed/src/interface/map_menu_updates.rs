@@ -1447,20 +1447,6 @@ fn play_note(e: &mut Engine, this: Ptr<MapMenu>, note: u32, handle: u32) {
     }
 }
 
-/// The sound flags of a conversation note's voice line: the exe's `PUSH 0x105` (`0x7974C9`).
-/// JIP's `bVoiceModulationFix` (group GE's row O13: `SafeWrite8(0x7974CC, 8)`, the flags'
-/// third byte, so 0x80105) is asked only with that switch's bit; no answer keeps 0x105.
-fn note_voice_flags(e: &mut Engine) -> u32 {
-    let flags = 0x105u32;
-    if e.jip_patches() & engine_core::extend::jip_patches::VOICE_MODULATION_FIX != 0 {
-        e.site(JIP_NOTE_VOICE_FLAGS, &[flags]).unwrap_or(flags)
-    } else {
-        flags
-    }
-}
-
-/// JIP's O13 seam in the note's voice line (the `PUSH 0x105` operand's third byte).
-const JIP_NOTE_VOICE_FLAGS: u32 = 0x0079_74cc;
 /// JIP's G87 seam (`RefreshMapMenuHook`, a jump at `0x79DF73`) in
 /// [`map_menu_add_map_icons`]: before the map tile is centred.
 const JIP_MAP_SKIP_CENTRING: u32 = 0x0079_df73;
@@ -1666,11 +1652,10 @@ fn run_note_conversation(e: &mut Engine, this: Ptr<MapMenu>, note: u32, handle: 
                 )
                 .into_ret()
                 .u32();
-                let flags = note_voice_flags(e);
                 let found = e
                     .call(
                         AUDIO_SOUND_BY_FILENAME,
-                        &args![audio, temp, file_name, flags, 0u32],
+                        &args![audio, temp, file_name, 0x105u32, 0u32],
                     )
                     .u32();
                 typed_call!(
