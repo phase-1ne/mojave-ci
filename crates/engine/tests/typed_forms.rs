@@ -6694,12 +6694,10 @@ fn assert_direct_each_run_beside_casts(report: &engine_core::typed::diff::Report
 
 // ---- TESObject's unit: the debug-heap string (`debug_string`) and the object classes (`object`) ----
 
-/// The unit's answer words (one per callee in [`OB_ANSWERED`]); what the JIP LN seam answers and
-/// was given; the word the model loader's find puts in the model holder; the object a throw throws;
-/// a vtable whose slot 0x14c holds `Clone3D` itself.
+/// The unit's answer words (one per callee in [`OB_ANSWERED`]); the word the model loader's find
+/// puts in the model holder; the object a throw throws; a vtable whose slot 0x14c holds `Clone3D`
+/// itself.
 const OB_ANSWERS: u32 = 0x0320_0000;
-const OB_SEAM: u32 = 0x0320_1f00;
-const OB_SEAM_SEEN: u32 = 0x0320_1f04;
 const OB_FIND: u32 = 0x0320_1f10;
 const OB_THROWN: u32 = 0x0320_1f20;
 const OB_CLONE_VTABLE: u32 = 0x0320_1800;
@@ -6839,13 +6837,6 @@ fn ob_scale(e: &mut Engine, a: &[u32]) -> Ret {
         edx: 0,
         st0: e.mem.f64(a[0] + OB_SCALE_AT),
     }
-}
-
-/// The JIP LN seam's handler: notes the three words and answers [`OB_SEAM`].
-fn ob_seam(e: &mut Engine, a: &[u32]) -> Option<u32> {
-    let seen = a[0] ^ a[1].rotate_left(8) ^ a[2].rotate_left(16);
-    e.mem.set_u32(OB_SEAM_SEEN, seen);
-    Some(e.mem.u32(OB_SEAM))
 }
 
 /// The world of the unit's cases: the shared one, the unit's globals and read-only doubles, the
@@ -7759,8 +7750,6 @@ fn ob_clone_3d() {
             Input::Of(&[0, 1, 2]),
             // The deep copy flag.
             Input::Flag,
-            // JIP LN: off; on, its seam answering 0; answering 1.
-            Input::Of(&[0, 1, 2]),
             // The form type.
             Input::Of(&[0x15, 0x2b, 0x1c, 0x23, 0x28, 0x29, 0x2a, 0x33, 0x51, 0x20]),
             // The checks' answers, a bit each; the last three words make the emittance alone refuse,
@@ -7790,11 +7779,11 @@ fn ob_clone_3d() {
         .setup(|e, case| {
             ob_world(e);
             let this = ob_object(e, VTABLE);
-            e.mem.set_u8(this + 4, case.word(6) as u8);
+            e.mem.set_u8(this + 4, case.word(5) as u8);
             if case.word(0) != 0 {
                 e.mem.set_u32(0x011c_a250, this);
             }
-            let (reference_scale, model_scale) = OB_SCALES[case.word(8) as usize];
+            let (reference_scale, model_scale) = OB_SCALES[case.word(7) as usize];
             let reference = if case.word(1) != 0 {
                 let r = ob_object(e, VTABLE);
                 e.mem.set_f64(r + OB_SCALE_AT, reference_scale);
@@ -7817,12 +7806,7 @@ fn ob_clone_3d() {
                 }
             };
             e.mem.set_u32(SLOT_ANSWERS + 0x174, source);
-            if case.word(5) != 0 {
-                e.set_jip_patches(engine_core::extend::jip_patches::INSTALLED);
-                e.mem.set_u32(OB_SEAM, case.word(5) - 1);
-                e.on_site_for_test(0x0050_ef46, ob_seam);
-            }
-            let bits = case.word(7);
+            let bits = case.word(6);
             let bit = |i: u32| (bits >> i) & 1;
             const HAS_TEXTURE_SWAP: u32 = 0x0048_b310;
             for (i, callee) in [
@@ -7877,7 +7861,7 @@ fn ob_clone_3d() {
             let found = ob_object(e, VTABLE);
             e.mem.set_f64(
                 found + OB_SCALE_AT,
-                if case.word(10) == 1 {
+                if case.word(9) == 1 {
                     reference_scale
                 } else {
                     7.0
@@ -7890,8 +7874,8 @@ fn ob_clone_3d() {
             // The helper's copy and the nodes.
             let node = ob_object(e, VTABLE);
             e.mem
-                .set_u32(SLOT_ANSWERS + 0xc, if case.word(9) == 1 { 0 } else { node });
-            let copy = if case.word(9) == 2 {
+                .set_u32(SLOT_ANSWERS + 0xc, if case.word(8) == 1 { 0 } else { node });
+            let copy = if case.word(8) == 2 {
                 0
             } else {
                 ob_object(e, VTABLE)
@@ -7907,8 +7891,8 @@ fn ob_clone_3d() {
             // The model loader's find and add, the model's constructor and the names.
             let held = ob_object(e, VTABLE);
             e.mem
-                .set_u32(OB_FIND, if case.word(10) != 0 { held } else { 0 });
-            set_ob_answer(e, 0x0044_7010, case.word(11));
+                .set_u32(OB_FIND, if case.word(9) != 0 { held } else { 0 });
+            set_ob_answer(e, 0x0044_7010, case.word(10));
             let created = ob_object(e, VTABLE);
             set_ob_answer(e, 0x0043_abf0, created);
             set_ob_answer(e, 0x0055_d520, 0x0101_5555);
