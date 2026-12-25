@@ -935,7 +935,6 @@ const FORM_TYPE_GMST: u32 = 0x03;
 const FORM_TYPE_GRUP: u32 = 0x02;
 const FORM_TYPE_IDLE: u32 = 0x48;
 const FORM_TYPE_LAND: u32 = 0x42;
-const FORM_TYPE_LIGHT: u8 = 0x1e;
 const FORM_TYPE_NAME_TABLE: u32 = 0x0118_7004;
 const FORM_TYPE_NAVI: u32 = 0x38;
 const FORM_TYPE_NAV_MESH: u32 = 0x43;
@@ -6393,14 +6392,6 @@ pub fn create_form_of_type(e: &mut Engine, form_type: u8) -> Ptr {
                 ALIGNED_NEW
             } else {
                 HANDLER_OPERATOR_NEW
-            };
-
-            let size = if form_type == FORM_TYPE_LIGHT
-                && e.jip_patches() & engine_core::extend::jip_patches::INSTALLED != 0
-            {
-                e.site(0x0046_5488, &[]).unwrap_or(size)
-            } else {
-                size
             };
             let memory = e.call(allocator, &args![size]).u32();
             let object = if memory == 0 {
