@@ -7363,9 +7363,6 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x005a_cd0d, "script_lines"),
         (0x005e_16c3, "script_lines"),
         (0x005e_2329, "script_lines"),
-        (0x0088_caeb, "ai"),
-        (0x0088_cb97, "ai"),
-        (0x0088_cd11, "ai"),
         (0x0057_1090, "refr_3d"),
         (0x0057_10ac, "refr_3d"),
         // The seams inside members this train's batches converted: each typed body keeps its

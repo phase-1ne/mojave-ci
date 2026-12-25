@@ -445,23 +445,6 @@ pub const SITES: &[Entry] = &[
         owners: NVSE,
         step: "I-9",
     },
-    // Actor::EquipObject 0088c830's three calls to Actor::AddWornItem: no OnActorEquip from the
-    // mark while they run (xNVSE's g_inActivateItemInInventory).
-    Entry {
-        addr: 0x0088_caeb,
-        owners: NVSE,
-        step: "I-9",
-    },
-    Entry {
-        addr: 0x0088_cb97,
-        owners: NVSE,
-        step: "I-9",
-    },
-    Entry {
-        addr: 0x0088_cd11,
-        owners: NVSE,
-        step: "I-9",
-    },
 ];
 
 /// Checks a table at build time: addresses in increasing order (each once), at least one owner,
@@ -1933,7 +1916,7 @@ mod tests {
         ] {
             assert!(find(SITES, Owner::Nvse, a).is_some(), "{a:08x}");
         }
-        assert_eq!(SITES.len(), 44);
+        assert_eq!(SITES.len(), 41);
         // LOD Fixes and Improvements' every shape of an object LOD block, its fix row's alone.
         for a in [0x006f_67d7, 0x006f_eeea] {
             assert!(
