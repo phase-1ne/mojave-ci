@@ -5,8 +5,10 @@
 # jumps at translated function entries, a lower bound (named constants and run-time addresses are
 # missed), the wrap reached only through a vtable word (0095d3f0), nv-rs's own fixes
 # preset (crates/host/src/fixes.rs), and the four fixes-preset guards the audit left.
+0041af70	0	YUP,xNVSE
 00446b50	1	nv-rs cell entry waits for its own cell
 00448cc0	0	nv-rs loads finished in small steps
+004512a0	0	xNVSE
 00455490	0	script or frame function
 0045dfe0	1	nv-rs dialogue topic index
 00493800	0	kNVSE
@@ -27,6 +29,7 @@
 00593870	0	script or frame function
 005aa1a0	0	xNVSE
 005ac1e0	0	script or frame function
+005ac750	0	script or frame function
 005ac7a0	0	script or frame function
 005accb0	0	YUP,xNVSE
 005af3f0	0	xNVSE

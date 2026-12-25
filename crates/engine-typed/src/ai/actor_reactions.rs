@@ -20,9 +20,9 @@
 //! calls too (the leaves, the havok flag mask, the AI queries' bytes and package type, the
 //! settings' readers, the player's animation, the extra data, the C runtime's `_strnicmp`, the
 //! scene's children, the folded false answer and word +0xb8, the package's dialogue flag). Every
-//! slot is called through the slot, and every other callee by address, as the exe calls it:
-//! `Script::SetActionFlag` (`005ac750`) among them, and `004bda70` and `008bca90`, the wrapped
-//! family's.
+//! slot is called through the slot, and every other callee by address, as the exe calls it,
+//! among them `Script::SetActionFlag` (`005ac750`), `004bda70` and `008bca90` (the wrapped
+//! family's).
 //!
 //! **Threads and floats.** These run on main and on the AI threads, so the family's row says both.
 //! Most floats here are moved (a slot's or a callee's answer handed back, a cache read and
