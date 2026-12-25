@@ -59,6 +59,7 @@
 #![cfg_attr(test, allow(clippy::useless_vec))]
 
 pub mod dead_lights;
+pub mod software_renderer;
 pub mod units;
 
 pub use engine_core::{

@@ -38,9 +38,9 @@
 //! Run-wide: the row is kept by run (the kernel table's address, `KernelRef::id`), the same in every
 //! thread's engine context.
 
+use crate::run_flag::RunFlag;
 use engine_core::{args, Engine};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 /// `ShadowSceneLight`'s vtable and its `spLight` (+0xf8).
 pub const SHADOW_SCENE_LIGHT_VTABLE: u32 = 0x010b_7eb8;
@@ -59,31 +59,19 @@ const LIST_REMOVE: u32 = 0x00e7_db70;
 /// How many dead entries are printed in a run.
 const PRINTED: u32 = 8;
 
-/// Whether any run has the row on: the one check while none has.
-static ANY: AtomicBool = AtomicBool::new(false);
-/// The runs with the row on (the kernel table's address).
-static RUNS: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+/// The row's switch.
+static GUARD: RunFlag = RunFlag::new();
 /// Dead entries printed so far.
 static SHOWN: AtomicU32 = AtomicU32::new(0);
 
 /// Turns the row on or off for `e`'s run (the host's fixes row; tests).
 pub fn set_guard(e: &Engine, on: bool) {
-    let id = e.kernel.id();
-    let mut runs = RUNS.lock().unwrap_or_else(|p| p.into_inner());
-    runs.retain(|r| *r != id);
-    if on {
-        runs.push(id);
-    }
-    ANY.store(!runs.is_empty(), Relaxed);
+    GUARD.set(e, on);
 }
 
 /// Whether the row is on for `e`'s run.
 pub fn guard_on(e: &Engine) -> bool {
-    ANY.load(Relaxed)
-        && RUNS
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .contains(&e.kernel.id())
+    GUARD.on(e)
 }
 
 /// Whether a light whose `spLight` reads 0 is skipped by the getters, the counts and the pass
@@ -110,7 +98,7 @@ pub fn is_dead(e: &Engine, light: u32) -> bool {
 /// nothing is read; with it off in this run, or no dead entry, nothing is written.
 pub fn sweep(e: &mut Engine, property: u32, geometry: u32) -> bool {
     // No run has the row on: nothing read, what the exe costs.
-    if !ANY.load(Relaxed) {
+    if !GUARD.any() {
         return false;
     }
     let list = property.wrapping_add(LIGHT_LIST);
