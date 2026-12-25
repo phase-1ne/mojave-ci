@@ -5758,7 +5758,6 @@ const BUILT_AROUND_WRAPS: &[&str] = &["script_lines"];
 /// family then goes by address).
 const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
     // Keep host and extender replacements separate from the direct CRT and render families.
-    ("wrapped", 0x0045_12a0),
     ("wrapped", 0x0077_2c30),
     ("wrapped", 0x0077_f420),
     ("wrapped", 0x0077_f490),
