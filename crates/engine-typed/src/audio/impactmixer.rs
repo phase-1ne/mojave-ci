@@ -1149,6 +1149,8 @@ struct WeaponSound {
 
 // Typed from 0083ac30
 /// Unnamed in the engine map: plays a weapon's sounds for `actor` once the record table is reset.
+/// The original's `0x200000` in the flags word before the silenced test (`0083ada6`) is left out:
+/// the word is set again before any read.
 pub fn fn_0083ac30(e: &mut Engine, weapon: u32, actor: u32, object: u32, first_person: u8) {
     if !engine_core::typed_call!(
         crate::main_unit::FAMILY,

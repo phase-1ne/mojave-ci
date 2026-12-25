@@ -1087,7 +1087,9 @@ struct WeaponSound {
 /// and its two handles get the sounds (by file name), the followed object,
 /// priority 1, the position, the volume and play; outside first person the
 /// handles also get min/max distances from the sounds' bytes and the
-/// position again.
+/// position again. The original's `0x200000` in the flags word before the
+/// silenced test (`0083ada6`) is left out: the word is set again before any
+/// read.
 pub fn fn_0083ac30(e: &mut Engine, weapon: u32, actor: u32, object: u32, first_person: u8) {
     if !e.call(0x0083_9da0, &[]).bool() {
         return;
