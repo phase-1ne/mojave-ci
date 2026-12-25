@@ -1924,6 +1924,20 @@ fn idle_controller_state(e: &mut Engine, this: Ptr<InterfaceManager>) {
         let now: u8 = e.global(HAS_360_CONTROLLER);
         e.set_global(LAST_HAS_CONTROLLER, now);
     }
+    // The fixes row "automatic input switching": the prompts set again, as above without the
+    // message, when its selection changed the platform swap's answer (not in the exe).
+    if crate::bs_core::input_switching::prompts_stale(e) {
+        let now: u8 = e.global(HAS_360_CONTROLLER);
+        typed_call!(
+            crate::interface::FAMILY,
+            0x0071_9630,
+            crate::interface::interface_manager_p2::fn_00719630(
+                e,
+                crate::word_as(this),
+                crate::word_as(now as u32)
+            )
+        );
+    }
 }
 
 /// Part of `Idle`: with a controller and no console the cursor tile is
@@ -12237,4 +12251,78 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0071_6b00, fn_00716b00(Ptr<TextEntry>, u32)),
         entry!(0x0071_70a0, fn_007170a0(Ptr<TextEntry>) -> u32),
     ]
+}
+
+#[cfg(test)]
+mod input_switching_tests {
+    use super::*;
+    use crate::bs_core::{input_switching, xcontrols};
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    /// `XInputGetState`'s answer for a pad not connected.
+    const NOT_CONNECTED: u32 = 1167;
+
+    /// An engine with a pad (`connected`) whose buttons are `buttons`' value, a `Controls` object
+    /// with no other device, and the calls of `00719630` counted.
+    fn engine(connected: bool) -> (Engine, u32, Rc<Cell<u16>>, Rc<Cell<u32>>) {
+        let mut e = Engine::new();
+        e.map(0x011d_8000, 0x1000);
+        e.map(0x011f_3000, 0x1000);
+        let controls = e.mem.alloc(0x2000);
+        e.mem.write(controls, &[0; 0x2000]);
+        let buttons = Rc::new(Cell::new(0u16));
+        let pressed = buttons.clone();
+        e.register_double(XINPUT_GET_STATE, move |e, a| {
+            let mut state = [0u8; 16];
+            state[4..6].copy_from_slice(&pressed.get().to_le_bytes());
+            e.mem.write(a[1], &state);
+            (if connected { 0 } else { NOT_CONNECTED }).into_ret()
+        });
+        let refreshes = Rc::new(Cell::new(0));
+        let counted = refreshes.clone();
+        e.register_double(0x0071_9630, move |_, _| {
+            counted.set(counted.get() + 1);
+            Ret::default()
+        });
+        (e, controls, buttons, refreshes)
+    }
+
+    /// The fixes row "automatic input switching" through `Idle`'s controller part: the prompts
+    /// (`00719630`) set again once when the row's selection changes the platform swap's answer,
+    /// pad to keyboard and mouse and back; not again in the next `Idle`; never with the row off,
+    /// and never for a player whose pad is not connected (the answer stays false).
+    #[test]
+    fn idle_sets_the_prompts_again_when_the_row_switches() {
+        let (mut e, controls, buttons, refreshes) = engine(true);
+        let this = Ptr::new(e.mem.alloc(0x580));
+        let idle = |e: &mut Engine, calls: u32| {
+            refreshes.set(0);
+            idle_controller_state(e, this);
+            assert_eq!(refreshes.get(), calls);
+        };
+        idle(&mut e, 0);
+        input_switching::keyboard_mouse_activity(&e);
+        idle(&mut e, 0);
+        input_switching::install(&e);
+        idle(&mut e, 0);
+        input_switching::keyboard_mouse_activity(&e);
+        idle(&mut e, 1);
+        idle(&mut e, 0);
+        buttons.set(1);
+        xcontrols::controls_poll(&mut e, Ptr::new(controls));
+        idle(&mut e, 1);
+        idle(&mut e, 0);
+        input_switching::ROW.set(&e, false);
+
+        let (mut e, _, _, refreshes) = engine(false);
+        let this = Ptr::new(e.mem.alloc(0x580));
+        input_switching::install(&e);
+        input_switching::keyboard_mouse_activity(&e);
+        refreshes.set(0);
+        idle_controller_state(&mut e, this);
+        idle_controller_state(&mut e, this);
+        assert_eq!(refreshes.get(), 0);
+        input_switching::ROW.set(&e, false);
+    }
 }

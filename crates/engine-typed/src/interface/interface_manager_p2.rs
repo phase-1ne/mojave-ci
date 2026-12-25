@@ -1227,6 +1227,8 @@ pub fn fn_00719630(e: &mut Engine, this: Ptr<InterfaceManagerFields>, _unused_1:
     )
     .into_ret()
     .u8() as u32;
+    // The fixes row "automatic input switching" keeps the answer the prompts are set for.
+    crate::bs_core::input_switching::prompts_refreshed(e, ready != 0);
     let trait_id = typed_call!(
         crate::dispatch::FAMILY,
         0x00a0_1860,

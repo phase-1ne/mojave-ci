@@ -202,9 +202,12 @@ pub fn set_animation_speed(e: &mut Engine, animation: u32, speed: f32) {
 /// "automatic input switching" answers false while it has the keyboard and mouse selected
 /// (`crate::bs_core::input_switching`; not in the exe).
 pub fn platform_swap(e: &mut Engine) -> bool {
-    e.mem.u8(PLATFORM_SWAP_ENABLED) != 0
-        && e.mem.u8(PLATFORM_SWAP_SETTING.wrapping_add(4)) == 0
-        && !crate::bs_core::input_switching::keyboard_mouse_selected(e)
+    platform_swap_unswitched(e) && !crate::bs_core::input_switching::keyboard_mouse_selected(e)
+}
+
+/// The exe's answer of [`platform_swap`], without the fixes row.
+pub fn platform_swap_unswitched(e: &Engine) -> bool {
+    e.mem.u8(PLATFORM_SWAP_ENABLED) != 0 && e.mem.u8(PLATFORM_SWAP_SETTING.wrapping_add(4)) == 0
 }
 
 // Typed from 004b7210
