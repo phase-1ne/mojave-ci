@@ -1416,23 +1416,17 @@ fn update_health_heartbeat(e: &mut Engine, this: Ptr<PlayerCharacter>, before: f
 }
 
 /// The part shared by `0093b3a0` and `0093b7a0`: `before` is the health
-/// fraction before the change (1.0 for other actor values); `old`, when
-/// given, is the value before the change already read (`0093b7a0` with JIP's G105).
-#[allow(clippy::too_many_arguments)]
+/// fraction before the change (1.0 for other actor values).
 fn apply_health_change(
     e: &mut Engine,
     this: Ptr<PlayerCharacter>,
     actor_value: u32,
     before: f32,
-    old: Option<f32>,
     delta: f32,
     lost: bool,
     source: Ptr,
 ) {
-    let old = match old {
-        Some(old) => old,
-        None => owner_actor_value_or_zero(e, this, actor_value),
-    };
+    let old = owner_actor_value_or_zero(e, this, actor_value);
     let flagged = e.call(0x0040_6d70, &args![actor_value, 0x200u32]).bool() as u32;
     e.call(0x0094_c4f0, &args![this, 2u32, actor_value, delta, flagged]);
     e.call(0x0070_4e10, &args![actor_value]);
@@ -1481,7 +1475,6 @@ pub fn fn_0093b3a0(
         this,
         actor_value,
         before,
-        None,
         delta as f32,
         delta < 0,
         source,
@@ -1514,54 +1507,19 @@ pub fn fn_0093b7a0(
     } else {
         1.0
     };
-    let mut delta = e
+    let delta = e
         .call(0x0088_0890, &args![this, actor_value, amount, source])
         .f32();
-    // JIP LN NVSE's G105 at `0x0093B87F` (`DamagePCFatigueMinFixHook`, a fix row): the value
-    // read before the change, then the seam with the actor value, that value and the change
-    // (`f32` bits); an answer is the change to make instead (fatigue stopped at
-    // `fMinFatigue`). JIP's hook makes the exe's read itself, so the seam sits after it. One
-    // load while the row is off: the read stays in `apply_health_change`.
-    let old = if e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0 {
-        Some(read_then_fatigue_floor(e, this, actor_value, &mut delta))
-    } else {
-        None
-    };
     let zero: f64 = e.global(ZERO_DOUBLE);
     apply_health_change(
         e,
         this,
         actor_value,
         before,
-        old,
         delta,
         (delta as f64) < zero,
         source,
     );
-}
-
-/// [`owner_actor_value_or_zero`] with JIP's G105 seam (`0x0093B87F`) after the read, inside the
-/// branch that reads (JIP's jump is there): an answer replaces `delta`.
-fn read_then_fatigue_floor(
-    e: &mut Engine,
-    this: Ptr<PlayerCharacter>,
-    actor_value: u32,
-    delta: &mut f32,
-) -> f32 {
-    if !e.call(0x0066_ee10, &args![actor_value]).bool() {
-        return 0.0;
-    }
-    let old = e
-        .vcall(
-            this.addr() + ACTOR_VALUE_OWNER_BASE,
-            0xc,
-            &args![actor_value],
-        )
-        .f32();
-    if let Some(bits) = e.site(0x0093_b87f, &[actor_value, old.to_bits(), delta.to_bits()]) {
-        *delta = f32::from_bits(bits);
-    }
-    old
 }
 
 /// `TESDataHandler` singleton pointer (`011c3f2c`).
@@ -7593,14 +7551,7 @@ pub fn fn_00947d80(e: &mut Engine, this: Ptr<PlayerCharacter>) {
         }
         list
     };
-    // JIP LN NVSE's G72 at `0x00947DD2` (`BuildMusicMarkerListHook`, a fix row), in the world
-    // space's branch only: the seam with the world space and its list; an answer means JIP's
-    // cache filled the player's list and the loop is skipped (JIP goes on at `0x947E79`, the
-    // list's release). One load while the row is off.
-    let jip_filled = e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0
-        && world_space != 0
-        && e.site(0x0094_7dd2, &[world_space, list]).is_some();
-    let mut node = if jip_filled { 0 } else { list };
+    let mut node = list;
     while node != 0 {
         let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
         let reference = e.mem.u32(slot);
@@ -8553,13 +8504,7 @@ fn apply_look_input(
     if e.mem.u8(invert) != 0 {
         pitch = pitch.wrapping_neg();
     }
-    // Seam (JIP's H02, `GetVanityDisabledHook` at `0x9459ED`): words: the player; an answer is the
-    // vanity camera test's (JIP's HUD cursor: the HUD's mouse handling run, then true).
-    let vanity_disabled = match e.site(0x0094_59ed, &[this.addr()]) {
-        Some(answer) => answer & 0xff != 0,
-        None => e.call(0x005a_03f0, &args![this, 2u32]).u8() != 0,
-    };
-    if vanity_disabled {
+    if e.call(0x005a_03f0, &args![this, 2u32]).u8() != 0 {
         yaw = 0;
         pitch = 0;
         zoom = 0;
@@ -13785,54 +13730,20 @@ mod tests {
         assert!(called(&e, 0x0088_0890).is_empty());
     }
 
-    thread_local! {
-        static JIP_SEEN: RefCell<Vec<(u32, Vec<u32>)>> = const { RefCell::new(Vec::new()) };
-    }
-
-    fn fatigue_handler(_: &mut Engine, a: &[u32]) -> Option<u32> {
-        JIP_SEEN.with(|s| s.borrow_mut().push((0x0093_b87f, a.to_vec())));
-        Some((-1.0f32).to_bits())
-    }
-
-    /// JIP LN NVSE's G105 seam (`0x0093B87F`, a fix row): with the word 0 or `INSTALLED` alone it
-    /// is not asked and the change is the exe's; with `FIXES` it is asked after the value's one
-    /// read, with the actor value, the value and the change, and its answer is the change
-    /// recorded; when `0066ee10` says the value is not read, not asked (JIP's jump is in the
-    /// reading branch).
+    /// The value is read once when `0066ee10` says so, else not at all; the change recorded is
+    /// the same.
     #[test]
-    fn fn_0093b7a0_jip_fatigue_floor_seam() {
-        use engine_core::extend::{jip_patches, Owner, SiteSlot};
-        let run = |word: u32, readable: bool| {
+    fn fn_0093b7a0_reads_the_value_once() {
+        for readable in [true, false] {
             let mut e = engine();
             let this = damage_world(&mut e, false, false, true);
             e.register_double(0x0066_ee10, move |_, _| int(u32::from(readable)));
             e.register_double(0x00b0_000c, |_, _| float(30.0));
             give_owner(&mut e, this, 0x0201_0000, &[(0xc, 0x00b0_000c)]);
-            e.on_site(SiteSlot::new(Owner::Jip, 0x0093_b87f), fatigue_handler);
-            e.set_jip_patches(word);
             e.call(0x0093_b7a0, &args![this, 0x16u32, 4.0f32, 0x6000u32]);
-            let seen = JIP_SEEN.with(|s| s.take());
-            let record = f(&called(&e, 0x0094_c4f0)[0], 3);
-            let reads = called(&e, 0x00b0_000c).len();
-            (seen, record, reads)
-        };
-        for word in [0, jip_patches::INSTALLED] {
-            let (seen, record, reads) = run(word, true);
-            assert!(seen.is_empty(), "{word:#x}");
-            assert_eq!((record, reads), (-2.5, 1));
+            assert_eq!(f(&called(&e, 0x0094_c4f0)[0], 3), -2.5);
+            assert_eq!(called(&e, 0x00b0_000c).len(), usize::from(readable));
         }
-        let (seen, record, reads) = run(jip_patches::FIXES, true);
-        assert_eq!(
-            seen,
-            vec![(
-                0x0093_b87f,
-                vec![0x16, 30.0f32.to_bits(), (-2.5f32).to_bits()]
-            )]
-        );
-        assert_eq!((record, reads), (-1.0, 1), "one read; the answer recorded");
-        let (seen, record, reads) = run(jip_patches::FIXES, false);
-        assert!(seen.is_empty());
-        assert_eq!((record, reads), (-2.5, 0));
     }
 
     /// The globals of the cell-grid functions: the `TES` singleton pointer
@@ -17804,64 +17715,6 @@ mod tests {
         assert!(called(&e, 0x0058_83c0).is_empty());
     }
 
-    thread_local! {
-        static MARKER_LIST_SEEN: RefCell<Vec<Vec<u32>>> = const { RefCell::new(Vec::new()) };
-    }
-
-    fn marker_list_handler(_: &mut Engine, a: &[u32]) -> Option<u32> {
-        MARKER_LIST_SEEN.with(|s| s.borrow_mut().push(a.to_vec()));
-        Some(1)
-    }
-
-    /// JIP LN NVSE's G72 seam (`0x00947DD2`, a fix row): with the word 0 or `INSTALLED` alone it
-    /// is not asked and the loop runs; with `FIXES` it is asked with the world space and its
-    /// list, and its answer skips the loop (no entry made) while the list is still released; in
-    /// the cell's branch (no world space) never asked.
-    #[test]
-    fn rebuilding_the_audio_markers_jip_seam() {
-        use engine_core::extend::{jip_patches, Owner, SiteSlot};
-        let run = |word: u32, world: u32| {
-            let mut e = engine();
-            list_world(&mut e);
-            stub(
-                &mut e,
-                &[
-                    0x0054_b8c0,
-                    0x0057_5d70,
-                    0x0058_83c0,
-                    0x005a_e3d0,
-                    0x008d_6f30,
-                ],
-            );
-            let this = player(&mut e);
-            let references = node_chain(&mut e, &[0x100, 0x200]);
-            e.register_double(0x0057_5d70, move |_, _| int(world));
-            e.register_double(0x0058_83c0, move |_, _| int(references));
-            e.register(0x008d_6f30, |_, _| int(0x4000));
-            e.register(0x0056_9080, |_, _| int(9));
-            e.on_site(SiteSlot::new(Owner::Jip, 0x0094_7dd2), marker_list_handler);
-            e.set_jip_patches(word);
-            e.call(0x0094_7d80, &args![this]);
-            let seen = MARKER_LIST_SEEN.with(|s| s.take());
-            (
-                seen,
-                called(&e, 0x005a_e3d0).len(),
-                called(&e, LIST_DELETING_DESTRUCT).len(),
-                references,
-            )
-        };
-        for word in [0, jip_patches::INSTALLED] {
-            let (seen, appended, released, _) = run(word, 0x7000);
-            assert!(seen.is_empty(), "{word:#x}");
-            assert_eq!((appended, released), (2, 1));
-        }
-        let (seen, appended, released, references) = run(jip_patches::FIXES, 0x7000);
-        assert_eq!(seen, vec![vec![0x7000, references]]);
-        assert_eq!((appended, released), (0, 1), "loop skipped, list released");
-        let (seen, _, _, _) = run(jip_patches::FIXES, 0);
-        assert!(seen.is_empty(), "the cell's branch");
-    }
-
     #[test]
     fn resetting_the_map_markers_rebuilds_them_when_the_world_space_changed() {
         let mut e = engine();
@@ -18485,11 +18338,10 @@ mod tests {
         assert_eq!(e.global::<f32>(LAST_HEADING), 0.0);
     }
 
-    /// The seam at 0x9459ED (JIP's H02): its answer stands for the vanity camera test, so an
-    /// answer of 1 (JIP's HUD cursor on) drops the look input: the player does not turn, and the
-    /// game's test (`005a03f0`) is not asked.
+    /// While the vanity camera test (`005a03f0`) holds, the look input is dropped: the player does
+    /// not turn.
     #[test]
-    fn the_free_look_ignores_the_input_when_the_seam_disables_it() {
+    fn the_free_look_ignores_the_input_while_the_vanity_camera_test_holds() {
         let (mut e, this) = look_world(0);
         e.register(0x00a2_39e0, |_, a| int(if a[1] == 1 { 100 } else { 0 }));
         e.register(0x00ec_7d40, |_, a| int((a[0] as i32).unsigned_abs()));
@@ -18499,15 +18351,11 @@ mod tests {
         e.register(0x0045_c670, |_, _| int(0x6000));
         e.set_global(0x011e_0a6c, 2.0f32);
         e.set_global(0x0120_315c, 2.0f32);
-        e.on_site_for_test(0x0094_59ed, |_, _| Some(1));
+        e.register(0x005a_03f0, |_, _| int(1));
         let flags = Ptr::<()>::new(e.mem.alloc(4));
         e.mem.set_u16(flags.addr(), 0x0001);
         e.call(0x0094_45b0, &args![this, 0.5f32, false, flags, 0u32]);
         assert!(called(&e, 0x0093_1d30).is_empty(), "no turn");
-        assert!(
-            called(&e, 0x005a_03f0).is_empty(),
-            "the game's test not asked"
-        );
         assert_eq!(e.mem.u16(flags.addr()), 0x0001, "no turn flag");
     }
 
