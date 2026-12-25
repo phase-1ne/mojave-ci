@@ -124,9 +124,8 @@
 //! change tables, the files' list operations, the allocator, the logger that YUP and xNVSE may
 //! replace, the one-byte components' setter, the name key); every virtual
 //! call is made through its slot, since the form classes override them.
-//! The seams inside the unit run where they do, with the words the translation gives them: the
-//! script extender's in the destructor (`00483669`) and JIP LN's clone of a model with lights of
-//! its own in `Clone3D` (`0050ef46`, while JIP LN is installed). A seam is a check inside the
+//! The seam inside the unit runs where it does, with the words the translation gives it: the
+//! script extender's in the destructor (`00483669`). A seam is a check inside the
 //! function, not a registration over it, so it costs the family nothing; no extender or fix row
 //! registers over any of this family's addresses (`TESObject::IsMarker` stays out, and so
 //! does `GetFormByEditorID`), so the family's calls stay direct in play.
@@ -1747,7 +1746,7 @@ mod tests {
                 row.addr
             );
         }
-        for seam in [0x0048_3669, 0x0050_ef46] {
+        for seam in [0x0048_3669] {
             assert!(engine_core::extend::all_sites().any(|row| row.addr == seam));
             assert!(!members.contains(&seam));
         }
