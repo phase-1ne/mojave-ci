@@ -707,8 +707,7 @@ pub fn tes_object_ligh_gen_dynamic(
                 0x0040_6d00,
                 &args![text, 0x104u32, 0x0102_90a4u32, light_name],
             );
-            let size = point_light_size(e);
-            let block = e.call(NI_ALLOCATE, &args![size]).u32();
+            let block = e.call(NI_ALLOCATE, &args![0xfcu32]).u32();
             light = if block != 0 {
                 e.call(0x00a7_d670, &args![block]).u32()
             } else {
