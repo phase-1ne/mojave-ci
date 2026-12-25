@@ -7032,7 +7032,8 @@ fn scan_test_list(
 /// address an extender wraps (`all_wraps()`), one `overridable.tsv` lists, or a function holding a
 /// patched site (`all_sites()`: the translated function starting nearest below it): the wrap, the
 /// override or the seam runs only through the call. Except the bodies whose typed versions keep the
-/// site's `e.site` call (the guard of the seams below checks them) or run the game's own code there.
+/// site's `e.site` call (the guard of the seams below checks them) or run the game's own code
+/// there.
 #[test]
 fn no_slot_answer_or_in_place_callee_is_wrapped_or_patched() {
     const KEEPS_ITS_SITE: &[(u32, &str)] = &[
