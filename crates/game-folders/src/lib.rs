@@ -119,15 +119,15 @@ impl Home {
 }
 
 /// nv-rs's own folder: its saves, settings, logs and the game folder it remembers. Linux:
-/// `$XDG_DATA_HOME/nv-rs`, else `~/.local/share/nv-rs`; macOS: `~/Library/Application Support/nv-rs`.
+/// `$XDG_DATA_HOME/mojave-ci`, else `~/.local/share/mojave-ci`; macOS: `~/Library/Application Support/mojave-ci`.
 pub fn own_folder(home: &Home) -> PathBuf {
     match home.system {
-        System::Linux => home.data().join("nv-rs"),
+        System::Linux => home.data().join("mojave-ci"),
         System::MacOs => home
             .home
             .join("Library")
             .join("Application Support")
-            .join("nv-rs"),
+            .join("mojave-ci"),
     }
 }
 
@@ -967,7 +967,7 @@ pub struct Guarded {
     pub root: PathBuf,
     /// nv-rs's own folder ([`own_folder`]): taken only as the real folder at its own place.
     pub except: Option<PathBuf>,
-    /// Whose rule names the exception: on Linux its names must match exactly (`NV-RS` is another
+    /// Whose rule names the exception: on Linux its names must match exactly (`MOJAVE-CI` is another
     /// folder there); macOS's disks ignore case, so there they are compared without it. The
     /// guarded folder itself is compared without case on both (refusing more, never less).
     pub system: System,

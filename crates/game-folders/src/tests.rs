@@ -110,15 +110,18 @@ fn the_own_folder_follows_xdg_on_linux_and_library_on_macos() {
     let s = Scratch::new("own");
     let home = s.0.join("home");
     let linux = Home::new(home.clone(), None, None, System::Linux).unwrap();
-    assert_eq!(own_folder(&linux), home.join(".local/share").join("nv-rs"));
+    assert_eq!(
+        own_folder(&linux),
+        home.join(".local/share").join("mojave-ci")
+    );
     let moved = Home::new(home.clone(), Some(s.0.join("data")), None, System::Linux).unwrap();
-    assert_eq!(own_folder(&moved), s.0.join("data").join("nv-rs"));
+    assert_eq!(own_folder(&moved), s.0.join("data").join("mojave-ci"));
     let mac = Home::new(home.clone(), Some(s.0.join("data")), None, System::MacOs).unwrap();
     assert_eq!(
         own_folder(&mac),
         home.join("Library")
             .join("Application Support")
-            .join("nv-rs")
+            .join("mojave-ci")
     );
 }
 
@@ -376,7 +379,7 @@ fn the_players_folders_are_refused_and_the_own_folder_taken_on_linux() {
     for dir in [
         own_folder(&home).join("Saves"),
         h.join("DocumentsScratch"),
-        h.join("Games/nv-rs"),
+        h.join("Games/mojave-ci"),
         s.0.join("mnt/other"),
     ] {
         assert_eq!(refused(&dir, &never), None, "{}", dir.display());
@@ -393,14 +396,14 @@ fn the_players_folders_are_refused_and_the_own_folder_taken_on_macos() {
         h.join("Documents/My Games/FalloutNV"),
         h.join("Library/Preferences"),
         h.join("library/application support/CrossOver/Bottles"),
-        h.join("Library/Application Support/nv-rs-other"),
+        h.join("Library/Application Support/mojave-ci-other"),
     ] {
         assert!(refused(&dir, &never).is_some(), "{}", dir.display());
     }
     for dir in [
         own_folder(&home),
         own_folder(&home).join("Saves"),
-        h.join("Library/Application Support/NV-RS/Saves"),
+        h.join("Library/Application Support/MOJAVE-CI/Saves"),
         h.join("Games/FalloutNV"),
     ] {
         assert_eq!(refused(&dir, &never), None, "{}", dir.display());
@@ -448,7 +451,7 @@ fn the_own_folder_stays_writable_inside_broad_player_folders() {
     assert_eq!(refused(&own_folder(&flatpak).join("Saves"), &never), None);
     // Review of #630 (round 2): on Linux names that differ in case are other folders, so the
     // exception is the own folder named exactly.
-    for other in ["NV-RS/Saves", "Nv-Rs/Saves"] {
+    for other in ["MOJAVE-CI/Saves", "Mojave-Ci/Saves"] {
         let dir = h.join(".var/app/com.valvesoftware.Steam/data").join(other);
         assert!(refused(&dir, &never).is_some(), "{}", dir.display());
     }
@@ -468,7 +471,7 @@ fn the_own_folder_stays_writable_inside_broad_player_folders() {
     assert_eq!(refused(&own_folder(&home).join("Saves"), &never), None);
     assert!(refused(&h.join(".local/share/other"), &never).is_some());
     // A prefix trick is not the own folder.
-    assert!(refused(&h.join(".local/share/nv-rs-other"), &never).is_some());
+    assert!(refused(&h.join(".local/share/mojave-ci-other"), &never).is_some());
 }
 
 /// A link AT nv-rs's own folder opens nothing up: on macOS a link from it to ~/Library leaves
@@ -549,7 +552,7 @@ fn a_link_out_of_the_own_folder_to_an_unlisted_place_is_refused() {
     let moved = Home::new(s.0.join("home2"), None, None, System::Linux).unwrap();
     let moved_own = own_folder(&moved);
     std::fs::create_dir_all(moved_own.parent().unwrap()).unwrap();
-    let disk2 = s.dir("disk2/nv-rs");
+    let disk2 = s.dir("disk2/mojave-ci");
     std::os::unix::fs::symlink(&disk2, &moved_own).unwrap();
     let never = never_written(&moved);
     assert_eq!(refused(&moved_own.join("game/Saves/x.fos"), &never), None);

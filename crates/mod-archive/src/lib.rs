@@ -773,7 +773,7 @@ fn write_whole(
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let temporary = (0..100u32)
-        .map(|n| dir.join(format!(".{name}.nv-rs-part{n}")))
+        .map(|n| dir.join(format!(".{name}.mojave-ci-part{n}")))
         .find_map(|path| {
             std::fs::OpenOptions::new()
                 .write(true)

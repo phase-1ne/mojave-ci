@@ -43,7 +43,7 @@ pub mod installs;
 pub mod overlay;
 
 /// The record in each installed mod's folder (never copied into the game's Data).
-pub const RECORD: &str = "nv-rs install.txt";
+pub const RECORD: &str = "mojave-ci install.txt";
 
 #[cfg(test)]
 mod tests;

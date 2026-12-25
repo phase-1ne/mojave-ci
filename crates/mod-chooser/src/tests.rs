@@ -1079,5 +1079,7 @@ fn a_path_line_is_never_wrapped() {
     assert_eq!(wrap(&format!("Gone:\n{path}")), format!("Gone:\n{path}\n"));
     let unix = format!("/home/someone/{}/mods", "a b ".repeat(30));
     assert_eq!(wrap(&unix), format!("{unix}\n"));
-    assert!(path_line("\\\\server\\share\\x") && path_line("~/nv-rs") && !path_line("at C:\\x"));
+    assert!(
+        path_line("\\\\server\\share\\x") && path_line("~/mojave-ci") && !path_line("at C:\\x")
+    );
 }
