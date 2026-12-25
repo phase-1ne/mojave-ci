@@ -591,8 +591,6 @@ pub(crate) struct ExtendState {
     /// 0 without it ([`Engine::expression_alt_buffer`]). Set before the threads start, copied to
     /// each thread's engine.
     pub(crate) expression_alt_buffer: u32,
-    /// xNVSE's reference-cache fix (005AC530); set before thread engines are copied.
-    pub(crate) script_reference_cache_fix: bool,
     /// xNVSE's numeric variable cache fix (005A9168); set before thread engines are copied.
     pub(crate) script_variable_cache_fix: bool,
     /// Keep a repair menu's current item alive across inventory rebuilds.
@@ -616,7 +614,6 @@ impl ExtendState {
             sites: Default::default(),
             tables: ScriptTables::default(),
             expression_alt_buffer: 0,
-            script_reference_cache_fix: false,
             script_variable_cache_fix: false,
             repair_target_guard: false,
         }
@@ -643,7 +640,6 @@ impl ExtendState {
             sites: self.sites.clone(),
             tables: self.tables,
             expression_alt_buffer: self.expression_alt_buffer,
-            script_reference_cache_fix: self.script_reference_cache_fix,
             script_variable_cache_fix: self.script_variable_cache_fix,
             repair_target_guard: self.repair_target_guard,
         }
@@ -1138,19 +1134,6 @@ impl Engine {
     /// start).
     pub fn set_expression_alt_buffer(&mut self, buffer: u32) {
         self.extend.expression_alt_buffer = buffer;
-    }
-
-    /// Whether xNVSE's stale reference fix is on (005AC530, `Hook_Script_Init`; the host's row
-    /// `NV_NVSE_REF_RELOAD`).
-    /// The game's reference lookup reloads the form from the local even on repeated lookups.
-    #[inline]
-    pub fn script_reference_cache_fix(&self) -> bool {
-        self.extend.script_reference_cache_fix
-    }
-
-    /// Enables [`Engine::script_reference_cache_fix`] before the game starts its threads.
-    pub fn enable_script_reference_cache_fix(&mut self) {
-        self.extend.script_reference_cache_fix = true;
     }
 
     /// Whether xNVSE's stale numeric variable fix is on (005A9168, `Hook_Script_Init`; the host's
@@ -1697,25 +1680,13 @@ mod tests {
         assert_eq!(t.expression_alt_buffer(), 0x7f10_0000);
     }
 
-    /// xNVSE's reference-cache fix: off until its row switches it on, then on for a real thread's
-    /// engine too.
-    #[test]
-    fn the_script_reference_cache_fix_reaches_the_threads() {
-        let mut e = engine();
-        assert!(!e.script_reference_cache_fix());
-        e.enable_script_reference_cache_fix();
-        let mut t = engine();
-        t.extend = e.extend.for_thread();
-        assert!(t.script_reference_cache_fix());
-    }
-
-    /// The same for xNVSE's numeric variable cache fix, which is a switch of its own.
+    /// xNVSE's numeric variable cache fix: off until its row switches it on, then on for a real
+    /// thread's engine too.
     #[test]
     fn the_script_variable_cache_fix_reaches_the_threads() {
         let mut e = engine();
         assert!(!e.script_variable_cache_fix());
         e.enable_script_variable_cache_fix();
-        assert!(!e.script_reference_cache_fix());
         let mut t = engine();
         t.extend = e.extend.for_thread();
         assert!(t.script_variable_cache_fix());
