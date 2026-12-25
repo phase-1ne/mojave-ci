@@ -376,15 +376,28 @@ printf '// one\nfn r() {}\n' >"$engine/src/read.rs"
 that 'not when only a test reads it' "$(name engine)" = "$two"
 rm -- "$engine/src/read.rs" "$engine/src/reads.rs"
 
+# So does a file of the same name in another folder: a macro or a link can make the program read
+# that one.
+mkdir -- "$engine/src/sub"
+printf '// one\nfn r() {}\n' >"$engine/src/read.rs"
+printf '// one\nfn r() {}\n' >"$engine/src/sub/read.rs"
+printf 'const R: &str = include_str!("read.rs");\n' >"$engine/src/reads.rs"
+one=$(name engine)
+printf '// two\nfn r() {}\n' >"$engine/src/sub/read.rs"
+that 'a comment in a file of the same name in another folder counts' "$(name engine)" != "$one"
+rm -- "$engine/src/read.rs" "$engine/src/sub/read.rs" "$engine/src/reads.rs"
+rmdir -- "$engine/src/sub"
+
 # Read in a way the script does not follow, every Rust file counts by its bytes again: the script
-# says so, and a comment changes the name.
+# says so, and a comment changes the name, also in a file that nothing reads.
 unfollowed() {
     printf '// one\nfn r() {}\n' >"$engine/src/read.rs"
+    printf '// one\nfn u() {}\n' >"$engine/src/unread.rs"
     printf '%s\n' "$2" >"$engine/src/reads.rs"
     one=$(name engine 2>/dev/null)
-    printf '// two\nfn r() {}\n' >"$engine/src/read.rs"
+    printf '// two\nfn u() {}\n' >"$engine/src/unread.rs"
     that "$1" "$(name engine 2>/dev/null)" != "$one"
-    rm -- "$engine/src/read.rs" "$engine/src/reads.rs"
+    rm -- "$engine/src/read.rs" "$engine/src/unread.rs" "$engine/src/reads.rs"
 }
 unfollowed 'a comment counts when the path of what is read is put together' \
     'const R: &str = include_str!(concat!("read", ".rs"));'

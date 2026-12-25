@@ -494,8 +494,10 @@ def by_code(commit, contents):
                     file=sys.stderr,
                 )
                 return contents
-            if target in rust:
-                named[target] = rust[target]
+            # Every Rust file of that name, whatever its folder: a macro that another macro
+            # makes, or a link to the file that reads, reads from another folder.
+            tail = "/" + re.sub(r"^(?:\.{0,2}/)*", "", file.decode("utf-8", "replace"))
+            named.update({at: rust[at] for at in rust if ("/" + at).endswith(tail)})
     return named
 
 
