@@ -10,7 +10,7 @@
 //! - Windows: a crash in native code in the launcher's own process (a graphics driver, or an
 //!   overlay's DLL hooking Direct3D 12) reaches the last-chance filter ([`watch_crashes`]), which
 //!   names the exception and the file the crash happened in, and starts Play.exe again with the
-//!   same command line and that line in `NV_RS_LAUNCHER_CRASH`. That Play.exe says it in a
+//!   same command line and that line in `MOJAVE_CI_LAUNCHER_CRASH`. That Play.exe says it in a
 //!   message box and plays in message boxes (`app::after_crash`); it never opens the window and
 //!   never starts itself again. The filter is the launcher process's own: the game is a process of
 //!   its own, with its own crash handling, and its crashes never reach it.
@@ -321,20 +321,20 @@ pub fn hold_for_log(text: &str) {
     let _ = text;
 }
 
-/// Debug builds only, for the live check of this module: `NV_RS_TEST_LAUNCHER_STOP=panic` panics
+/// Debug builds only, for the live check of this module: `MOJAVE_CI_TEST_LAUNCHER_STOP=panic` panics
 /// in the window's run, `=crash` (Windows) reads an address no program may read there, as a
 /// faulty driver does; `exit-panic` and `exit-crash` do the same as the launcher ends as asked
 /// (`at_exit`, [`leave`]).
 #[cfg(debug_assertions)]
 pub fn test_stop(at_exit: bool) {
-    let asked = std::env::var("NV_RS_TEST_LAUNCHER_STOP").unwrap_or_default();
+    let asked = std::env::var("MOJAVE_CI_TEST_LAUNCHER_STOP").unwrap_or_default();
     let what = match asked.strip_prefix("exit-") {
         Some(what) if at_exit => what,
         None if !at_exit => asked.as_str(),
         _ => return,
     };
     match what {
-        "panic" => panic!("NV_RS_TEST_LAUNCHER_STOP={asked}: the window stopped on purpose"),
+        "panic" => panic!("MOJAVE_CI_TEST_LAUNCHER_STOP={asked}: the window stopped on purpose"),
         #[cfg(windows)]
         "crash" => {
             // SAFETY: none; the point is the access violation (a debug build's test only).
@@ -378,7 +378,7 @@ mod native {
     use std::sync::OnceLock;
 
     /// What a crash passes on to the Play.exe it starts again ([`crash_value`]).
-    pub const CRASH_VAR: &str = "NV_RS_LAUNCHER_CRASH";
+    pub const CRASH_VAR: &str = "MOJAVE_CI_LAUNCHER_CRASH";
     const EXCEPTION_EXECUTE_HANDLER: i32 = 1;
     const EXCEPTION_CONTINUE_SEARCH: i32 = 0;
 

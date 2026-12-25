@@ -8,8 +8,8 @@
 use std::path::{Path, PathBuf};
 
 pub struct Place {
-    /// nv-rs's own folder: Windows `userdata` in the package, Linux `~/.local/share/nv-rs`, macOS
-    /// `~/Library/Application Support/nv-rs`.
+    /// nv-rs's own folder: Windows `userdata` in the package, Linux `~/.local/share/mojave-ci`, macOS
+    /// `~/Library/Application Support/mojave-ci`.
     pub own: PathBuf,
     /// The game's folder: the one remembered, else the first a store names (no check run).
     pub game: Option<PathBuf>,
@@ -231,7 +231,7 @@ pub fn take_held_lines() -> Vec<String> {
 #[cfg(not(windows))]
 pub fn place() -> Place {
     match game_folders::Home::from_process() {
-        Some(home) => place_from(&home, std::env::var_os("NV_RS_GAME").map(PathBuf::from)),
+        Some(home) => place_from(&home, std::env::var_os("MOJAVE_CI_GAME").map(PathBuf::from)),
         None => Place {
             own: PathBuf::new(),
             game: None,
@@ -248,7 +248,7 @@ pub fn place() -> Place {
 }
 
 /// [`place`] for the home folder `home` (Linux's and macOS's rules; it runs on every system, so
-/// its test does): the game named (`NV_RS_GAME`), then the folder play.sh remembers
+/// its test does): the game named (`MOJAVE_CI_GAME`), then the folder play.sh remembers
 /// (`game-folder.txt`), then the first copy a store names.
 #[cfg_attr(windows, allow(dead_code))]
 pub fn place_from(home: &game_folders::Home, named: Option<PathBuf>) -> Place {
@@ -346,12 +346,12 @@ bIntroShown=1
     /// Linux and macOS: the game play.sh remembers in nv-rs's own folder, the play profile's
     /// Fallout.ini there, and the mods folders there ("my mods", "mod installs").
     #[test]
-    fn linux_and_macos_read_nv_rs_own_folder() {
+    fn linux_and_macos_read_mojave_ci_own_folder() {
         use game_folders::{Home, System};
         let dir = std::env::temp_dir().join(format!("nv-launcher-home-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let home = Home::new(dir.join("home"), None, None, System::Linux).unwrap();
-        let own = dir.join("home/.local/share/nv-rs");
+        let own = dir.join("home/.local/share/mojave-ci");
         let game = dir.join("games/Fallout New Vegas");
         std::fs::create_dir_all(game.join("Data")).unwrap();
         std::fs::write(game.join("Data/FalloutNV.esm"), b"x").unwrap();
@@ -368,7 +368,7 @@ bIntroShown=1
         assert_eq!(p.adapter_card, None);
         std::fs::write(own.join("my mods/a.esp"), b"x").unwrap();
         assert!(place_from(&home, None).mods);
-        // A game named by NV_RS_GAME comes first; a folder without the game is passed over.
+        // A game named by MOJAVE_CI_GAME comes first; a folder without the game is passed over.
         let p = place_from(&home, Some(dir.join("no game here")));
         assert_eq!(p.game.as_deref(), Some(game.as_path()));
         std::fs::remove_dir_all(&dir).unwrap();

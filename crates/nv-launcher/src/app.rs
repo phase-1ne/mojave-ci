@@ -3410,7 +3410,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("nv-launcher-renderer-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let ini = dir.join("Fallout.ini");
-        std::fs::write(&ini, "[nv-rs Display]\r\nsRenderer=d3d9\r\n").unwrap();
+        std::fs::write(&ini, "[mojave-ci Display]\r\nsRenderer=d3d9\r\n").unwrap();
         let p = Place {
             fallout_ini: ini,
             ..place(Some("/g/x"), false)
@@ -4488,7 +4488,7 @@ mod tests {
     fn generated(preset: &str) -> settings::Files {
         let text = game_profile::game_ini::with_sections("").unwrap().text;
         settings::Files {
-            ini: game_profile::game_ini::set_key(&text, "nv-rs General", "sPreset", preset),
+            ini: game_profile::game_ini::set_key(&text, "mojave-ci General", "sPreset", preset),
             prefs: String::new(),
         }
     }

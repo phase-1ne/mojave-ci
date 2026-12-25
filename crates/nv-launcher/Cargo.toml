@@ -1,15 +1,15 @@
 [package]
 name = "nv-launcher"
 version = "0.1.0"
-description = "nv-rs's one launcher, themed like the game's own terminal: the start screen and Play (Play.exe on Windows, nv-rs on Linux and macOS)"
+description = "nv-rs's one launcher, themed like the game's own terminal: the start screen and Play (Play.exe on Windows, mojave-ci on Linux and macOS)"
 edition.workspace = true
 license.workspace = true
 rust-version = "1.88"
 publish = false
 
-# The program the player double-clicks: `nv-rs`; the Windows package names it Play.exe, as before.
+# The program the player double-clicks: `mojave-ci`; the Windows package names it Play.exe, as before.
 [[bin]]
-name = "nv-rs"
+name = "mojave-ci"
 path = "src/main.rs"
 
 # Every dependency but arboard is already in the workspace's lock, at the versions and features the

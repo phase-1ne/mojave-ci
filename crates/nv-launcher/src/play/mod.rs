@@ -16,11 +16,11 @@
 //!   --game FOLDER             the game's folder, instead of looking for it
 //!   --from FOLDER             with --import-saves: where to copy saves from
 //!
-//! Scripted tests set `NV_RS_NO_WINDOWS=1` (no window shown, and no start screen: it plays; every
-//! message is in `userdata\logs\launcher.log` either way), `NV_RS_REAL_DOCUMENTS=DIR` (where the
-//! player's Documents are read from), `NV_RS_REAL_LOCAL_APPDATA=DIR` (the player's local AppData
-//! the `manager` profile reads), `NV_RS_NO_SHORT_PATHS=1`, `NV_RS_NO_STORES=1` (look in no store)
-//! and `NV_RS_SYSTEM_FOLDER=DIR`.
+//! Scripted tests set `MOJAVE_CI_NO_WINDOWS=1` (no window shown, and no start screen: it plays; every
+//! message is in `userdata\logs\launcher.log` either way), `MOJAVE_CI_REAL_DOCUMENTS=DIR` (where the
+//! player's Documents are read from), `MOJAVE_CI_REAL_LOCAL_APPDATA=DIR` (the player's local AppData
+//! the `manager` profile reads), `MOJAVE_CI_NO_SHORT_PATHS=1`, `MOJAVE_CI_NO_STORES=1` (look in no store)
+//! and `MOJAVE_CI_SYSTEM_FOLDER=DIR`.
 
 mod find;
 use game_profile::game_ini;
@@ -291,14 +291,14 @@ fn path_too_long(documents_bytes: usize) -> bool {
 
 /// Where the player's real Documents are (only read).
 fn real_documents() -> Option<PathBuf> {
-    std::env::var_os("NV_RS_REAL_DOCUMENTS")
+    std::env::var_os("MOJAVE_CI_REAL_DOCUMENTS")
         .map(PathBuf::from)
         .or_else(|| win::known_folder(5))
 }
 
 /// Where the player's real local AppData is (only read: the `manager` profile's plugin list).
 fn real_local_appdata() -> Option<PathBuf> {
-    std::env::var_os("NV_RS_REAL_LOCAL_APPDATA")
+    std::env::var_os("MOJAVE_CI_REAL_LOCAL_APPDATA")
         .map(PathBuf::from)
         .or_else(|| win::known_folder(0x1c))
 }
@@ -370,13 +370,13 @@ fn check_location_in(
     folders: &[(PathBuf, &'static str)],
 ) -> Result<(), Stop> {
     let root = folder_key(&package.root);
-    let move_it = "Move the whole nv-rs folder somewhere else, for example C:\\Games\\nv-rs, and start Play.exe again.";
+    let move_it = "Move the whole nv-rs folder somewhere else, for example C:\\Games\\mojave-ci, and start Play.exe again.";
     let temporary = temporary.map(folder_key);
     if temporary.is_some_and(|t| is_inside(&root, &t)) {
         return stop(
             STOP_LOCATION,
             format!(
-                "nv-rs is running from a temporary folder, which usually means from inside the ZIP.\n\nExtract the whole ZIP to a folder first (for example C:\\Games\\nv-rs), then start Play.exe there.\n\nThis folder was:\n{}",
+                "nv-rs is running from a temporary folder, which usually means from inside the ZIP.\n\nExtract the whole ZIP to a folder first (for example C:\\Games\\mojave-ci), then start Play.exe there.\n\nThis folder was:\n{}",
                 package.root.display()
             ),
         );
@@ -408,7 +408,7 @@ fn check_location_in(
         return stop(
             STOP_LOCATION,
             format!(
-                "This folder's path is too long for the game:\n{}\n\nMove the whole nv-rs folder to a shorter path, for example C:\\Games\\nv-rs.",
+                "This folder's path is too long for the game:\n{}\n\nMove the whole nv-rs folder to a shorter path, for example C:\\Games\\mojave-ci.",
                 package.root.display()
             ),
         );
@@ -428,7 +428,7 @@ fn inside_game(root: &Path, game: &Path) -> bool {
 /// as it was. `game` is the folder found; with `None` (nothing found, or only saves to import) the
 /// folders the game could be in (the last one used, Steam, GOG and Epic) are compared instead.
 fn clear_for_writing(package: &Package, game: Option<&Path>) -> Result<(), Stop> {
-    let move_it = "Move the whole nv-rs folder somewhere else, for example C:\\Games\\nv-rs, and start Play.exe again.";
+    let move_it = "Move the whole nv-rs folder somewhere else, for example C:\\Games\\mojave-ci, and start Play.exe again.";
     let mut folders: Vec<PathBuf> = Vec::new();
     match game {
         Some(game) => folders.push(game.to_path_buf()),
@@ -451,7 +451,7 @@ fn clear_for_writing(package: &Package, game: Option<&Path>) -> Result<(), Stop>
         }
     }
     // Writable: not under Program Files without rights, not on a read-only drive.
-    let test = package.root.join(".nv-rs-write-test");
+    let test = package.root.join(".mojave-ci-write-test");
     let written = std::fs::create_dir_all(&package.userdata)
         .and_then(|()| std::fs::write(&test, b"x"))
         .and_then(|()| std::fs::remove_file(&test));
@@ -715,7 +715,7 @@ fn guest_bytes(path: &Path) -> Option<Vec<u8>> {
     if text.is_ascii() {
         return Some(text.as_bytes().to_vec());
     }
-    if std::env::var_os("NV_RS_NO_SHORT_PATHS").is_none() {
+    if std::env::var_os("MOJAVE_CI_NO_SHORT_PATHS").is_none() {
         if let Some(short) = win::short_path(path) {
             if let Some(short) = short.to_str().filter(|s| s.is_ascii()) {
                 return Some(short.as_bytes().to_vec());
@@ -1082,7 +1082,7 @@ fn parse_options(raw: &[String]) -> Options {
         install: false,
         import: false,
         check_only: false,
-        game: std::env::var_os("NV_RS_GAME").map(PathBuf::from),
+        game: std::env::var_os("MOJAVE_CI_GAME").map(PathBuf::from),
         from: None,
     };
     let mut args = raw.iter();
@@ -1317,7 +1317,7 @@ fn play(
         game.folder.to_string_lossy().as_bytes(),
     );
     // DirectX 9's D3DX is not part of Windows; the game's installer adds it.
-    let system = std::env::var_os("NV_RS_SYSTEM_FOLDER")
+    let system = std::env::var_os("MOJAVE_CI_SYSTEM_FOLDER")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("SystemRoot").map(|r| PathBuf::from(r).join("System32")))
         .unwrap_or_else(|| PathBuf::from("C:\\Windows\\System32"));
@@ -1445,7 +1445,7 @@ fn play(
         Stop {
         code: STOP_LOCATION,
         message: format!(
-            "The game can't use this folder's path, because of the letters in it on this Windows' language setting:\n{}\n\nMove the whole nv-rs folder to a path with plain letters only, for example C:\\Games\\nv-rs.",
+            "The game can't use this folder's path, because of the letters in it on this Windows' language setting:\n{}\n\nMove the whole nv-rs folder to a path with plain letters only, for example C:\\Games\\mojave-ci.",
             path.display()
         ),
     }
@@ -1470,7 +1470,7 @@ fn play(
         return stop(
             STOP_LOCATION,
             format!(
-                "This folder's path is too long for the game:\n{}\n\nMove the whole nv-rs folder to a shorter path, for example C:\\Games\\nv-rs.",
+                "This folder's path is too long for the game:\n{}\n\nMove the whole nv-rs folder to a shorter path, for example C:\\Games\\mojave-ci.",
                 package.root.display()
             ),
         );
@@ -1584,10 +1584,10 @@ fn play(
     package.log(&format!(
         "starting the game on {}; Fallout.ini: preset {}, renderer {}, frame limit {}, menu frame limit {}; log {}",
         data_argument.display(),
-        key("nv-rs General", "sPreset"),
-        key("nv-rs Display", "sRenderer"),
-        key("nv-rs Display", "iFrameLimit"),
-        key("nv-rs Display", "iMenuFrameLimit"),
+        key("mojave-ci General", "sPreset"),
+        key("mojave-ci Display", "sRenderer"),
+        key("mojave-ci Display", "iFrameLimit"),
+        key("mojave-ci Display", "iMenuFrameLimit"),
         log_path.display()
     ));
     let started = std::time::SystemTime::now();
@@ -1850,7 +1850,7 @@ fn place_at_in(
             Some(game) if inside_game(&package.root, game) => stop(
                 STOP_LOCATION,
                 format!(
-                    "nv-rs is inside your game's folder. It must never write there, so it won't run from there.\n\nMove the whole nv-rs folder somewhere else, for example C:\\Games\\nv-rs, and start Play.exe again.\n\nThis folder was:\n{}",
+                    "nv-rs is inside your game's folder. It must never write there, so it won't run from there.\n\nMove the whole nv-rs folder somewhere else, for example C:\\Games\\mojave-ci, and start Play.exe again.\n\nThis folder was:\n{}",
                     package.root.display()
                 ),
             ),
@@ -1883,7 +1883,7 @@ mod tests {
     fn places_compare_without_case_and_whole_folders_only() {
         let key = |p: &str| folder_key(Path::new(p));
         assert!(is_inside(
-            &key("C:/Games/FNV/nv-rs"),
+            &key("C:/Games/FNV/mojave-ci"),
             &key("c:\\games\\fnv\\")
         ));
         assert!(is_inside(&key("C:\\Games\\FNV"), &key("C:\\Games\\fnv")));
@@ -1979,7 +1979,7 @@ mod tests {
     #[test]
     fn the_manager_profile_reads_the_players_local_appdata_only() {
         let dir = scratch("manager-profile");
-        let userdata = dir.join("nv-rs\\userdata");
+        let userdata = dir.join("mojave-ci\\userdata");
         let real = dir.join("Local");
         let options = |mods: bool, manager: Option<&'static str>| Options {
             mods,
@@ -2031,7 +2031,7 @@ mod tests {
     /// the profile's.
     #[test]
     fn the_manager_profiles_table_names_the_real_local_appdata() {
-        let userdata = Path::new("C:\\nv-rs\\userdata");
+        let userdata = Path::new("C:\\mojave-ci\\userdata");
         let profile = Profile::manager(userdata, PathBuf::from("D:\\Home\\P\\AppData\\Local"));
         let bytes = |p: &Path| p.to_str().unwrap().as_bytes().to_vec();
         let table = tables::with_folders(
@@ -2049,7 +2049,7 @@ mod tests {
         )));
         assert!(text.contains(&format!(
             "5 0\t0\t{}\n",
-            hex("C:\\nv-rs\\userdata\\manager\\Documents")
+            hex("C:\\mojave-ci\\userdata\\manager\\Documents")
         )));
     }
 
@@ -2121,7 +2121,7 @@ mod tests {
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .collect();
         top.sort();
-        assert_eq!(top, ["Documents", "Local", "game", "nv-rs"]);
+        assert_eq!(top, ["Documents", "Local", "game", "mojave-ci"]);
     }
 
     /// The log names where the plugin list is read from and each script extender plugin DLL, once
@@ -2147,7 +2147,7 @@ mod tests {
 
     #[test]
     fn only_old_game_logs_go() {
-        let dir = std::env::temp_dir().join(format!("nv-rs-logs-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mojave-ci-logs-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         for i in 0..14 {
             std::fs::write(dir.join(format!("game-2026{i:02}.log")), b"x").unwrap();
@@ -2178,7 +2178,7 @@ mod tests {
 
     fn scratch(name: &str) -> PathBuf {
         let dir =
-            std::env::temp_dir().join(format!("nv-rs-launcher-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("mojave-ci-launcher-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -2200,12 +2200,12 @@ mod tests {
     fn a_junction_and_a_short_name_are_the_same_place() {
         let dir = scratch("junction");
         let real = dir.join("Real Game Folder");
-        std::fs::create_dir_all(real.join("nv-rs")).unwrap();
+        std::fs::create_dir_all(real.join("mojave-ci")).unwrap();
         let link = dir.join("link");
         junction(&link, &real);
         assert_eq!(folder_key(&link), folder_key(&real));
-        assert!(inside_game(&real.join("nv-rs"), &link));
-        assert!(inside_game(&link.join("nv-rs"), &real));
+        assert!(inside_game(&real.join("mojave-ci"), &link));
+        assert!(inside_game(&link.join("mojave-ci"), &real));
         assert!(!inside_game(&dir.join("elsewhere"), &real));
         // The 8.3 name, when this drive has one.
         if let Some(short) = win::short_path(&real) {
@@ -2225,7 +2225,7 @@ mod tests {
     #[test]
     fn the_start_screen_writes_nothing_and_the_intro_waits_for_play() {
         let dir = scratch("clear");
-        let root = dir.join("nv-rs");
+        let root = dir.join("mojave-ci");
         std::fs::create_dir_all(root.join("app\\tools")).unwrap();
         std::fs::write(root.join("app\\FalloutNV.exe"), b"x").unwrap();
         std::fs::write(root.join("app\\tools\\d3d9-capture.exe"), b"x").unwrap();
@@ -2260,7 +2260,7 @@ mod tests {
     /// again, twice in one process.
     #[test]
     fn one_game_at_a_time_is_held_for_a_run_only() {
-        let name = format!("Local\\nv-rs-test-claim-{}", std::process::id());
+        let name = format!("Local\\mojave-ci-test-claim-{}", std::process::id());
         let first = win::claim(&name).expect("free at first");
         assert!(win::claim(&name).is_none(), "held while a run lasts");
         drop(first);
@@ -2279,7 +2279,7 @@ mod tests {
         let game = dir.join("Fallout New Vegas");
         std::fs::create_dir_all(game.join("Data")).unwrap();
         std::fs::write(game.join("Data\\FalloutNV.esm"), b"x").unwrap();
-        let root = dir.join("nv-rs");
+        let root = dir.join("mojave-ci");
         let userdata = root.join("userdata");
         std::fs::create_dir_all(userdata.join("machine")).unwrap();
         std::fs::write(
@@ -2329,7 +2329,7 @@ mod tests {
     fn a_refusal_before_the_first_write_leaves_the_disk_untouched() {
         let dir = scratch("untouched");
         let game = dir.join("game");
-        let root = game.join("nv-rs");
+        let root = game.join("mojave-ci");
         std::fs::create_dir_all(&root).unwrap();
         let link = dir.join("link");
         junction(&link, &game);
@@ -2358,7 +2358,7 @@ mod tests {
             .map(|l| l.split_once(' ').unwrap().1.split_once(' ').unwrap().1)
             .collect();
         assert_eq!(lines, ["held in memory", "still in memory", "written"]);
-        assert!(!root.join(".nv-rs-write-test").exists());
+        assert!(!root.join(".mojave-ci-write-test").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2435,7 +2435,7 @@ mod tests {
             if let Some(bytes) = player {
                 std::fs::write(real.join("Fallout.ini"), bytes).unwrap();
             }
-            let package = Package::at(dir.join("nv-rs"));
+            let package = Package::at(dir.join("mojave-ci"));
             Files {
                 package,
                 game,
@@ -2528,7 +2528,7 @@ mod tests {
             );
             // A new player starts borderless: the generated sections' own line, from the table.
             assert_eq!(
-                settings::ini_value(&text_of(&ini), "nv-rs Display", "bBorderless"),
+                settings::ini_value(&text_of(&ini), "mojave-ci Display", "bBorderless"),
                 Some("1")
             );
             let prefs = files.prefs(profile);
@@ -2618,22 +2618,35 @@ mod tests {
     /// there changes. No state leaves a file half seeded.
     #[test]
     fn a_file_with_one_hand_made_section_gets_the_rest_of_the_block() {
-        let player = b"[General]\r\nsTestName=Hand\r\n\r\n[nv-rs Display]\r\niFrameLimit=60\r\n";
+        let player =
+            b"[General]\r\nsTestName=Hand\r\n\r\n[mojave-ci Display]\r\niFrameLimit=60\r\n";
         let files = Files::new("seed-hand", Some(player));
         files.start().unwrap();
         for profile in 0..2 {
             let ini = text_of(&files.ini(profile));
             assert!(ini.starts_with(&text_of(player)), "{ini}");
             let get = |s: &str, k: &str| settings::ini_value(&ini, s, k).map(str::to_string);
-            assert_eq!(get("nv-rs Display", "iFrameLimit").as_deref(), Some("60"));
-            assert_eq!(get("nv-rs Display", "bBorderless").as_deref(), Some("1"));
             assert_eq!(
-                get("nv-rs Display", "iMenuFrameLimit").as_deref(),
+                get("mojave-ci Display", "iFrameLimit").as_deref(),
+                Some("60")
+            );
+            assert_eq!(
+                get("mojave-ci Display", "bBorderless").as_deref(),
+                Some("1")
+            );
+            assert_eq!(
+                get("mojave-ci Display", "iMenuFrameLimit").as_deref(),
                 Some("120")
             );
-            assert_eq!(get("nv-rs General", "sPreset").as_deref(), Some("fixes"));
-            assert_eq!(get("nv-rs Threads", "bRenderThread").as_deref(), Some("1"));
-            assert!(ini.contains("\r\n\r\n[nv-rs Fixes]\r\n; Each fix follows sPreset."));
+            assert_eq!(
+                get("mojave-ci General", "sPreset").as_deref(),
+                Some("fixes")
+            );
+            assert_eq!(
+                get("mojave-ci Threads", "bRenderThread").as_deref(),
+                Some("1")
+            );
+            assert!(ini.contains("\r\n\r\n[mojave-ci Fixes]\r\n; Each fix follows sPreset."));
             // The block's last line, whichever key that is.
             let last = game_ini::SECTIONS.trim_end().lines().last().unwrap();
             assert!(ini.ends_with(&format!("{last}\r\n")), "{last}");
@@ -2676,8 +2689,14 @@ mod tests {
                 "the file's own part as it was"
             );
             let get = |s: &str, k: &str| settings::ini_value(&ini, s, k).map(str::to_string);
-            assert_eq!(get("nv-rs Display", "iFrameLimit").as_deref(), Some("60"));
-            assert_eq!(get("nv-rs Display", "bBorderless").as_deref(), Some("1"));
+            assert_eq!(
+                get("mojave-ci Display", "iFrameLimit").as_deref(),
+                Some("60")
+            );
+            assert_eq!(
+                get("mojave-ci Display", "bBorderless").as_deref(),
+                Some("1")
+            );
             assert!(ini.contains("\r\n;bUncap=1\r\n"), "the fix lines too");
             assert!(files.prefs(profile).contains("bFull Screen=0"));
         }
@@ -2688,7 +2707,7 @@ mod tests {
         for profile in 0..2 {
             let ini = text_of(&files.ini(profile));
             assert_eq!(
-                settings::ini_value(&ini, "nv-rs Display", "iFrameLimit"),
+                settings::ini_value(&ini, "mojave-ci Display", "iFrameLimit"),
                 Some("90")
             );
         }
@@ -2720,7 +2739,7 @@ mod tests {
             let ini = text_of(&files.ini(profile));
             assert!(ini.ends_with(&text_of(player)));
             assert_eq!(
-                settings::ini_value(&ini, "nv-rs Display", "iFrameLimit"),
+                settings::ini_value(&ini, "mojave-ci Display", "iFrameLimit"),
                 Some("60")
             );
         }
@@ -2803,15 +2822,24 @@ mod tests {
         for profile in 0..2 {
             let ini = text_of(&files.ini(profile));
             let get = |s: &str, k: &str| settings::ini_value(&ini, s, k).map(str::to_string);
-            assert_eq!(get("nv-rs General", "sPreset").as_deref(), Some("vanilla"));
-            assert_eq!(get("nv-rs Display", "bBorderless").as_deref(), Some("0"));
-            assert_eq!(get("nv-rs Display", "iFrameLimit").as_deref(), Some("60"));
             assert_eq!(
-                get("nv-rs Display", "iMenuFrameLimit").as_deref(),
+                get("mojave-ci General", "sPreset").as_deref(),
+                Some("vanilla")
+            );
+            assert_eq!(
+                get("mojave-ci Display", "bBorderless").as_deref(),
                 Some("0")
             );
             assert_eq!(
-                get("nv-rs Threads", "bSteppedThreads").as_deref(),
+                get("mojave-ci Display", "iFrameLimit").as_deref(),
+                Some("60")
+            );
+            assert_eq!(
+                get("mojave-ci Display", "iMenuFrameLimit").as_deref(),
+                Some("0")
+            );
+            assert_eq!(
+                get("mojave-ci Threads", "bSteppedThreads").as_deref(),
                 Some("1")
             );
             assert_eq!(get("Display", "iPresentInterval").as_deref(), Some("0"));
@@ -2883,10 +2911,16 @@ mod tests {
         for profile in 0..2 {
             let ini = text_of(&files.ini(profile));
             let get = |s: &str, k: &str| settings::ini_value(&ini, s, k).map(str::to_string);
-            assert_eq!(get("nv-rs Display", "iFrameLimit").as_deref(), Some("60"));
-            assert_eq!(get("nv-rs Display", "bBorderless").as_deref(), Some("0"));
             assert_eq!(
-                get("nv-rs Display", "iMenuFrameLimit").as_deref(),
+                get("mojave-ci Display", "iFrameLimit").as_deref(),
+                Some("60")
+            );
+            assert_eq!(
+                get("mojave-ci Display", "bBorderless").as_deref(),
+                Some("0")
+            );
+            assert_eq!(
+                get("mojave-ci Display", "iMenuFrameLimit").as_deref(),
                 Some("45")
             );
         }
@@ -2920,7 +2954,7 @@ mod tests {
             files.log()
         );
         let frame_limit = |p: usize| {
-            settings::ini_value(&text_of(&files.ini(p)), "nv-rs Display", "iFrameLimit")
+            settings::ini_value(&text_of(&files.ini(p)), "mojave-ci Display", "iFrameLimit")
                 .map(str::to_string)
         };
         assert_eq!(frame_limit(0).as_deref(), Some("60"));
@@ -2971,7 +3005,7 @@ mod tests {
         assert_eq!(read("settings.ini.migrated.2"), "FrameLimit=90\r\n");
         let ini = text_of(&files.ini(1));
         assert_eq!(
-            settings::ini_value(&ini, "nv-rs Display", "iFrameLimit"),
+            settings::ini_value(&ini, "mojave-ci Display", "iFrameLimit"),
             Some("120")
         );
         assert!(files
@@ -3184,8 +3218,8 @@ mod tests {
         let mut want = ini.clone();
         for (section, key, value) in [
             ("Display", "iPresentInterval", "0"),
-            ("nv-rs Display", "iFrameLimit", "60"),
-            ("nv-rs Threads", "bRenderThread", "0"),
+            ("mojave-ci Display", "iFrameLimit", "60"),
+            ("mojave-ci Threads", "bRenderThread", "0"),
         ] {
             want = game_ini::set_key(&want, section, key, value);
         }
@@ -3235,7 +3269,7 @@ mod tests {
             assert_eq!(
                 settings::ini_value(
                     &text_of(&files.ini(profile)),
-                    "nv-rs Display",
+                    "mojave-ci Display",
                     "iFrameLimit"
                 ),
                 Some("60")
@@ -3337,8 +3371,12 @@ mod tests {
         let files = Files::new("settings-renderer", None);
         files.start().unwrap();
         let renderer = |files: &Files, profile| {
-            settings::ini_value(&text_of(&files.ini(profile)), "nv-rs Display", "sRenderer")
-                .map(str::to_string)
+            settings::ini_value(
+                &text_of(&files.ini(profile)),
+                "mojave-ci Display",
+                "sRenderer",
+            )
+            .map(str::to_string)
         };
         for (choose, want) in [
             ("", "vulkan"),
@@ -3374,7 +3412,7 @@ mod tests {
             assert_eq!(
                 settings::ini_value(
                     &text_of(&files.ini(profile)),
-                    "nv-rs Display",
+                    "mojave-ci Display",
                     "iFrameLimit"
                 ),
                 Some("90")
@@ -3454,19 +3492,19 @@ mod tests {
         files.start().unwrap();
         let ini = text_of(&files.ini(1));
         assert_eq!(
-            settings::ini_value(&ini, "nv-rs General", "sPreset"),
+            settings::ini_value(&ini, "mojave-ci General", "sPreset"),
             Some("vanilla")
         );
         assert_eq!(
-            settings::ini_value(&ini, "nv-rs Display", "iFrameLimit"),
+            settings::ini_value(&ini, "mojave-ci Display", "iFrameLimit"),
             Some("60")
         );
         assert_eq!(
-            settings::ini_value(&ini, "nv-rs Threads", "bRenderThread"),
+            settings::ini_value(&ini, "mojave-ci Threads", "bRenderThread"),
             Some("0")
         );
         assert_eq!(
-            settings::ini_value(&ini, "nv-rs Display", "bShowFrameRate"),
+            settings::ini_value(&ini, "mojave-ci Display", "bShowFrameRate"),
             Some("1")
         );
         assert!(!files.package.settings.exists());
@@ -3497,12 +3535,12 @@ mod tests {
             // The same lines as Play.exe's own set_key makes, everything else as it was.
             let mut want = text_of(ini);
             for (section, key, value) in [
-                ("nv-rs Display", "bBorderless", "0"),
+                ("mojave-ci Display", "bBorderless", "0"),
                 ("Display", "iPresentInterval", "0"),
-                ("nv-rs General", "sPreset", "vanilla"),
-                ("nv-rs Display", "iFrameLimit", "144"),
-                ("nv-rs Display", "bShowFrameRate", "1"),
-                ("nv-rs Threads", "bSteppedThreads", "1"),
+                ("mojave-ci General", "sPreset", "vanilla"),
+                ("mojave-ci Display", "iFrameLimit", "144"),
+                ("mojave-ci Display", "bShowFrameRate", "1"),
+                ("mojave-ci Threads", "bSteppedThreads", "1"),
             ] {
                 want = game_ini::set_key(&want, section, key, value);
             }
@@ -3533,26 +3571,32 @@ mod tests {
         let folders = profile_folders(&profile);
         let inside = |path: PathBuf| player_folder_of(&path, &folders);
         assert_eq!(
-            inside(profile.join("OneDrive\\Documents\\nv-rs")),
+            inside(profile.join("OneDrive\\Documents\\mojave-ci")),
             Some("Documents")
         );
         assert_eq!(
-            inside(profile.join("onedrive/documents/Games/nv-rs")),
+            inside(profile.join("onedrive/documents/Games/mojave-ci")),
             Some("Documents")
         );
-        assert_eq!(inside(profile.join("Documents\\nv-rs")), Some("Documents"));
         assert_eq!(
-            inside(profile.join("AppData\\Local\\nv-rs")),
+            inside(profile.join("Documents\\mojave-ci")),
+            Some("Documents")
+        );
+        assert_eq!(
+            inside(profile.join("AppData\\Local\\mojave-ci")),
             Some("AppData")
         );
         // The rest of OneDrive is not the game's, nor a name that only starts the same.
-        assert_eq!(inside(profile.join("OneDrive\\Desktop\\nv-rs")), None);
-        assert_eq!(inside(profile.join("OneDrive\\Documents2\\nv-rs")), None);
-        assert_eq!(inside(profile.join("Games\\nv-rs")), None);
+        assert_eq!(inside(profile.join("OneDrive\\Desktop\\mojave-ci")), None);
+        assert_eq!(
+            inside(profile.join("OneDrive\\Documents2\\mojave-ci")),
+            None
+        );
+        assert_eq!(inside(profile.join("Games\\mojave-ci")), None);
         // A junction into OneDrive's Documents is the same place.
         std::fs::create_dir_all(profile.join("OneDrive\\Documents")).unwrap();
         junction(&profile.join("link"), &profile.join("OneDrive\\Documents"));
-        assert_eq!(inside(profile.join("link\\nv-rs")), Some("Documents"));
+        assert_eq!(inside(profile.join("link\\mojave-ci")), Some("Documents"));
         let _ = std::fs::remove_dir_all(&profile);
     }
 }

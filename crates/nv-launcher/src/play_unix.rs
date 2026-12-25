@@ -1,6 +1,6 @@
 //! Play on Linux and macOS: the package's `play.sh`, the start every Linux and macOS package has
 //! had, run with its output in the launcher's terminal and its questions answered at the
-//! terminal's prompt (`NV_RS_ANSWERS_FROM_INPUT=1`, play.sh's own way of asking without a terminal
+//! terminal's prompt (`MOJAVE_CI_ANSWERS_FROM_INPUT=1`, play.sh's own way of asking without a terminal
 //! attached; `crate::piped` carries both). It finds the game, offers to copy the saves, makes the
 //! mods ready and starts the game (or, with `--install-mods`, runs the mod installer), as it does
 //! from a terminal; the launcher only shows it. Its steps move into the launcher in later pull
@@ -38,7 +38,7 @@ pub fn run(script: &Path, args: &[std::ffi::OsString]) -> i32 {
     command
         .arg(script)
         .args(args)
-        .env("NV_RS_ANSWERS_FROM_INPUT", "1");
+        .env("MOJAVE_CI_ANSWERS_FROM_INPUT", "1");
     let code = crate::piped::run(command, &script.display().to_string(), said);
     if let Some((game, log, started)) = take_started() {
         let mods = args.iter().any(|a| a == "--mods");
