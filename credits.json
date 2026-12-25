@@ -14,14 +14,6 @@
       "text": "Thank you for playing one Speech check twice, at 29 and at 30. Now we know exactly what MCI has to do there."
     },
     {
-      "who": "Mad Dog Fist",
-      "text": "Thank you. Your log showed us why trading could freeze the game, and that line is fixed."
-    },
-    {
-      "who": "Gamecubert",
-      "text": "Thank you for telling us how 120 FPS felt and for sending the log. It’s the reason we’re asking for the same test in the original game."
-    },
-    {
       "who": "daern91",
       "text": "Thank you for finding out why a pickpocket mod didn’t give the item back. MCI has your fix."
     },
@@ -38,10 +30,6 @@
       "text": "Thank you for making it possible to switch between controller and mouse without unplugging anything. Your code is in the proposed change for MCI. We’ll review it after we finish checking the engine."
     },
     {
-      "who": "Laurence",
-      "text": "Thank you for spotting a gap in the rocks. We want to know whether the original game has it too."
-    },
-    {
       "who": "TerminalHash",
       "text": "Thank you for trying the sound on your own Linux PC. It was fine there, and that helps us narrow it down."
     },
@@ -51,43 +39,6 @@
     }
   ],
   "credits": [
-    {
-      "who": "Mad Dog Fist",
-      "where": "Discord",
-      "on": 27,
-      "what": "found",
-      "date": "2026-12-25",
-      "text": "Found that pointing at a vendor’s item can freeze the game, and sent the log that led to the cause.",
-      "proof": "https://github.com/phase-1ne/mojave-ci/pull/46#issuecomment-8059108183",
-      "patches": [
-        "field-boots",
-        "clear-tracks"
-      ]
-    },
-    {
-      "who": "Gamecubert",
-      "where": "Discord",
-      "on": 19,
-      "what": "found",
-      "date": "2026-12-24",
-      "text": "Played at 120 FPS on Linux, noticed that walking, jumping and the Pip-Boy felt different, and sent the log.",
-      "proof": "https://github.com/phase-1ne/mojave-ci/issues/19",
-      "patches": [
-        "field-boots"
-      ]
-    },
-    {
-      "who": "Laurence",
-      "where": "Discord",
-      "on": 30,
-      "what": "found",
-      "date": "2026-12-25",
-      "text": "Saw a gap in the rocks and told us on Discord.",
-      "proof": "https://github.com/phase-1ne/mojave-ci/issues/30",
-      "patches": [
-        "field-boots"
-      ]
-    },
     {
       "who": "littlegamer87",
       "where": "GitHub",
@@ -304,6 +255,16 @@
       "patches": [
         "safe-camp"
       ]
+    },
+    {
+      "who": "rubengarciavilches",
+      "where": "GitHub",
+      "on": 40,
+      "what": "checked",
+      "date": "2026-12-25",
+      "text": "Checked 258 of our functions against the original, in menus, combat, quests, scripts and the player, found no difference in them, and listed them.",
+      "proof": "https://github.com/phase-1ne/mojave-ci/issues/40#issuecomment-8067678412",
+      "patches": []
     }
   ]
 }
