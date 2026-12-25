@@ -154,12 +154,6 @@ pub const WRAPS: &[Entry] = &[
 /// calls [`Engine::site`] there once the step named on the row has made it. xNVSE's own patch
 /// sites are added by the step that needs them.
 pub const SITES: &[Entry] = &[
-    // CExpression::Eval: a command inside a vanilla expression called with the script's data.
-    Entry {
-        addr: 0x0059_49d4,
-        owners: NVSE,
-        step: "I-6",
-    },
     // The result zeroed before the handler call in the operand reader 005ac7a0, for xNVSE's
     // opcodes.
     Entry {
@@ -1664,16 +1658,10 @@ mod tests {
     /// The real seam table names the sites of ADR-0016 §12 for `nvse`.
     #[test]
     fn the_seam_table_lists_the_extender_core_sites() {
-        for a in [
-            0x0059_49d4,
-            0x005a_cb9d,
-            0x005a_cd0d,
-            0x005e_16c3,
-            0x005e_2329,
-        ] {
+        for a in [0x005a_cb9d, 0x005a_cd0d, 0x005e_16c3, 0x005e_2329] {
             assert!(find(SITES, Owner::Nvse, a).is_some(), "{a:08x}");
         }
-        assert_eq!(SITES.len(), 20);
+        assert_eq!(SITES.len(), 19);
         // LOD Fixes and Improvements' every shape of an object LOD block, its fix row's alone.
         for a in [0x006f_67d7, 0x006f_eeea] {
             assert!(

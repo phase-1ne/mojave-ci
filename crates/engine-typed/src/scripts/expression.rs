@@ -765,9 +765,6 @@ fn binary(
 /// when missing): logic, comparisons and arithmetic on integers when both are integers, else on
 /// doubles; a zero divisor is error 4, or in `parse` mode the double 1.0. One operand must remain
 /// (error 5 otherwise).
-///
-/// Seam `005949d4`, the compiled operand's read outside parse mode (xNVSE's command call), with
-/// the token's address in the expression's own bytes: an answer is the read's result.
 #[allow(clippy::too_many_arguments)]
 pub fn eval(
     e: &mut Engine,
@@ -895,42 +892,22 @@ pub fn eval(
                                 u32::from(parse)
                             ],
                         );
-                    } else if !{
-                        // Seam 005949d4 (xNVSE's command call; words: the result's address, the
-                        // offset's address, the reference, the container, the script, the locals,
-                        // the token's address in the expression's own bytes): an answer is the
-                        // read's result, made on the script's data instead of the token's copy.
-                        let at = data.addr().wrapping_add(
-                            e.mem.u32(cursor).wrapping_sub(copied).wrapping_sub(size),
-                        );
-                        let words = [
-                            current + 8,
-                            offset,
-                            reference,
-                            container,
-                            script,
-                            locals,
-                            at,
-                        ];
-                        match e.site(0x0059_49d4, &words) {
-                            Some(answer) => answer != 0,
-                            None => e
-                                .call(
-                                    READ_OPERAND,
-                                    &args![
-                                        current + 8,
-                                        token,
-                                        offset,
-                                        reference,
-                                        container,
-                                        script,
-                                        locals,
-                                        0u32
-                                    ],
-                                )
-                                .bool(),
-                        }
-                    } {
+                    } else if !e
+                        .call(
+                            READ_OPERAND,
+                            &args![
+                                current + 8,
+                                token,
+                                offset,
+                                reference,
+                                container,
+                                script,
+                                locals,
+                                0u32
+                            ],
+                        )
+                        .bool()
+                    {
                         fail(e, base, 5);
                         return 0.0;
                     }
