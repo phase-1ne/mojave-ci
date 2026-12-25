@@ -892,9 +892,7 @@ pub fn script_locals_get_variable(
 ) -> f64 {
     let tls = e.tls();
     let mut variable = 0u32;
-    // xNVSE 6.4.9, Hooks_Script.cpp (005A9168): always search the list.
-    if !e.script_variable_cache_fix()
-        && e.mem.u32(tls + TLS_LAST_LOCALS) == this.addr()
+    if e.mem.u32(tls + TLS_LAST_LOCALS) == this.addr()
         && e.mem.u32(tls + TLS_LAST_VARIABLE_ID) == id
     {
         variable = e.mem.u32(tls + TLS_LAST_VARIABLE);
