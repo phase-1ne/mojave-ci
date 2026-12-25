@@ -451,45 +451,6 @@ pub const SITES: &[Entry] = &[
         owners: NVSE,
         step: "I-12",
     },
-    // New game in ConfirmNewGame 007d32b0: the co-save cleared.
-    Entry {
-        addr: 0x007d_33ce,
-        owners: NVSE,
-        step: "I-10",
-    },
-    // BGSSaveLoadGame::SaveGame: the co-save written.
-    Entry {
-        addr: 0x0084_7c45,
-        owners: NVSE,
-        step: "I-10",
-    },
-    // BGSSaveLoadGame::LoadGame: the co-save read before the .fos, after it, and post-load.
-    Entry {
-        addr: 0x0084_7fd9,
-        owners: NVSE,
-        step: "I-10",
-    },
-    Entry {
-        addr: 0x0084_8c3c,
-        owners: NVSE,
-        step: "I-10",
-    },
-    Entry {
-        addr: 0x0084_8c91,
-        owners: NVSE,
-        step: "I-10",
-    },
-    // A save deleted (in 00850360) and one renamed (in 00857370): the co-save goes with it.
-    Entry {
-        addr: 0x0085_0398,
-        owners: NVSE,
-        step: "I-10",
-    },
-    Entry {
-        addr: 0x0085_762b,
-        owners: NVSE,
-        step: "I-10",
-    },
     // The form extra data detour in 00867f90 (FormExtraData; for now the cells whose references
     // all loaded).
     Entry {
@@ -519,12 +480,6 @@ pub const SITES: &[Entry] = &[
         addr: 0x0088_cd11,
         owners: NVSE,
         step: "I-9",
-    },
-    // New game through CenterOnCell 0093db60: the co-save cleared.
-    Entry {
-        addr: 0x0093_db69,
-        owners: NVSE,
-        step: "I-10",
     },
 ];
 
@@ -1994,11 +1949,10 @@ mod tests {
             0x005a_cd0d,
             0x005e_16c3,
             0x005e_2329,
-            0x0084_7c45,
         ] {
             assert!(find(SITES, Owner::Nvse, a).is_some(), "{a:08x}");
         }
-        assert_eq!(SITES.len(), 54);
+        assert_eq!(SITES.len(), 46);
         // LOD Fixes and Improvements' every shape of an object LOD block, its fix row's alone.
         for a in [0x006f_67d7, 0x006f_eeea] {
             assert!(
