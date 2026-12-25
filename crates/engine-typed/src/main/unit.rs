@@ -460,18 +460,6 @@ fn raise_single_processor_count(e: &mut Engine) {
     }
 }
 
-/// Before the launcher test (`0x86AC60`, the call of `004da570`). JIP LN NVSE's G115 (a fix, the
-/// row `NV_JIP_GAME_PATCHES`; `WriteRelCall(0x86AC60, ProcessCustomINI)`) applies
-/// `FalloutCustom.ini` to the INI settings there, then makes the same call: the seam is asked with
-/// no words (the answer is not read) and the exe's call follows. With the word's `FIXES` bit
-/// clear: one load, nothing else.
-#[inline]
-fn jip_custom_ini(e: &mut Engine) {
-    if e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0 {
-        e.site(0x0086_ac60, &[]);
-    }
-}
-
 /// Resizes the game window to the renderer's screen size: the client rectangle
 /// (`0, 0, 004dc1f0(), 004dc200()`) grown by the window's style, then `SetWindowPos` with the
 /// rectangle's left and bottom as the position and (right - left, top - bottom) as the size,
@@ -901,7 +889,6 @@ fn run_main(e: &mut Engine, ebp: u32, instance: u32) -> u32 {
     );
     raise_single_processor_count(e);
 
-    jip_custom_ini(e);
     // Hand over to the launcher when the launcher is wanted and starts.
     if e.call(0x004d_a570, &args![]).bool() {
         typed_call!(crate::cell_refs::FAMILY, 0x004d_a4d0, crate::cell_refs::methods::renderer_kill(e, 1u8); words 1u32);
