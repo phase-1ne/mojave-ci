@@ -1609,7 +1609,7 @@ fn character_and_player_attach() {
 }
 
 /// `QueuedReference::PostProcess` against its translation: the task's slot 0x3c holding each of the
-/// exe's three attaches, or something else (JIP's attach is one), which is called through the slot.
+/// exe's three attaches, or something else, which is called through the slot.
 #[test]
 fn queued_reference_post_process() {
     Diff::new(entry!(0x0043_fdf0, cell_refs::attach::post_process(u32)))

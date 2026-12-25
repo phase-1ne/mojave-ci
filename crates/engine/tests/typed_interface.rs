@@ -7406,8 +7406,8 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         // xNVSE's hooks in the IK commands and the garbage collector.
         (0x005b_6ca6, "scripts"),
         (0x0086_80a4, "garbage"),
-        // The functions a script extender or a game patch takes over or joins: each native body asks at
-        // the same point as its translation.
+        // The functions a script extender takes over or joins: each native body asks at the same
+        // point as its translation.
         (0x005a_f3f0, "wrapped"),
     ];
     let e = Engine::new_untyped_for_test();
@@ -7421,8 +7421,7 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
     }
     let mut found = Vec::new();
     for site in engine_core::extend::all_sites() {
-        // Back as far as the longest member holding a seam reaches (`LoadGame_ov2`, `00428150`, holds
-        // JIP's `0x42C328` 0x41d8 bytes in).
+        // Back 0x8000 bytes, more than any of the exe's functions is long.
         let holder = (0..0x8000u32)
             .map(|back| site.addr.wrapping_sub(back))
             .find(|&start| e.is_translated(start));
