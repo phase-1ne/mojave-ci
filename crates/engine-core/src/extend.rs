@@ -179,21 +179,6 @@ pub const WRAPS: &[Entry] = &[
 /// calls [`Engine::site`] there once the step named on the row has made it. xNVSE's own patch
 /// sites are added by the step that needs them.
 pub const SITES: &[Entry] = &[
-    // The result zeroed before the handler call in the operand reader 005ac7a0, for xNVSE's
-    // opcodes.
-    Entry {
-        addr: 0x005a_cb9d,
-        owners: NVSE,
-        step: "I-4",
-    },
-    // Script::ParseParameters 005accb0: each parameter's start (0x5ACD0D), asked only at 0xFFFF,
-    // xNVSE's inline expression: the read ends there for xNVSE's reader (the row
-    // `xnvse.extract_args`, OverrideWithExtractArgsEx's part for the game's opcodes).
-    Entry {
-        addr: 0x005a_cd0d,
-        owners: NVSE,
-        step: "I-4 extract_args",
-    },
     // ScriptCompiler::Compile 005aeb90: the start of a compile (in place of the call clearing
     // the compiled flag), the check of the referenced objects (passed while a lambda compiles),
     // and the epilogue every exit passes (the end of a compile).
@@ -276,18 +261,6 @@ pub const SITES: &[Entry] = &[
         addr: 0x005b_cbc2,
         owners: NVSE,
         step: "I-14",
-    },
-    // ScriptRunner::EvaluateLine: the result zeroed before its first and second handler calls, as
-    // at 005ACB9D.
-    Entry {
-        addr: 0x005e_16c3,
-        owners: NVSE,
-        step: "I-4",
-    },
-    Entry {
-        addr: 0x005e_2329,
-        owners: NVSE,
-        step: "I-4",
     },
     // The object LOD block's prepare 006f66e0, its mesh part's start: the block's other shapes
     // prepared too (the row of LOD Fixes and Improvements built in).
@@ -1768,10 +1741,7 @@ mod tests {
     /// The real seam table names the sites of ADR-0016 §12 for `nvse`.
     #[test]
     fn the_seam_table_lists_the_extender_core_sites() {
-        for a in [0x005a_cb9d, 0x005a_cd0d, 0x005e_16c3, 0x005e_2329] {
-            assert!(find(SITES, Owner::Nvse, a).is_some(), "{a:08x}");
-        }
-        assert_eq!(SITES.len(), 19);
+        assert_eq!(SITES.len(), 15);
         // LOD Fixes and Improvements' every shape of an object LOD block, its fix row's alone.
         for a in [0x006f_67d7, 0x006f_eeea] {
             assert!(
