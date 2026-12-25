@@ -357,12 +357,6 @@ pub const SITES: &[Entry] = &[
         owners: NVSE,
         step: "I-14",
     },
-    // An exit of the game in 005b6c90 (xNVSE's exit message).
-    Entry {
-        addr: 0x005b_6ca6,
-        owners: NVSE,
-        step: "I-8",
-    },
     // HelpFunction: xNVSE's listing for the filter text.
     Entry {
         addr: 0x005b_cbc2,
@@ -406,14 +400,6 @@ pub const SITES: &[Entry] = &[
         addr: 0x006f_eeea,
         owners: LOD_FIXES,
         step: "LOD Fixes",
-    },
-    // The loading screen's present in 00713fb0: the present notification. Not wired yet; when it is,
-    // the seam runs inside the interface's native section (`native_draw::Pass::Interface`, on main and
-    // on the loading thread) when NV_NATIVE_DRAW is on (REVIEW-1297 nit 2).
-    Entry {
-        addr: 0x0071_47c4,
-        owners: NVSE,
-        step: "I-8",
     },
     // BarterMenu::CompleteTransaction 0072fd10: OnSell, an item bought and one sold.
     Entry {
@@ -464,17 +450,6 @@ pub const SITES: &[Entry] = &[
         addr: 0x007b_800e,
         owners: NVSE,
         step: "I-12",
-    },
-    // Exits of the game in ChooseMainMenu 007d0a70 and 007d0bf0 (xNVSE's exit messages).
-    Entry {
-        addr: 0x007d_0b17,
-        owners: NVSE,
-        step: "I-8",
-    },
-    Entry {
-        addr: 0x007d_0c3e,
-        owners: NVSE,
-        step: "I-8",
     },
     // New game in ConfirmNewGame 007d32b0: the co-save cleared.
     Entry {
@@ -527,12 +502,6 @@ pub const SITES: &[Entry] = &[
         addr: 0x0086_fe75,
         owners: NVSE,
         step: "I-9",
-    },
-    // The present in 0086ff70 (Main::Swap in ADR-0016): the present notification.
-    Entry {
-        addr: 0x0087_055e,
-        owners: NVSE,
-        step: "I-8",
     },
     // Actor::EquipObject 0088c830's three calls to Actor::AddWornItem: no OnActorEquip from the
     // mark while they run (xNVSE's g_inActivateItemInInventory).
@@ -2031,7 +2000,7 @@ mod tests {
         ] {
             assert!(find(SITES, Owner::Nvse, a).is_some(), "{a:08x}");
         }
-        assert_eq!(SITES.len(), 59);
+        assert_eq!(SITES.len(), 54);
         // LOD Fixes and Improvements' every shape of an object LOD block, its fix row's alone.
         for a in [0x006f_67d7, 0x006f_eeea] {
             assert!(
