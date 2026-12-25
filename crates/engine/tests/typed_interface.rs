@@ -7357,7 +7357,6 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x00847fd9, "save"),
         (0x00848c3c, "save"),
         (0x00848c91, "save"),
-        (0x0086b386, "main"),
         (0x0087055e, "main"),
         (0x006f_67d7, "distant_terrain"),
         (0x006f_eeea, "distant_terrain"),
