@@ -1,0 +1,309 @@
+{
+  "maintainers": [
+    "5omeOtherGuy"
+  ],
+  "left_out": [],
+  "gone": [],
+  "thanks": [
+    {
+      "who": "rubengarciavilches",
+      "text": "Thank you. Vendors now show what it costs to repair the item you point at, and copied saves keep names like Имя and Café."
+    },
+    {
+      "who": "Bipboop-beep",
+      "text": "Thank you for playing one Speech check twice, at 29 and at 30. Now we know exactly what MCI has to do there."
+    },
+    {
+      "who": "Mad Dog Fist",
+      "text": "Thank you. Your log showed us why trading could freeze the game, and that line is fixed."
+    },
+    {
+      "who": "Gamecubert",
+      "text": "Thank you for telling us how 120 FPS felt and for sending the log. It’s the reason we’re asking for the same test in the original game."
+    },
+    {
+      "who": "daern91",
+      "text": "Thank you for finding out why a pickpocket mod didn’t give the item back. MCI has your fix."
+    },
+    {
+      "who": "RivasMario",
+      "text": "Thank you for playing where there’s no graphics card, and for working out why a save doesn’t load there."
+    },
+    {
+      "who": "littlegamer87",
+      "text": "Thank you for measuring your crackling sound so carefully. Our search for the cause starts with your numbers."
+    },
+    {
+      "who": "LuMarans30",
+      "text": "Thank you for making it possible to switch between controller and mouse without unplugging anything. Your code is in the proposed change for MCI. We’ll review it after we finish checking the engine."
+    },
+    {
+      "who": "Laurence",
+      "text": "Thank you for spotting a gap in the rocks. We want to know whether the original game has it too."
+    },
+    {
+      "who": "TerminalHash",
+      "text": "Thank you for trying the sound on your own Linux PC. It was fine there, and that helps us narrow it down."
+    },
+    {
+      "who": "nemonesciat",
+      "text": "Thank you for reporting that the keyboard stops while the controller is on. That’s how we know the original game does the same."
+    }
+  ],
+  "credits": [
+    {
+      "who": "Mad Dog Fist",
+      "where": "Discord",
+      "on": 27,
+      "what": "found",
+      "date": "2026-12-25",
+      "text": "Found that pointing at a vendor’s item can freeze the game, and sent the log that led to the cause.",
+      "proof": "https://github.com/phase-1ne/mojave-ci/pull/46#issuecomment-8059108183",
+      "patches": [
+        "field-boots",
+        "clear-tracks"
+      ]
+    },
+    {
+      "who": "Gamecubert",
+      "where": "Discord",
+      "on": 19,
+      "what": "found",
+      "date": "2026-12-24",
+      "text": "Played at 120 FPS on Linux, noticed that walking, jumping and the Pip-Boy felt different, and sent the log.",
+      "proof": "https://github.com/phase-1ne/mojave-ci/issues/19",
+      "patches": [
+        "field-boots"
+      ]
+    },
+    {
+      "who": "Laurence",
+      "where": "Discord",
+      "on": 30,
+      "what": "found",
+      "date": "2026-12-25",
+      "text": "Saw a gap in the rocks and told us on Discord.",
+      "proof": "https://github.com/phase-1ne/mojave-ci/issues/30",
+      "patches": [
+        "field-boots"
+      ]
+    },
+    {
+      "who": "littlegamer87",
+      "where": "GitHub",
+      "on": 5,
+      "what": "found",
+      "date": "2026-12-10",
+      "text": "Played with crackling sound on Linux, counted the dropouts and tried several settings to find out why.",
+      "proof": "https://github.com/slaterain/nv-rs/issues/1513",
+      "patches": [
+        "field-boots"
+      ]
+    },
+    {
+      "who": "TerminalHash",
+      "where": "GitHub",
+      "on": 5,
+      "what": "helped",
+      "date": "2026-12-14",
+      "text": "Played on Arch Linux and had no problems with the sound.",
+      "proof": "https://github.com/slaterain/nv-rs/issues/1513#issuecomment-7699275487",
+      "patches": [
+        "field-boots"
+      ]
+    },
+    {
+      "who": "Bipboop-beep",
+      "where": "GitHub",
+      "on": 5,
+      "what": "helped",
+      "date": "2026-12-23",
+      "text": "Timed the sound on Arch Linux with PipeWire and posted the numbers. There were no dropouts on that PC.",
+      "proof": "https://github.com/phase-1ne/mojave-ci/issues/5#issuecomment-8000270652",
+      "patches": [
+        "trail-guide"
+      ]
+    },
+    {
+      "who": "littlegamer87",
+      "where": "GitHub",
+      "on": 6,
+      "what": "found",
+      "date": "2026-12-10",
+      "text": "Reported that the mouse does nothing while a controller is connected.",
+      "proof": "https://github.com/slaterain/nv-rs/issues/1515",
+      "patches": []
+    },
+    {
+      "who": "nemonesciat",
+      "where": "GitHub",
+      "on": 6,
+      "what": "found",
+      "date": "2026-11-19",
+      "text": "Reported that the keyboard stops working while the controller is on.",
+      "proof": "https://github.com/slaterain/nv-rs/issues/795",
+      "patches": [
+        "field-boots"
+      ]
+    },
+    {
+      "who": "LuMarans30",
+      "where": "GitHub",
+      "on": 6,
+      "what": "wrote",
+      "date": "2026-12-12",
+      "text": "Wrote automatic switching between controller and mouse, and tried it on Linux and Android.",
+      "proof": "https://github.com/slaterain/nv-rs/issues/1515#issuecomment-7661848197",
+      "patches": []
+    },
+    {
+      "who": "RivasMario",
+      "where": "GitHub",
+      "on": 3,
+      "what": "found",
+      "date": "2026-12-02",
+      "text": "Found that a save doesn’t load without a graphics card, tried it on Windows on ARM and in a virtual machine, and traced it to the graphics driver’s name.",
+      "proof": "https://github.com/slaterain/nv-rs/issues/1344#issuecomment-7361987604",
+      "patches": [
+        "clear-tracks",
+        "uncharted-ground"
+      ]
+    },
+    {
+      "who": "RivasMario",
+      "where": "GitHub",
+      "on": 64,
+      "what": "wrote",
+      "date": "2026-12-02",
+      "text": "Wrote the first fix and tested it in a virtual machine without a graphics card.",
+      "proof": "https://github.com/slaterain/nv-rs/pull/1351",
+      "patches": []
+    },
+    {
+      "who": "RivasMario",
+      "where": "GitHub",
+      "on": 7,
+      "what": "wrote",
+      "date": "2026-12-02",
+      "text": "Made the game’s window resizable on Windows.",
+      "proof": "https://github.com/slaterain/nv-rs/pull/1342",
+      "patches": []
+    },
+    {
+      "who": "RivasMario",
+      "where": "GitHub",
+      "on": 10,
+      "what": "wrote",
+      "date": "2026-12-02",
+      "text": "Made the mouse work over Remote Desktop and played with it on Windows on ARM.",
+      "proof": "https://github.com/slaterain/nv-rs/pull/1341",
+      "patches": [
+        "field-boots"
+      ]
+    },
+    {
+      "who": "Bipboop-beep",
+      "where": "GitHub",
+      "on": 2,
+      "what": "played",
+      "date": "2026-12-23",
+      "text": "Played Doc Mitchell’s Speech check in the original game, just below and at the threshold, and wrote down every step.",
+      "proof": "https://github.com/phase-1ne/mojave-ci/issues/2#issuecomment-7997289959",
+      "patches": [
+        "field-boots"
+      ]
+    },
+    {
+      "who": "Bipboop-beep",
+      "where": "GitHub",
+      "on": 8,
+      "what": "wrote",
+      "date": "2026-12-23",
+      "text": "Wrote it for nv-rs, and it came to MCI unchanged.",
+      "proof": "https://github.com/phase-1ne/nv-rs/pull/119",
+      "patches": [
+        "over-the-pass"
+      ]
+    },
+    {
+      "who": "Bipboop-beep",
+      "where": "GitHub",
+      "on": 18,
+      "what": "wrote",
+      "date": "2026-12-23",
+      "text": "Wrote it for nv-rs first and brought it to MCI.",
+      "proof": "https://github.com/phase-1ne/nv-rs/pull/120",
+      "patches": []
+    },
+    {
+      "who": "Bipboop-beep",
+      "where": "GitHub",
+      "on": 20,
+      "what": "wrote",
+      "date": "2026-12-23",
+      "text": "Wrote it for nv-rs first and brought it to MCI.",
+      "proof": "https://github.com/phase-1ne/nv-rs/pull/121",
+      "patches": []
+    },
+    {
+      "who": "daern91",
+      "where": "GitHub",
+      "on": 11,
+      "what": "wrote",
+      "date": "2026-11-24",
+      "text": "Found the cause with a pickpocket mod and wrote the fix for nv-rs.",
+      "proof": "https://github.com/slaterain/nv-rs/pull/1019",
+      "patches": [
+        "over-the-pass"
+      ]
+    },
+    {
+      "who": "rubengarciavilches",
+      "where": "GitHub",
+      "on": 46,
+      "what": "checked",
+      "date": "2026-12-25",
+      "text": "Checked the fix for the vendor freeze against the original and ran the tests.",
+      "proof": "https://github.com/phase-1ne/mojave-ci/pull/46#issuecomment-8053446487",
+      "patches": [
+        "owl-eyes"
+      ]
+    },
+    {
+      "who": "rubengarciavilches",
+      "where": "GitHub",
+      "on": 19,
+      "what": "helped",
+      "date": "2026-12-25",
+      "text": "Read the code for the 120 FPS problem and named a setting that could be the cause.",
+      "proof": "https://github.com/phase-1ne/mojave-ci/issues/19#issuecomment-8056132507",
+      "patches": [
+        "trail-guide"
+      ]
+    },
+    {
+      "who": "rubengarciavilches",
+      "where": "GitHub",
+      "on": 43,
+      "what": "wrote",
+      "date": "2026-12-25",
+      "text": "Our translation of the original had the same mistake, so comparing the two never showed it.",
+      "proof": "https://github.com/phase-1ne/mojave-ci/pull/43",
+      "patches": [
+        "echo-canyon"
+      ]
+    },
+    {
+      "who": "rubengarciavilches",
+      "where": "GitHub",
+      "on": 49,
+      "what": "wrote",
+      "date": "2026-12-25",
+      "text": "Copied saves with letters like é or И got a wrong name, and deleting them missed the file.",
+      "proof": "https://github.com/phase-1ne/mojave-ci/pull/49",
+      "patches": [
+        "safe-camp"
+      ]
+    }
+  ]
+}
