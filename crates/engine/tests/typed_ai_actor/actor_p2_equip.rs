@@ -637,8 +637,9 @@ fn actor_p2_equip_queues_or_equips_at_once() {
 /// `EquipObject`'s cases, by form type: the locked equipment and the restricted ammo; armor's
 /// power armour, cannot-wear and worn refusals, the broken, NaN and good health, the use test
 /// refused or passed; the torch; type 0x1a; the weapon's count, broken and good health; type 0x33;
-/// the ammo's clip count, its notification and no storage; food eaten or refused; the book read or not; the potion's poison
-/// choice, drink and statistic; an unsupported type with the player's notification.
+/// the ammo's clip count, its notification and no storage; food eaten or refused; the book read
+/// or not; the potion's poison choice, drink and statistic; an unsupported type with the player's
+/// notification.
 const EQUIP: [u32; 28] = [
     0x18,
     0x29 | A_BLOCK,
