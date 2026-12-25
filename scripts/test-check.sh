@@ -385,6 +385,10 @@ printf 'const R: &str = include_str!("read.rs");\n' >"$engine/src/reads.rs"
 one=$(name engine)
 printf '// two\nfn r() {}\n' >"$engine/src/sub/read.rs"
 that 'a comment in a file of the same name in another folder counts' "$(name engine)" != "$one"
+printf 'const R: &str = include_str!("sub/./read.rs");\n' >"$engine/src/reads.rs"
+one=$(name engine)
+printf '// one\nfn r() {}\n' >"$engine/src/sub/read.rs"
+that 'also when the path to it has a `.` in the middle' "$(name engine)" != "$one"
 rm -- "$engine/src/read.rs" "$engine/src/sub/read.rs" "$engine/src/reads.rs"
 rmdir -- "$engine/src/sub"
 

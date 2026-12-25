@@ -175,8 +175,9 @@ IN_ANGLES = re.compile(rb" ?[>,]")
 # the folder of the file that calls it), a use in a file of the scopes that is no Rust file (it
 # could be Rust code that include! or #[path] brings in). Then every Rust file counts by its
 # bytes. Not followed at all: a build script that reads sources (crates/d3d9-wgpu/build.rs
-# does, for the name of a cache file), and comments that a tool reads (nv-pure's list is made
-# from `// Translated from`; the comparisons run the committed list, which counts by its bytes).
+# does, for the name of a cache file), comments that a tool reads (nv-pure's list is made from
+# `// Translated from`; the comparisons run the committed list, which counts by its bytes), and
+# the line numbers that line!() and a panic's message hold.
 READS_TEXT = re.compile(rb'\binclude_(?:str|bytes)\b(?:\s*!\s*\(\s*"([^"\\\n]*)"\s*,?\s*\))?')
 MAKES_MACROS = re.compile(rb"\bmacro_rules\b")
 
@@ -496,7 +497,8 @@ def by_code(commit, contents):
                 return contents
             # Every Rust file of that name, whatever its folder: a macro that another macro
             # makes, or a link to the file that reads, reads from another folder.
-            tail = "/" + re.sub(r"^(?:\.{0,2}/)*", "", file.decode("utf-8", "replace"))
+            tail = posixpath.normpath(file.decode("utf-8", "replace"))
+            tail = "/" + re.sub(r"^(?:\.\./)*", "", tail)
             named.update({at: rust[at] for at in rust if ("/" + at).endswith(tail)})
     return named
 
