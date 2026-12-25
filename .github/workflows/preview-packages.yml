@@ -99,9 +99,9 @@ jobs:
           COMMIT: ${{ inputs.commit }}
           RELEASE: ${{ inputs.release }}
         run: |
-          # The inputs, checked before they go into the archive's name and $GITHUB_ENV (a newline
-          # would add a line there): the systems this workflow builds, and the package script's own
-          # rule for the version.
+          # The system, checked before it goes into the archive's name and $GITHUB_ENV (a newline
+          # would add a line there), and the version by the package script's own rule, so that a
+          # wrong one stops here.
           case $SYSTEM in
             linux-x86_64 | macos-arm64) ;;
             *) echo "system must be linux-x86_64 or macos-arm64: $SYSTEM"; exit 1 ;;
@@ -179,7 +179,7 @@ jobs:
           sh "$PACKAGER" --source "$PWD" --version "$VERSION" --system "$SYSTEM" --profile play-opt "$KIND"
           cat "dist/$NAME/BUILD.txt"
       # The packaged program itself on play.sh's test trees: it takes and refuses the same game
-      # folders as play.sh's stand-in, and ends with its expected stop (the game does not run here).
+      # folders as play.sh's stand-in, and refuses the trees' made-up FalloutNV.exe as it must.
       - name: The packaged program on play.sh's tests
         shell: bash
         run: |
