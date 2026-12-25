@@ -65,14 +65,14 @@ if [ -z "$(named "$(dirname -- "$data")" falloutnv.exe -f)" ]; then
     exit 1
 fi
 echo "program args: $*"
-env | grep '^NV_' | sort
+env | grep -E '^(NV_|MOJAVE_CI_PROFILE=|MOJAVE_CI_MANAGER_APPDATA=)' | sort
 exit "${FAKE_STATUS:-0}"
 EOF
 chmod +x "$T/program"
 export MOJAVE_CI_PROGRAM="$T/program" FAKE_FIND="$T/find.txt"
 # Also the profile variables, so a caller's own (the profiler's NV_PROFILE among them) cannot pass
 # or fail the profile checks.
-unset MOJAVE_CI_GAME MOJAVE_CI_ANSWERS_FROM_INPUT NV_RS_PROFILE NV_PROFILE
+unset MOJAVE_CI_GAME MOJAVE_CI_ANSWERS_FROM_INPUT MOJAVE_CI_PROFILE NV_PROFILE
 run() { $SH "$PLAY" "$@"; }
 answer() { # TEXT ARGS...: play.sh with TEXT as the typed answers
     text=$1
@@ -417,14 +417,14 @@ check "26 where it is, said" 'printf "%s" "$out" | grep -qxF "The mods folder: $
 check "26 empty and just made, said" 'printf "%s" "$out" | grep -qF "It is empty (just made)"'
 check "26 built from the game and the mods folder" 'printf "%s" "$out" | grep -qxF "built: $game | $own26 | $own26/my mods"'
 check "26 plays from modgame" 'printf "%s" "$out" | grep -qF "program args: $own26/modgame"'
-check "26 mods profile" 'printf "%s" "$out" | grep -qx "NV_RS_PROFILE=mods"'
+check "26 mods profile" 'printf "%s" "$out" | grep -qx "MOJAVE_CI_PROFILE=mods"'
 check "26 profile selector does not enable the engine profiler" '! printf "%s" "$out" | grep -q "^NV_PROFILE="'
 check "26 mods profile saves" 'printf "%s" "$out" | grep -qF "NV_SAVE_OUT=$own26/mods/Documents/My Games/FalloutNV/Saves"'
 check "26 saves offered into the mods profile" 'printf "%s" "$out" | grep -qF "Your saves from" && [ -f "$own26/mods/saves-offered.txt" ]'
 check "26 saves kept apart, said" 'printf "%s" "$out" | grep -qF "./play.sh --mods --import-saves"'
 check "26 plain play's offer not used up" '[ ! -e "$own26/saves-offered.txt" ]'
 out=$(printf '\n' | env FAKE_FIND="$T/find26.txt" MOJAVE_CI_GAME="$game" MOJAVE_CI_ANSWERS_FROM_INPUT=1 $SH "$pkg/play.sh" 2>&1)
-check "26 without --mods: the game profile" 'printf "%s" "$out" | grep -qx "NV_RS_PROFILE=game" && printf "%s" "$out" | grep -qF "program args: $game"'
+check "26 without --mods: the game profile" 'printf "%s" "$out" | grep -qx "MOJAVE_CI_PROFILE=game" && printf "%s" "$out" | grep -qF "program args: $game"'
 check "26 without --mods: the engine profiler not enabled" '! printf "%s" "$out" | grep -q "^NV_PROFILE="'
 check "26 plain play still offers the saves" 'printf "%s" "$out" | grep -qF "Your saves from" && [ -f "$own26/saves-offered.txt" ]'
 plain="$own26/game/Documents/My Games/FalloutNV/Saves"
@@ -499,8 +499,8 @@ outside29() { (cd "$T" && find game29 pfx29 | sort && cksum "$local29/FalloutNV/
 before29=$(outside29)
 out=$(env FAKE_FIND="$T/find29.txt" MOJAVE_CI_GAME="$game29" $SH "$pkg/play.sh" --mod-manager </dev/null 2>&1); st=$?
 check "29 status 0" '[ $st = 0 ]'
-check "29 manager profile" 'printf "%s" "$out" | grep -qx "NV_RS_PROFILE=manager"'
-check "29 the manager's plugin list" 'printf "%s" "$out" | grep -qxF "NV_RS_MANAGER_APPDATA=$local29"'
+check "29 manager profile" 'printf "%s" "$out" | grep -qx "MOJAVE_CI_PROFILE=manager"'
+check "29 the manager's plugin list" 'printf "%s" "$out" | grep -qxF "MOJAVE_CI_MANAGER_APPDATA=$local29"'
 check "29 plays the game's own folder" 'printf "%s" "$out" | grep -qxF "program args: $game29"'
 check "29 no mods build" '! printf "%s" "$out" | grep -q "^built:" && [ ! -e "$own29/modgame" ]'
 check "29 manager profile saves" 'printf "%s" "$out" | grep -qF "NV_SAVE_OUT=$own29/manager/Documents/My Games/FalloutNV/Saves"'
@@ -520,7 +520,7 @@ printf 'own%s%s\ngame%sSteam%s%s\n' "$tab" "$own29" "$tab" "$tab" "$game29" >"$T
 out=$(env FAKE_FIND="$T/find29b.txt" MOJAVE_CI_GAME="$game29" $SH "$pkg/play.sh" --mod-manager </dev/null 2>&1); st=$?
 check "29 no plugin list found: a plain stop" '[ $st = 1 ] && printf "%s" "$out" | grep -qF "plugin list was not found" && ! printf "%s" "$out" | grep -q "program args:"'
 out=$(env FAKE_FIND="$T/find29.txt" MOJAVE_CI_GAME="$game29" $SH "$pkg/play.sh" </dev/null 2>&1)
-check "29 plain play as before: the game profile, no manager list" 'printf "%s" "$out" | grep -qx "NV_RS_PROFILE=game" && ! printf "%s" "$out" | grep -q "NV_RS_MANAGER_APPDATA" && ! printf "%s" "$out" | grep -q "kNVSE"'
+check "29 plain play as before: the game profile, no manager list" 'printf "%s" "$out" | grep -qx "MOJAVE_CI_PROFILE=game" && ! printf "%s" "$out" | grep -q "MOJAVE_CI_MANAGER_APPDATA" && ! printf "%s" "$out" | grep -q "kNVSE"'
 check "29 nothing written in the game's folder or the prefix, after all" '[ "$(outside29)" = "$before29" ]'
 
 # A selected CrossOver bottle's plugin list takes precedence over other bottles' lists.
@@ -541,11 +541,11 @@ printf 'Only B.esp\n' >"$local_b/FalloutNV/plugins.txt"
 } >"$T/find-crossover.txt"
 ln -s "$bottles/A second bottle/drive_c/FNV" "$T/linked bottle game"
 out=$(FAKE_FIND="$T/find-crossover.txt" run --mod-manager --game "$T/linked bottle game" --check </dev/null 2>&1); st=$?
-check "29 selected bottle supplies its own plugin list" '[ $st = 0 ] && printf "%s" "$out" | grep -qxF "NV_RS_MANAGER_APPDATA=$local_b"'
+check "29 selected bottle supplies its own plugin list" '[ $st = 0 ] && printf "%s" "$out" | grep -qxF "MOJAVE_CI_MANAGER_APPDATA=$local_b"'
 out=$(FAKE_FIND="$T/find-crossover.txt" run --mod-manager --game "$bottles/Empty/drive_c/FNV" --check </dev/null 2>&1); st=$?
-check "29 selected bottle without a list falls back to the first discovered list" '[ $st = 0 ] && printf "%s" "$out" | grep -qxF "NV_RS_MANAGER_APPDATA=$local_a"'
+check "29 selected bottle without a list falls back to the first discovered list" '[ $st = 0 ] && printf "%s" "$out" | grep -qxF "MOJAVE_CI_MANAGER_APPDATA=$local_a"'
 out=$(FAKE_FIND="$T/find-crossover.txt" run --mod-manager --game "$game29" --check </dev/null 2>&1); st=$?
-check "29 a game outside CrossOver still uses the first discovered list" '[ $st = 0 ] && printf "%s" "$out" | grep -qxF "NV_RS_MANAGER_APPDATA=$local_a"'
+check "29 a game outside CrossOver still uses the first discovered list" '[ $st = 0 ] && printf "%s" "$out" | grep -qxF "MOJAVE_CI_MANAGER_APPDATA=$local_a"'
 
 # 24. With MOJAVE_CI_REAL_PROGRAM (a built nv-viewer; not in CI): the real program takes and refuses
 # the same game folders as the stand-in. Taken, it checks the game's FalloutNV.exe before its

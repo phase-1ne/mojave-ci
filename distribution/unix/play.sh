@@ -325,13 +325,14 @@ printf '%s\n' "$found" | awk -F '\t' '$1 == "warning" { print $2 }' | while IFS=
 done
 remembered=$own/game-folder.txt
 # The profile: saves and settings made with mods stay apart (`mods`), as on Windows. The program
-# reads NV_RS_PROFILE for the game's Documents and AppData folders (engine-platform machine_table).
+# reads MOJAVE_CI_PROFILE for the game's Documents and AppData folders (engine-platform
+# machine_table).
 profile=game
 [ "$opt_mods" = 0 ] || profile=mods
 # A mod manager's game (--mod-manager) has its own profile, as Windows' userdata\manager.
 [ "$opt_manager" = 0 ] || profile=manager
-NV_RS_PROFILE=$profile
-export NV_RS_PROFILE
+MOJAVE_CI_PROFILE=$profile
+export MOJAVE_CI_PROFILE
 # The note that the saves were offered, one a profile: a first start with mods offers them into
 # the mods profile and leaves plain play's offer as it was.
 offered=$own/saves-offered.txt
@@ -651,15 +652,16 @@ fi
 # the game's Proton prefix), from the selected CrossOver bottle if it has one, otherwise the
 # first the program found (--find's appdata records): a manager in another bottle may start the
 # game there, so the game's own bottle need not hold the list. The program
-# answers the game's local AppData with it (NV_RS_MANAGER_APPDATA, engine-platform machine_table):
+# answers the game's local AppData with it (MOJAVE_CI_MANAGER_APPDATA, engine-platform
+# machine_table):
 # only read, every file the game writes stays in memory. Its Documents (INIs, saves) are the
 # manager profile's in MCI's own folder.
 if [ "$opt_manager" = 1 ]; then
     appdata=$(bottle_appdata) || appdata=''
     [ -n "$appdata" ] || appdata=$(decode "$(field appdata 2)")
     [ -n "$appdata" ] || fail "your mod manager's plugin list was not found. MCI looks for FalloutNV/plugins.txt in the local AppData folder (drive_c/users/<user>/AppData/Local) of the game's CrossOver bottle, Steam's Proton folder for the game, or the Wine prefixes it finds. Deploy your mods in the manager first, or play without --mod-manager"
-    NV_RS_MANAGER_APPDATA=$appdata
-    export NV_RS_MANAGER_APPDATA
+    MOJAVE_CI_MANAGER_APPDATA=$appdata
+    export MOJAVE_CI_MANAGER_APPDATA
     say "Playing your mod manager's game: its mods in $game, its plugin list $appdata/FalloutNV/plugins.txt (only read)"
 fi
 cd -- "$own" || fail "could not enter $own"

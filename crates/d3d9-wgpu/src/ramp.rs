@@ -118,7 +118,7 @@ pub(crate) fn set_shown(ramp: Option<&Ramp>) {
 
 /// Said once a run, at the first ramp the game's window applies: why a brightness the player
 /// saved long ago may change the picture now.
-pub const FIRST_LINE: &str = "the game's brightness is now shown in its window (new in nv-rs: \
+pub const FIRST_LINE: &str = "the game's brightness is now shown in its window (new in MCI: \
 the original shows it only in exclusive full screen), so a brightness saved in FalloutPrefs.ini \
 (fGamma), also one saved while playing the original in a window, applies from now on";
 

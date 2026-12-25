@@ -120,7 +120,7 @@ pub fn thread(on: bool, sys: &mut impl System) -> Result<(), u32> {
 
 /// How to turn it off, for the start-up line.
 const TURN_OFF: &str =
-    "bNotBackground=0 in Fallout.ini's [nv-rs Threads] or NV_NOT_BACKGROUND=0 turns it off";
+    "bNotBackground=0 in Fallout.ini's [mojave-ci Threads] or NV_NOT_BACKGROUND=0 turns it off";
 
 /// Start-up's log line: what was applied, or that it is off and who chose that (`by`: the
 /// variable or the file's key; `None` the default).
