@@ -154,89 +154,6 @@ pub const WRAPS: &[Entry] = &[
 /// calls [`Engine::site`] there once the step named on the row has made it. xNVSE's own patch
 /// sites are added by the step that needs them.
 pub const SITES: &[Entry] = &[
-    // ScriptCompiler::Compile 005aeb90: the start of a compile (in place of the call clearing
-    // the compiled flag), the check of the referenced objects (passed while a lambda compiles),
-    // and the epilogue every exit passes (the end of a compile).
-    Entry {
-        addr: 0x005a_ebb1,
-        owners: NVSE,
-        step: "I-14",
-    },
-    Entry {
-        addr: 0x005a_ed78,
-        owners: NVSE,
-        step: "I-14",
-    },
-    Entry {
-        addr: 0x005a_eda0,
-        owners: NVSE,
-        step: "I-14",
-    },
-    // ScriptCompiler::GetNextLine 005af3f0: xNVSE's line reader in its place (ParseNextLine,
-    // PatchGameCommandParser).
-    Entry {
-        addr: 0x005a_f3f0,
-        owners: NVSE,
-        step: "I-14 B14",
-    },
-    // ScriptCompiler::IsValidVariableName 005afeb0: the form lookup (none with xNVSE).
-    Entry {
-        addr: 0x005a_fedb,
-        owners: NVSE,
-        step: "I-14",
-    },
-    // ScriptCompiler::CompileLine 005aff40: an if's parentheses check (passed over), and the
-    // 0x4000-byte limit of a script's data (the data grows instead).
-    Entry {
-        addr: 0x005b_0a3f,
-        owners: NVSE,
-        step: "I-14",
-    },
-    Entry {
-        addr: 0x005b_0f68,
-        owners: NVSE,
-        step: "I-14",
-    },
-    // ScriptCompiler::ReplaceVariablesAndFunctions 005b1570: the call of a command's compile
-    // function on its line on the stack (0x5B17DD), whose command word (+0x410) the exe leaves
-    // unset: the command's opcode written there, for the inline-expression seam's opcode rule.
-    Entry {
-        addr: 0x005b_17dd,
-        owners: NVSE,
-        step: "I-14 extract_args",
-    },
-    // ScriptCompiler::GetFunction: the hashed name lookup over the extended table.
-    Entry {
-        addr: 0x005b_19ba,
-        owners: NVSE,
-        step: "I-14",
-    },
-    // ScriptCompiler::StandardCompile 005b1ba0: each parameter's word read (0x5B1C65), where a
-    // `(` starts an inline expression (xNVSE's InlineExpressionHook, PatchGameCommandParser).
-    Entry {
-        addr: 0x005b_1c65,
-        owners: NVSE,
-        step: "I-14 B14",
-    },
-    // ScriptCompiler::StandardCompile 005b1ba0: the byte map's read for a value parameter (xNVSE
-    // maps the double type to the integer and float case), and the end-of-line check (off while
-    // a command inside an expression parses).
-    Entry {
-        addr: 0x005b_2fa2,
-        owners: NVSE,
-        step: "I-14",
-    },
-    Entry {
-        addr: 0x005b_3a8d,
-        owners: NVSE,
-        step: "I-14",
-    },
-    // HelpFunction: xNVSE's listing for the filter text.
-    Entry {
-        addr: 0x005b_cbc2,
-        owners: NVSE,
-        step: "I-14",
-    },
     // The object LOD block's prepare 006f66e0, its mesh part's start: the block's other shapes
     // prepared too (the row of LOD Fixes and Improvements built in).
     Entry {
@@ -1628,33 +1545,16 @@ mod tests {
         assert_eq!(t.expression_alt_buffer(), 0x7f10_0000);
     }
 
-    /// The real seam table names the sites of ADR-0016 §12 for `nvse`.
+    /// The real seam table lists the two seams of LOD Fixes and Improvements' every shape of an
+    /// object LOD block, for its fix row alone.
     #[test]
-    fn the_seam_table_lists_the_extender_core_sites() {
-        assert_eq!(SITES.len(), 15);
-        // LOD Fixes and Improvements' every shape of an object LOD block, its fix row's alone.
+    fn the_seam_table_lists_the_lod_fixes_seams() {
+        assert_eq!(SITES.len(), 2);
         for a in [0x006f_67d7, 0x006f_eeea] {
             assert!(
                 find(SITES, Owner::Row("NV_LOD_FIXES_INSTALLED"), a).is_some(),
                 "{a:08x}"
             );
-        }
-        // The run-time compiler's (I-14), xNVSE's.
-        for a in [
-            0x005a_ebb1,
-            0x005a_ed78,
-            0x005a_eda0,
-            0x005a_f3f0,
-            0x005a_fedb,
-            0x005b_0a3f,
-            0x005b_0f68,
-            0x005b_17dd,
-            0x005b_19ba,
-            0x005b_1c65,
-            0x005b_2fa2,
-            0x005b_3a8d,
-        ] {
-            assert!(find(SITES, Owner::Nvse, a).is_some(), "{a:08x}");
         }
     }
 
