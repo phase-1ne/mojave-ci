@@ -170,8 +170,7 @@ pub fn fn_00595560(e: &mut Engine, _this: Ptr, list: Ptr) -> u32 {
     })
 }
 
-/// [`fn_00595560`], which `00595600` calls through the engine (a built-in extender may replace
-/// it: JIP LN NVSE's G113, `overridable.tsv`).
+/// [`fn_00595560`], which `00595600` calls through the engine.
 const PICK_MEDIA_SET: u32 = 0x0059_5560;
 
 /// `00595600`'s "drop the current entry": `00595cb0` on `+0x50` when it is
@@ -189,7 +188,6 @@ fn drop_current(e: &mut Engine, this: Ptr) {
 /// table leaves `+0x50` alone.
 fn pick_for_kind(e: &mut Engine, this: Ptr, kind: u32, table: &[u32]) {
     if let Some(&offset) = table.get(kind as usize) {
-        // Through the engine: JIP LN NVSE's G113 replaces `00595560` (`PickMediaSetHook`).
         let picked = e
             .call(PICK_MEDIA_SET, &args![this, this.addr() + offset])
             .u32();
@@ -961,9 +959,8 @@ mod tests {
         assert_eq!(log.len(), 3);
     }
 
-    /// `00595600` picks through the engine (`00595560`), so JIP LN NVSE's G113 wrap there
-    /// (`PickMediaSetHook`) is what picks: both picks of the update reach the address, with the
-    /// controller and the list, and the answers are what is kept.
+    /// `00595600` picks through the engine (`00595560`): both picks of the update reach the
+    /// address, with the controller and the list, and the answers are what is kept.
     #[test]
     fn fn_00595600_picks_through_the_engine() {
         let World { mut e, this, .. } = world(10.0);
