@@ -854,7 +854,6 @@ dependencies = [
  "engine-core",
  "libc",
  "mp3",
- "nvse",
  "qos",
  "raw-window-handle",
  "raw-window-metal",
