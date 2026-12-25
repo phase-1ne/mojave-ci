@@ -40,7 +40,6 @@ pub static FIXES: &[Fix] = &[
     crate::mod_fit_worn::FIX,
     crate::fader_cover::FIX,
     crate::topic_index::FIX,
-    SCRIPT_REFERENCE_RELOAD,
     SCRIPT_VARIABLE_SEARCH,
     SHADER_WARM,
     IO_WAIT_ENDS_ON_COMPLETION,
@@ -367,22 +366,6 @@ fn install_shader_warm(e: &mut Engine) {
     engine_platform::d3d9real::want_shader_warm(e, true);
 }
 
-/// xNVSE's `kResolveRefVarPatchAddr` (`005ac530`, `Hook_Script_Init`): the game keeps the last
-/// reference a script looked up (script, index, locals) and answers it again without reading the
-/// variable, so a script that has assigned another form since gets the old one. xNVSE makes the
-/// lookup read the variable each time. It changes the game's own scripts too, so it is a row.
-pub const SCRIPT_REFERENCE_RELOAD: Fix = Fix {
-    name: "script references read again after an assignment",
-    env: "NV_NVSE_REF_RELOAD",
-    addresses: &[],
-    summary: "a script that assigns another form to a reference variable gets the new form at its next use, as with xNVSE; the game can answer the old one",
-    install: install_script_reference_reload,
-};
-
-fn install_script_reference_reload(e: &mut Engine) {
-    e.enable_script_reference_cache_fix();
-}
-
 /// xNVSE's `kResolveNumericVarPatchAddr` (`005a9168`, `Hook_Script_Init`): the game keeps the
 /// address of the last number variable a script read (locals, id) and reads through it again, also
 /// when the locals' list has another variable under that id since. xNVSE makes the lookup search
@@ -474,7 +457,6 @@ pub const OFF_IN_EVERY_PRESET: &[&str] = &[
 const NO_ADDRESS: &[&str] = &[
     crate::uncap::MENU_FIX.name,
     crate::lod_fixes::FIX.name,
-    SCRIPT_REFERENCE_RELOAD.name,
     SCRIPT_VARIABLE_SEARCH.name,
     SHADER_WARM.name,
     DEAD_LIGHTS.name,
@@ -1892,19 +1874,6 @@ pub(crate) mod tests {
             line.ends_with(&format!(", frame limit 90; threads {PLAY_THREADS}")),
             "{line}"
         );
-    }
-
-    /// Script references are read again in the fixes preset only.
-    #[test]
-    fn the_reference_reload_is_a_row_of_the_fixes_preset() {
-        assert!(Choice::from_parts(None, env_of(&[("NV_PRESET", "fixes")]))
-            .unwrap()
-            .is_on(&SCRIPT_REFERENCE_RELOAD));
-        assert!(!Choice::vanilla().is_on(&SCRIPT_REFERENCE_RELOAD));
-        let mut e = Engine::new();
-        assert!(!e.script_reference_cache_fix());
-        (SCRIPT_REFERENCE_RELOAD.install)(&mut e);
-        assert!(e.script_reference_cache_fix());
     }
 
     /// Number variables are searched for on every read in the fixes preset only.

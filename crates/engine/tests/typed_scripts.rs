@@ -1131,54 +1131,43 @@ fn scripts_referenced_object() {
     .assert_same();
 }
 
-// A loop compares each form to its target through the same ref local, skipping
-// the first form. Vanilla sees its cached answer again. xNVSE's 005AC530
-// patch (the host's row `NV_NVSE_REF_RELOAD`) makes the second comparison see the second form.
+// A script puts one form and then another into the same ref local and looks the reference up each
+// time. The second lookup answers what the first one left in the TLS block (`005ac530`): the
+// object still holds the first form.
 #[test]
-fn script_iteration_reloads_reassigned_reference_with_xnvses_fix() {
+fn a_repeated_reference_lookup_answers_the_remembered_object() {
     for typed in [false, true] {
-        for reload in [false, true] {
-            let mut e = Engine::new_untyped_for_test();
-            if typed {
-                e.typed_apply_for_test(&[&scripts::SCRIPTS], "scripts");
-            }
-            assert_eq!(
-                e.typed_mode(scripts::FAMILY),
-                if typed { Mode::On } else { Mode::Off }
-            );
-            world(&mut e);
-            if reload {
-                e.enable_script_reference_cache_fix();
-            }
-            let first = form(&mut e, 0x3a, 0);
-            let second = form(&mut e, 0x3a, 0);
-            let first_id = 0xff00_0001u32;
-            let second_id = 0xff00_0002u32;
-            e.register_double(LOOKUP_FORM_BY_ID, move |_, a| {
-                ret(match a[0] {
-                    0xff00_0001 => first,
-                    0xff00_0002 => second,
-                    _ => 0,
-                })
-            });
-            let object = referenced(&mut e, 0, 1);
-            let script = script(&mut e, &[object], 0);
-            let local = variable(&mut e, 1, 0.0);
-            let list = list(&mut e, &[local]);
-            let locals = e.mem.alloc(0x14);
-            e.mem.set_u32(locals + 0xc, list);
+        let mut e = Engine::new_untyped_for_test();
+        if typed {
+            e.typed_apply_for_test(&[&scripts::SCRIPTS], "scripts");
+        }
+        assert_eq!(
+            e.typed_mode(scripts::FAMILY),
+            if typed { Mode::On } else { Mode::Off }
+        );
+        world(&mut e);
+        let first = form(&mut e, 0x3a, 0);
+        let second = form(&mut e, 0x3a, 0);
+        assert_ne!(first, second);
+        e.register_double(LOOKUP_FORM_BY_ID, move |_, a| {
+            ret(match a[0] {
+                0xff00_0001 => first,
+                0xff00_0002 => second,
+                _ => 0,
+            })
+        });
+        let object = referenced(&mut e, 0, 1);
+        let script = script(&mut e, &[object], 0);
+        let local = variable(&mut e, 1, 0.0);
+        let list = list(&mut e, &[local]);
+        let locals = e.mem.alloc(0x14);
+        e.mem.set_u32(locals + 0xc, list);
 
-            let matched = [first_id, second_id].into_iter().find(|&id| {
-                e.mem.set_u64(local + 8, u64::from(id));
-                let resolved = e.call(0x005a_c4f0, &[script, 1, locals]).u32();
-                assert_eq!(resolved, object);
-                e.mem.u32(resolved + 8) == second
-            });
-            assert_eq!(
-                matched,
-                reload.then_some(second_id),
-                "typed={typed}, reload={reload}",
-            );
+        for id in [0xff00_0001u64, 0xff00_0002] {
+            e.mem.set_u64(local + 8, id);
+            let resolved = e.call(0x005a_c4f0, &[script, 1, locals]).u32();
+            assert_eq!(resolved, object);
+            assert_eq!(e.mem.u32(resolved + 8), first, "typed={typed}, {id:08x}");
         }
     }
 }
