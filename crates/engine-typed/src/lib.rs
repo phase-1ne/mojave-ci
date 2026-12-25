@@ -60,6 +60,7 @@ pub mod pathing;
 pub mod process;
 pub mod refr_3d;
 pub mod render;
+pub mod run_flag;
 pub mod save;
 pub mod scene;
 pub mod scene_node;
