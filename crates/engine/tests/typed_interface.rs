@@ -7356,8 +7356,6 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0079_0461, "interface"),
         (0x0078_f8e5, "interface"),
         (0x0078_fe24, "interface"),
-        (0x007b_5cac, "interface"),
-        (0x007b_800e, "interface"),
         (0x0076_717a, "interface"),
         (0x0076_74b0, "interface"),
         (0x0059_49d4, "scripts"),
