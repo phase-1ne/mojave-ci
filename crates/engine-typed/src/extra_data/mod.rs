@@ -104,7 +104,7 @@ pub mod setters;
 use crate::{cell_refs, crt, dispatch};
 use dispatch::layout::LightLock;
 use engine_core::ptr::Ptr;
-use engine_core::typed::{leaf, Family, FamilyId, Threads};
+use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
 /// This family's bit: what each `typed_call!` of it names. Id 46: the next after the highest in use
@@ -1065,15 +1065,10 @@ fn word_at(e: &Engine, extra: u32, offset: u32) -> u32 {
     e.mem.u32(extra.wrapping_add(offset))
 }
 
-/// The word a handle points at, in place (`00559450`): a null handle as the leaf answers it (0 with
-/// JIP LN NVSE's null check in, else the game's read of address 0).
+/// The word a handle points at, in place (`00559450`).
 #[inline]
-fn read_word(e: &mut Engine, at: u32) -> u32 {
-    if at == 0 {
-        leaf::word_at_0_of_null(e)
-    } else {
-        e.mem.u32(at)
-    }
+fn read_word(e: &Engine, at: u32) -> u32 {
+    e.mem.u32(at)
 }
 
 /// A list node's next, in place (`00726070`'s `MOV EAX,[ECX+4]`).
