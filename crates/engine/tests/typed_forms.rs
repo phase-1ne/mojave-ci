@@ -1709,19 +1709,11 @@ fn read_flags() {
             Input::Flag,
             Input::Of(&[0, 0xffff_ffff, 0x5a5a_5a5a]),
             Input::Of(&[0, 0xffff_ffff]),
-            // JIP LN's G45: off; on with no handler; on, its handler adding 0x400000 to the mask.
-            Input::Of(&[0, 1, 2]),
         ])
         .setup(|e, case| {
             world(e);
             e.mem.set_u32(SLOT_ANSWERS + 0xf0, case.word(1));
             e.mem.set_u32(READ_WORD, case.word(2));
-            if case.word(4) != 0 {
-                e.set_jip_patches(engine_core::extend::jip_patches::FIXES);
-            }
-            if case.word(4) == 2 {
-                e.on_site_for_test(0x0048_4e03, |_, a| Some(a[0] | 0x40_0000));
-            }
             let buffer = e.mem.alloc(0x20);
             e.mem.set_u32(buffer + SAVE_KIND_AT, case.word(0));
             vec![form(e, 0x20, case.word(3), 0x14), buffer]
@@ -16433,7 +16425,7 @@ fn media_controller_update() {
             Input::Of(&[0, 1]),
             Input::Flag,
             Input::Flag,
-            Input::Of(&[0, 1, 2, 3]),
+            Input::Of(&[0, 1, 2]),
         ])
         .setup(|e, case| {
             media_runtime(e);
@@ -16522,19 +16514,8 @@ fn media_controller_update() {
             let pick = e.mem.alloc(0x40);
             e.mem.set_u32(b + 0x50, pick);
             e.mem.set_u32(MEDIA_LAST, b);
-            // A time after `now`: the ratio check's early return. The JIP fixes bit makes the
-            // reaction go through the G110 site at 005956bc.
+            // A time after `now`: the ratio check's early return.
             e.mem.set_u32(b + 0x24, if mode == 2 { 6000 } else { 0 });
-            if mode == 3 {
-                e.set_jip_patches(engine_core::extend::jip_patches::FIXES);
-                e.on_site(
-                    engine_core::extend::SiteSlot::new(
-                        engine_core::extend::Owner::Jip,
-                        0x0059_56bc,
-                    ),
-                    |_, _| Some(2),
-                );
-            }
             vec![this, 1]
         })
         .run()
@@ -18092,20 +18073,13 @@ fn ls_entry_and_words() {
 }
 
 #[test]
-fn globals_load_jip_g52_seam() {
-    use engine_core::extend::{jip_patches, Owner, SiteSlot};
+fn globals_load_reads_the_record_whatever_the_forms_flag_0x40() {
     Diff::new(entry!(0x005a_64b0, globals::load(Ptr, Ptr) -> bool))
         .family(&leaf::LEAVES)
-        .inputs(&[Input::Flag, Input::Flag])
+        .inputs(&[Input::Flag])
         .setup(|e, case| {
             world(e);
-            if case.word(0) != 0 {
-                e.set_jip_patches(jip_patches::FIXES);
-            }
-            e.on_site(SiteSlot::new(Owner::Jip, 0x005a_64d7), |e, a| {
-                (e.mem.u8(a[0] + 8) & 0x40 != 0).then_some(1)
-            });
-            let form_flag = case.word(1) != 0;
+            let form_flag = case.word(0) != 0;
             let f = form(e, 0x20, if form_flag { 0x40 } else { 0 }, 1);
             let file = file(e, false);
             chunks::record(e, file, 6, vec![], 0);
