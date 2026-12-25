@@ -328,7 +328,7 @@ pub fn desktop_size_with<T>(read: impl FnOnce() -> T) -> T {
     }
 }
 
-const TITLE: &str = "nv-rs preview";
+const TITLE: &str = "Mojave Conservation Initiative preview";
 const MB_OK: u32 = 0;
 const MB_YESNO: u32 = 4;
 const MB_ICONERROR: u32 = 0x10;

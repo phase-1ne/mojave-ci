@@ -415,7 +415,7 @@ mod tests {
         assert_ne!(e.mem.cstr(SAVE_DIR), b".\\");
     }
 
-    /// Linux and macOS: the launcher's folder beside the saves inside nv-rs's own folder (a full
+    /// Linux and macOS: the launcher's folder beside the saves inside MCI's own folder (a full
     /// path beginning with `/`, the first Linux start's, refused there as "not a full path" by
     /// Windows' rule, 2026-11-17) is taken through the save guard's rule; the player's Documents,
     /// the game's folder and a relative folder are refused.

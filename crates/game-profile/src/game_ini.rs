@@ -1,4 +1,4 @@
-//! nv-rs's own sections in a profile's `Fallout.ini` (host `game_ini.rs`; measure/ini/DESIGN.md).
+//! MCI's own sections in a profile's `Fallout.ini` (host `game_ini.rs`; measure/ini/DESIGN.md).
 //!
 //! Play.exe puts the four `[mojave-ci ...]` sections (`distribution/mojave-ci-sections.ini`) into each
 //! profile's `Fallout.ini` ([`with_sections`]): the whole block once, and in a file that has only

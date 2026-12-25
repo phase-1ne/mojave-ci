@@ -370,13 +370,13 @@ fn check_location_in(
     folders: &[(PathBuf, &'static str)],
 ) -> Result<(), Stop> {
     let root = folder_key(&package.root);
-    let move_it = "Move the whole nv-rs folder somewhere else, for example C:\\Games\\mojave-ci, and start Play.exe again.";
+    let move_it = "Move the whole MCI folder somewhere else, for example C:\\Games\\mojave-ci, and start Play.exe again.";
     let temporary = temporary.map(folder_key);
     if temporary.is_some_and(|t| is_inside(&root, &t)) {
         return stop(
             STOP_LOCATION,
             format!(
-                "nv-rs is running from a temporary folder, which usually means from inside the ZIP.\n\nExtract the whole ZIP to a folder first (for example C:\\Games\\mojave-ci), then start Play.exe there.\n\nThis folder was:\n{}",
+                "MCI is running from a temporary folder, which usually means from inside the ZIP.\n\nExtract the whole ZIP to a folder first (for example C:\\Games\\mojave-ci), then start Play.exe there.\n\nThis folder was:\n{}",
                 package.root.display()
             ),
         );
@@ -385,7 +385,7 @@ fn check_location_in(
         return stop(
             STOP_BLOCKED,
             format!(
-                "A part of nv-rs is missing here: {}\n\nExtract the whole ZIP again. If it is still missing, your antivirus may have removed it: the program is new and not signed (see READ ME.txt).",
+                "A part of MCI is missing here: {}\n\nExtract the whole ZIP again. If it is still missing, your antivirus may have removed it: the program is new and not signed (see READ ME.txt).",
                 if package.game_exe.is_file() { "app\\tools" } else { "app\\FalloutNV.exe" }
             ),
         );
@@ -394,7 +394,7 @@ fn check_location_in(
         return stop(
             STOP_LOCATION,
             format!(
-                "nv-rs is inside your {what} folder, and it keeps away from the game's own files there.\n\n{move_it}\n\nThis folder was:\n{}",
+                "MCI is inside your {what} folder, and it keeps away from the game's own files there.\n\n{move_it}\n\nThis folder was:\n{}",
                 package.root.display()
             ),
         );
@@ -408,7 +408,7 @@ fn check_location_in(
         return stop(
             STOP_LOCATION,
             format!(
-                "This folder's path is too long for the game:\n{}\n\nMove the whole nv-rs folder to a shorter path, for example C:\\Games\\mojave-ci.",
+                "This folder's path is too long for the game:\n{}\n\nMove the whole MCI folder to a shorter path, for example C:\\Games\\mojave-ci.",
                 package.root.display()
             ),
         );
@@ -428,7 +428,7 @@ fn inside_game(root: &Path, game: &Path) -> bool {
 /// as it was. `game` is the folder found; with `None` (nothing found, or only saves to import) the
 /// folders the game could be in (the last one used, Steam, GOG and Epic) are compared instead.
 fn clear_for_writing(package: &Package, game: Option<&Path>) -> Result<(), Stop> {
-    let move_it = "Move the whole nv-rs folder somewhere else, for example C:\\Games\\mojave-ci, and start Play.exe again.";
+    let move_it = "Move the whole MCI folder somewhere else, for example C:\\Games\\mojave-ci, and start Play.exe again.";
     let mut folders: Vec<PathBuf> = Vec::new();
     match game {
         Some(game) => folders.push(game.to_path_buf()),
@@ -444,7 +444,7 @@ fn clear_for_writing(package: &Package, game: Option<&Path>) -> Result<(), Stop>
             return stop(
                 STOP_LOCATION,
                 format!(
-                    "nv-rs is inside your game's folder. It must never write there, so it won't run from there.\n\n{move_it}\n\nThis folder was:\n{}",
+                    "MCI is inside your game's folder. It must never write there, so it won't run from there.\n\n{move_it}\n\nThis folder was:\n{}",
                     package.root.display()
                 ),
             );
@@ -459,7 +459,7 @@ fn clear_for_writing(package: &Package, game: Option<&Path>) -> Result<(), Stop>
         return stop(
             STOP_LOCATION,
             format!(
-                "nv-rs can't write in its own folder, where it keeps your saves and settings ({e}).\n\nIt doesn't need administrator rights and shouldn't be given them. {move_it}\n\nThis folder was:\n{}",
+                "MCI can't write in its own folder, where it keeps your saves and settings ({e}).\n\nIt doesn't need administrator rights and shouldn't be given them. {move_it}\n\nThis folder was:\n{}",
                 package.root.display()
             ),
         );
@@ -535,7 +535,7 @@ fn exe_read_problem(exe: &Path) -> Option<String> {
         _ => "Windows can't read it.",
     };
     Some(format!(
-        "nv-rs can't read the game's program, FalloutNV.exe ({e}):\n{}\n\n{why}",
+        "MCI can't read the game's program, FalloutNV.exe ({e}):\n{}\n\n{why}",
         exe.display()
     ))
 }
@@ -555,7 +555,7 @@ fn check_game(package: &Package, game: &Game) -> Result<Vec<String>, Stop> {
             return stop(
                 STOP_HUNG,
                 format!(
-                    "nv-rs's check of your game did not finish in {} seconds, so it was ended. This usually means the sound or graphics driver is stuck answering.\n\nRestart the PC and try again. If it happens again, set the sound output to another device (or stereo) in Windows' sound settings, and report it at {ISSUES}.",
+                    "MCI's check of your game did not finish in {} seconds, so it was ended. This usually means the sound or graphics driver is stuck answering.\n\nRestart the PC and try again. If it happens again, set the sound output to another device (or stereo) in Windows' sound settings, and report it at {ISSUES}.",
                     CHECK_LIMIT.as_secs()
                 ),
             );
@@ -564,7 +564,7 @@ fn check_game(package: &Package, game: &Game) -> Result<Vec<String>, Stop> {
             return stop(
                 STOP_BLOCKED,
                 format!(
-                    "Windows or your antivirus did not let nv-rs start its program ({e}).\n\nThe program is new and not signed, so this can happen: see READ ME.txt. Program:\n{}",
+                    "Windows or your antivirus did not let MCI start its program ({e}).\n\nThe program is new and not signed, so this can happen: see READ ME.txt. Program:\n{}",
                     package.game_exe.display()
                 ),
             )
@@ -583,7 +583,7 @@ fn check_game(package: &Package, game: &Game) -> Result<Vec<String>, Stop> {
         return stop(
             STOP_WRONG_GAME,
             format!(
-                "There is no FalloutNV.exe in this game folder:\n{}\n\nnv-rs needs the installed game, version 1.4.0.525.",
+                "There is no FalloutNV.exe in this game folder:\n{}\n\nMCI needs the installed game, version 1.4.0.525.",
                 game.folder.display()
             ),
         );
@@ -595,7 +595,7 @@ fn check_game(package: &Package, game: &Game) -> Result<Vec<String>, Stop> {
         return stop(
             STOP_BLOCKED,
             format!(
-                "nv-rs's own program did not run ({details}).\n\nThe program is new and not signed, so Windows or an antivirus can block it: see READ ME.txt.\n\nPlease report this at {ISSUES}"
+                "MCI's own program did not run ({details}).\n\nThe program is new and not signed, so Windows or an antivirus can block it: see READ ME.txt.\n\nPlease report this at {ISSUES}"
             ),
         );
     }
@@ -605,7 +605,7 @@ fn check_game(package: &Package, game: &Game) -> Result<Vec<String>, Stop> {
         return stop(
             STOP_WRONG_GAME,
             format!(
-                "Your game says it is version 1.4.0.525, but its program isn't the build nv-rs was made from (the Steam one). Some GOG, Epic and regional copies, and programs changed by patch tools, differ.\n\nnv-rs can't run on this copy yet, because every address it uses belongs to that one build. Please tell us which edition you have: {ISSUES}\n\nGame folder:\n{}",
+                "Your game says it is version 1.4.0.525, but its program isn't the build MCI was made from (the Steam one). Some GOG, Epic and regional copies, and programs changed by patch tools, differ.\n\nMCI can't run on this copy yet, because every address it uses belongs to that one build. Please tell us which edition you have: {ISSUES}\n\nGame folder:\n{}",
                 game.folder.display()
             ),
         );
@@ -613,7 +613,7 @@ fn check_game(package: &Package, game: &Game) -> Result<Vec<String>, Stop> {
     stop(
         STOP_WRONG_GAME,
         format!(
-            "Your game is version {found}, and nv-rs needs version 1.4.0.525 (the last update, with all patches installed).\n\nUpdate the game through the store you bought it from, then start Play.exe again.\n\nGame folder:\n{}",
+            "Your game is version {found}, and MCI needs version 1.4.0.525 (the last update, with all patches installed).\n\nUpdate the game through the store you bought it from, then start Play.exe again.\n\nGame folder:\n{}",
             game.folder.display()
         ),
     )
@@ -671,9 +671,9 @@ fn find_game(package: &Package, explicit: Option<&Path>) -> Result<(Game, Vec<St
         None => {
             ui::info(if ui::in_boxes() {
                 // Windows' folder picker comes next (no launcher window).
-                "nv-rs could not find Fallout: New Vegas on this PC. It looks in Steam, GOG and Epic.\n\nIn the next window, choose the game's folder: the one with FalloutNV.exe and a Data folder in it."
+                "MCI could not find Fallout: New Vegas on this PC. It looks in Steam, GOG and Epic.\n\nIn the next window, choose the game's folder: the one with FalloutNV.exe and a Data folder in it."
             } else {
-                "nv-rs could not find Fallout: New Vegas on this PC. It looks in Steam, GOG and Epic.\n\nNext, type the game's folder at the prompt, or drop the folder onto this window: the one with FalloutNV.exe and a Data folder in it."
+                "MCI could not find Fallout: New Vegas on this PC. It looks in Steam, GOG and Epic.\n\nNext, type the game's folder at the prompt, or drop the folder onto this window: the one with FalloutNV.exe and a Data folder in it."
             });
             None
         }
@@ -684,7 +684,7 @@ fn find_game(package: &Package, explicit: Option<&Path>) -> Result<(Game, Vec<St
         ) else {
             return Err(first.unwrap_or(Stop {
                 code: STOP_NO_GAME,
-                message: "nv-rs can't start without the game. It needs your own installed copy of Fallout: New Vegas, version 1.4.0.525: Steam, GOG or Epic.".into(),
+                message: "MCI can't start without the game. It needs your own installed copy of Fallout: New Vegas, version 1.4.0.525: Steam, GOG or Epic.".into(),
             }));
         };
         let Some(game) = game_at(&picked) else {
@@ -761,12 +761,12 @@ fn write_keeping_mark(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 /// What a start did with one profile's `Fallout.ini` ([`prepare_profile`]).
 struct Prepared {
-    /// nv-rs's sections are in the file, and with them a `settings.ini` that is being moved in.
+    /// MCI's sections are in the file, and with them a `settings.ini` that is being moved in.
     seeded: bool,
 }
 
 /// A profile's `Fallout.ini` and `FalloutPrefs.ini`: the player's own copied once, read only from
-/// `real` (their `My Games\FalloutNV`: the settings the game's launcher made). nv-rs's own sections
+/// `real` (their `My Games\FalloutNV`: the settings the game's launcher made). MCI's own sections
 /// go into `Fallout.ini` (`game_profile::game_ini`, crates/game-profile): the whole block once, and what a file with only some of
 /// them lacks. The player's choices go into them: `pending`, a `settings.ini` that is being moved
 /// into the files, whose lines win. Play.exe has no values of its own: what nothing chose is the
@@ -815,17 +815,17 @@ fn prepare_profile(
         text = game_ini::apply_choices(&seeded.text, pending).0;
         prepared = Prepared { seeded: true };
         if seeded.fresh {
-            package.log(&format!("nv-rs's own sections added to {}", ini.display()));
+            package.log(&format!("MCI's own sections added to {}", ini.display()));
         } else if !seeded.added.is_empty() {
             package.log(&format!(
-                "nv-rs's own sections completed in {}: {} added",
+                "MCI's own sections completed in {}: {} added",
                 ini.display(),
                 seeded.added.join(", ")
             ));
         }
     } else {
         package.log(&format!(
-            "{} is UTF-16 text: left as it is, without nv-rs's own sections",
+            "{} is UTF-16 text: left as it is, without MCI's own sections",
             ini.display()
         ));
     }
@@ -906,7 +906,7 @@ fn prepare_files(
             return stop(
                 STOP_SETTINGS,
                 format!(
-                    "nv-rs can't read its settings ({e}). Close any program that has it open, or remove it, and start Play.exe again. The file is:\n{}",
+                    "MCI can't read its settings ({e}). Close any program that has it open, or remove it, and start Play.exe again. The file is:\n{}",
                     package.settings.display()
                 ),
             )
@@ -916,7 +916,7 @@ fn prepare_files(
         settings.game_switches().map_err(|why| Stop {
             code: STOP_SETTINGS,
             message: format!(
-                "nv-rs's settings have a line it can't use: {why}.\n\nChoose Settings on Play.exe's start screen and choose again there. The file is:\n{}",
+                "MCI's settings have a line it can't use: {why}.\n\nChoose Settings on Play.exe's start screen and choose again there. The file is:\n{}",
                 package.settings.display()
             ),
         })?;
@@ -946,7 +946,7 @@ fn prepare_files(
                 return stop(
                     STOP_LOCATION,
                     format!(
-                        "nv-rs could not write the game's settings ({e}):\n{}",
+                        "MCI could not write the game's settings ({e}):\n{}",
                         profile.fallout_ini().display()
                     ),
                 )
@@ -1019,18 +1019,18 @@ fn plain_end(tail: &str, status: Option<i32>, report: bool) -> String {
         .unwrap_or("(the log is empty)");
     let has = |what: &str| tail.contains(what);
     let what = if has("the sound table has") {
-        "Sound on this PC answers differently from what nv-rs knows, and it stops rather than guess. Changing the sound output device, or setting it to stereo, may get past this."
+        "Sound on this PC answers differently from what MCI knows, and it stops rather than guess. Changing the sound output device, or setting it to stereo, may get past this."
     } else if has("d3dx9_38.dll") {
         "DirectX 9's D3DX library (d3dx9_38.dll) was missing or did something unexpected. Installing Microsoft's \"DirectX End-User Runtimes (June 2010)\" may help."
     } else if has("was not captured in the adapter table")
         || has("is not in the machine table")
         || has("adapter table")
     {
-        "The game asked your graphics card something this PC's table has no answer for, so it stopped. That is a gap in nv-rs, and your report is what fills it."
+        "The game asked your graphics card something this PC's table has no answer for, so it stopped. That is a gap in MCI, and your report is what fills it."
     } else if has("CreateDevice answered") {
         "Your graphics card refused the game's display settings. Try Settings on Play.exe's start screen: Display mode Window, a lower resolution, anti-aliasing off."
     } else if has("the game's window") && has("not provided") {
-        "The game asked Windows for something nv-rs doesn't provide yet."
+        "The game asked Windows for something MCI doesn't provide yet."
     } else {
         "This preview has bugs left, and the game's code stopped at one of them."
     };
@@ -1101,7 +1101,7 @@ fn parse_options(raw: &[String]) -> Options {
     options
 }
 
-/// `--install-mods`: the mod installer (nv-rs's own program with `--install-mods`, the same text
+/// `--install-mods`: the mod installer (MCI's own program with `--install-mods`, the same text
 /// chooser as `play.sh --install-mods`) for the game found as for play, its lines in the
 /// launcher's terminal and its questions answered at the prompt (`crate::piped`), with no console
 /// window; without a launcher window that takes typed lines, in a console window of its own.
@@ -1132,7 +1132,7 @@ fn install_mods(package: &Package, options: &Options) -> Result<i32, Stop> {
             .map_err(|e| Stop {
                 code: STOP_LOCATION,
                 message: format!(
-                    "nv-rs could not start its mod installer ({e}):\n{}",
+                    "MCI could not start its mod installer ({e}):\n{}",
                     package.game_exe.display()
                 ),
             })?
@@ -1167,7 +1167,7 @@ fn import_saves(package: &Package, profile: &Profile, from: Option<&Path>) -> Re
         return Ok(0);
     }
     if !ui::ask(&format!(
-        "Copy {} saves into nv-rs's own folder (each with its .nvse file when there is one)?\n\nFrom (only read, nothing there changes):\n{}\n\nTo:\n{}\n\nA save made with mods needs those mods: use Play with mods for it.",
+        "Copy {} saves into MCI's own folder (each with its .nvse file when there is one)?\n\nFrom (only read, nothing there changes):\n{}\n\nTo:\n{}\n\nA save made with mods needs those mods: use Play with mods for it.",
         saves.len(),
         source.display(),
         profile.saves.display()
@@ -1180,7 +1180,7 @@ fn import_saves(package: &Package, profile: &Profile, from: Option<&Path>) -> Re
     })?;
     let out = crate::saves::copy_saves(&source, &profile.saves, &mut |name| {
         ui::ask_default_no(&format!(
-            "nv-rs's folder already has a different {name} (or its .nvse file).\n\nReplace both with the copy? (No keeps the one in nv-rs's folder.)"
+            "MCI's folder already has a different {name} (or its .nvse file).\n\nReplace both with the copy? (No keeps the one in MCI's folder.)"
         ))
     })
     .map_err(|e| Stop {
@@ -1191,7 +1191,7 @@ fn import_saves(package: &Package, profile: &Profile, from: Option<&Path>) -> Re
         package.log(&format!("import: could not copy {why}"));
     }
     let mut text = format!(
-        "Saves copied: {}. Different saves of nv-rs's own kept as they were: {}.",
+        "Saves copied: {}. Different saves of MCI's own kept as they were: {}.",
         out.copied, out.kept
     );
     if !out.failed.is_empty() {
@@ -1206,7 +1206,7 @@ fn import_saves(package: &Package, profile: &Profile, from: Option<&Path>) -> Re
 }
 
 /// The log lines of a start the mod manager's way: where the plugin list is read from, and each
-/// script extender plugin DLL in the game's `data`, which can't load in nv-rs (it has no script
+/// script extender plugin DLL in the game's `data`, which can't load in MCI (it has no script
 /// extender), by name.
 fn manager_lines(data: &Path, local: &Path) -> Vec<String> {
     let mut lines = vec![format!(
@@ -1216,7 +1216,7 @@ fn manager_lines(data: &Path, local: &Path) -> Vec<String> {
     lines.extend(
         game_folders::nvse_plugin_dlls(data)
             .into_iter()
-            .map(|name| format!("mod manager: the script extender plugin {name} can't load in nv-rs (it has no script extender): mods that need it may not work")),
+            .map(|name| format!("mod manager: the script extender plugin {name} can't load in MCI (it has no script extender): mods that need it may not work")),
     );
     lines
 }
@@ -1265,7 +1265,7 @@ fn run(package: &Package, options: &Options) -> Result<i32, Stop> {
     let Some(_one) = win::claim(win::PLAY_CLAIM) else {
         return stop(
             STOP_LOCATION,
-            "nv-rs is already running. Only one game at a time.",
+            "MCI is already running. Only one game at a time.",
         );
     };
     let status = ui::Status::show("Looking for Fallout: New Vegas...");
@@ -1324,14 +1324,14 @@ fn play(
     if !system.join("d3dx9_38.dll").is_file() {
         return stop(
             STOP_DIRECTX,
-            "DirectX 9's D3DX library (64-bit d3dx9_38.dll) is not on this PC. Windows doesn't include it, and nv-rs uses it for the game's shaders and textures.\n\nInstall \"DirectX End-User Runtimes (June 2010)\" from Microsoft's download site, then start Play.exe again. It is safe alongside newer DirectX.",
+            "DirectX 9's D3DX library (64-bit d3dx9_38.dll) is not on this PC. Windows doesn't include it, and MCI uses it for the game's shaders and textures.\n\nInstall \"DirectX End-User Runtimes (June 2010)\" from Microsoft's download site, then start Play.exe again. It is safe alongside newer DirectX.",
         );
     }
 
     profile.make().map_err(|e| Stop {
         code: STOP_LOCATION,
         message: format!(
-            "nv-rs could not make its folders ({e}):\n{}",
+            "MCI could not make its folders ({e}):\n{}",
             package.userdata.display()
         ),
     })?;
@@ -1398,7 +1398,7 @@ fn play(
                     return stop(
                         STOP_TABLES,
                         format!(
-                            "nv-rs could not read your graphics card: {why}.\n\nThe game needs hardware Direct3D 9 from a graphics driver on this PC. Over Remote Desktop, or with no driver installed, there is none. Update the graphics driver and try again.\n\nIf it still happens, please report it at {ISSUES} with this file:\n{}",
+                            "MCI could not read your graphics card: {why}.\n\nThe game needs hardware Direct3D 9 from a graphics driver on this PC. Over Remote Desktop, or with no driver installed, there is none. Update the graphics driver and try again.\n\nIf it still happens, please report it at {ISSUES} with this file:\n{}",
                             tables_log.display()
                         ),
                     )
@@ -1434,7 +1434,7 @@ fn play(
             let _ = tables::write_whole(&sound, b"DsCreate\t\t88780078\t\nDsEnd\n");
             let _ = std::fs::remove_file(&stamp);
             ui::warning(&format!(
-                "nv-rs could not read your sound device ({why}), so the game will start without sound.\n\nIf you have sound normally, please report this at {ISSUES} and attach:\n{}",
+                "MCI could not read your sound device ({why}), so the game will start without sound.\n\nIf you have sound normally, please report this at {ISSUES} and attach:\n{}",
                 tables_log.display()
             ));
         }
@@ -1445,7 +1445,7 @@ fn play(
         Stop {
         code: STOP_LOCATION,
         message: format!(
-            "The game can't use this folder's path, because of the letters in it on this Windows' language setting:\n{}\n\nMove the whole nv-rs folder to a path with plain letters only, for example C:\\Games\\mojave-ci.",
+            "The game can't use this folder's path, because of the letters in it on this Windows' language setting:\n{}\n\nMove the whole MCI folder to a path with plain letters only, for example C:\\Games\\mojave-ci.",
             path.display()
         ),
     }
@@ -1458,7 +1458,7 @@ fn play(
             Stop {
                 code: STOP_LOCATION,
                 message: format!(
-                    "The game can't use your local AppData folder's path, where your mod manager keeps the game's plugin list, because of the letters in it on this Windows' language setting:\n{}\n\nPlay without the mod manager, or with nv-rs's own Play with mods.",
+                    "The game can't use your local AppData folder's path, where your mod manager keeps the game's plugin list, because of the letters in it on this Windows' language setting:\n{}\n\nPlay without the mod manager, or with MCI's own Play with mods.",
                     profile.local.display()
                 ),
             }
@@ -1470,7 +1470,7 @@ fn play(
         return stop(
             STOP_LOCATION,
             format!(
-                "This folder's path is too long for the game:\n{}\n\nMove the whole nv-rs folder to a shorter path, for example C:\\Games\\mojave-ci.",
+                "This folder's path is too long for the game:\n{}\n\nMove the whole MCI folder to a shorter path, for example C:\\Games\\mojave-ci.",
                 package.root.display()
             ),
         );
@@ -1489,7 +1489,7 @@ fn play(
     let table = tables::with_folders(&table, &documents, &roaming, &local).map_err(|why| Stop {
         code: STOP_TABLES,
         message: format!(
-            "nv-rs could not prepare the game's folders: {why}. Please report this at {ISSUES}."
+            "MCI could not prepare the game's folders: {why}. Please report this at {ISSUES}."
         ),
     })?;
     tables::write_whole(&profile.table, &table).map_err(|e| Stop {
@@ -1594,7 +1594,7 @@ fn play(
     let mut child = command.spawn().map_err(|e| Stop {
         code: STOP_BLOCKED,
         message: format!(
-            "Windows or your antivirus did not let nv-rs start its program ({e}).\n\nThe program is new and not signed, so this can happen: see READ ME.txt. Program:\n{}",
+            "Windows or your antivirus did not let MCI start its program ({e}).\n\nThe program is new and not signed, so this can happen: see READ ME.txt. Program:\n{}",
             package.game_exe.display()
         ),
     })?;
@@ -1723,13 +1723,13 @@ fn pass_switches(command: &mut Command, switches: &game_ini::Switches) -> Option
     let Some(test) = switches.test else {
         return switches.no_sections.then(|| {
             format!(
-                "the played profile's Fallout.ini has no nv-rs sections (said above), so the game can't read the player's settings there: passed as variables instead, from settings.ini where it has a line, else the defaults: {}",
+                "the played profile's Fallout.ini has no MCI sections (said above), so the game can't read the player's settings there: passed as variables instead, from settings.ini where it has a line, else the defaults: {}",
                 list(&passed)
             )
         });
     };
     Some(format!(
-        "{test} was set before Play.exe started, which makes this run a test: the game does not read Fallout.ini's nv-rs settings in a test. Passed on from the file (from settings.ini when the file has no nv-rs sections), so the game plays as the player's does: {}. Set before the start and kept as they were: {}",
+        "{test} was set before Play.exe started, which makes this run a test: the game does not read Fallout.ini's MCI settings in a test. Passed on from the file (from settings.ini when the file has no MCI sections), so the game plays as the player's does: {}. Set before the start and kept as they were: {}",
         list(&passed),
         list(&kept)
     ))
@@ -1740,7 +1740,7 @@ fn sound_notes(package: &Package, sound: &Path, check_lines: &[String]) {
     let table = std::fs::read_to_string(sound).unwrap_or_default();
     if tables::sound_state(&table) == Ok(tables::Sound::NoDevice) {
         package.log("no sound device");
-        ui::warning("Windows reports no sound device, so the game will start without sound.\n\nPlug in or turn on a sound device and start Play.exe again: nv-rs notices the change and reads the new device.");
+        ui::warning("Windows reports no sound device, so the game will start without sound.\n\nPlug in or turn on a sound device and start Play.exe again: MCI notices the change and reads the new device.");
         return;
     }
     for line in check_lines {
@@ -1850,7 +1850,7 @@ fn place_at_in(
             Some(game) if inside_game(&package.root, game) => stop(
                 STOP_LOCATION,
                 format!(
-                    "nv-rs is inside your game's folder. It must never write there, so it won't run from there.\n\nMove the whole nv-rs folder somewhere else, for example C:\\Games\\mojave-ci, and start Play.exe again.\n\nThis folder was:\n{}",
+                    "MCI is inside your game's folder. It must never write there, so it won't run from there.\n\nMove the whole MCI folder somewhere else, for example C:\\Games\\mojave-ci, and start Play.exe again.\n\nThis folder was:\n{}",
                     package.root.display()
                 ),
             ),
@@ -2073,7 +2073,7 @@ mod tests {
     }
 
     /// A start the mod manager's way makes its profile's files ready in the package (the
-    /// player's Fallout.ini copied once, with nv-rs's sections), and the game and mods profiles' as
+    /// player's Fallout.ini copied once, with MCI's sections), and the game and mods profiles' as
     /// before, and writes nothing in the player's Documents, the real local AppData (the manager's
     /// plugin list there stays as it was) or the game's folder.
     #[test]
@@ -2405,7 +2405,7 @@ mod tests {
             .unwrap();
         let text = exe_read_problem(&exe).unwrap();
         assert!(text.contains("Another program has it open"), "{text}");
-        assert!(!text.contains("antivirus blocks nv-rs"));
+        assert!(!text.contains("antivirus blocks MCI"));
         drop(held);
         let text = exe_read_problem(&dir.join("missing.exe")).unwrap();
         assert!(text.contains("can't read"));
@@ -2652,7 +2652,7 @@ mod tests {
             assert!(ini.ends_with(&format!("{last}\r\n")), "{last}");
             assert!(files.prefs(profile).contains("bFull Screen=0"));
         }
-        assert!(files.log().contains("nv-rs's own sections completed in"));
+        assert!(files.log().contains("MCI's own sections completed in"));
         // A second start changes nothing.
         let before = (files.ini(0), files.ini(1), files.prefs(0));
         files.start().unwrap();
@@ -2683,7 +2683,7 @@ mod tests {
         files.start().unwrap();
         for (profile, rest) in [&old_ini[..], DEFAULT_INI].into_iter().enumerate() {
             let ini = text_of(&files.ini(profile));
-            assert!(ini.starts_with("; nv-rs's own options."), "{ini}");
+            assert!(ini.starts_with("; MCI's own options."), "{ini}");
             assert!(
                 ini.ends_with(&text_of(rest)),
                 "the file's own part as it was"
@@ -3317,7 +3317,7 @@ mod tests {
         let mut command = Command::new("game.exe");
         let switches = game_ini::switches(&text_of(&files.ini(0)), Some(&pending), |_| false);
         let line = pass_switches(&mut command, &switches).unwrap();
-        assert!(line.starts_with("the played profile's Fallout.ini has no nv-rs sections"));
+        assert!(line.starts_with("the played profile's Fallout.ini has no MCI sections"));
         let mut got: Vec<(String, Option<String>)> = command
             .get_envs()
             .map(|(k, v)| {

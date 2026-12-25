@@ -423,7 +423,7 @@ fn a_link_into_the_players_folders_is_refused() {
     assert_eq!(refused(&s.0.join("elsewhere"), &never), None);
 }
 
-/// Review of #630: nv-rs's own folder is never taken away by a broad player folder: an XDG
+/// Review of #630: MCI's own folder is never taken away by a broad player folder: an XDG
 /// Documents folder that is the home folder ("$HOME/", xdg-user-dirs' "none"), XDG_DATA_HOME inside
 /// the Flathub Steam's folder, a Lutris prefix that holds the own folder.
 #[test]
@@ -474,7 +474,7 @@ fn the_own_folder_stays_writable_inside_broad_player_folders() {
     assert!(refused(&h.join(".local/share/mojave-ci-other"), &never).is_some());
 }
 
-/// A link AT nv-rs's own folder opens nothing up: on macOS a link from it to ~/Library leaves
+/// A link AT MCI's own folder opens nothing up: on macOS a link from it to ~/Library leaves
 /// ~/Library refused; a link planted inside it to a player folder is refused by where it leads.
 #[cfg(unix)]
 #[test]
@@ -503,7 +503,7 @@ fn a_link_at_or_inside_the_own_folder_opens_nothing() {
     assert!(refused(&documents.join("to-own/Saves"), &never).is_some());
 }
 
-/// Review of #630 (round 5): a link inside nv-rs's own folder to a place no list names (a mounted
+/// Review of #630 (round 5): a link inside MCI's own folder to a place no list names (a mounted
 /// Windows partition's Documents with the player's real saves) is refused, and `--find` says why;
 /// a plain folder in the own folder is allowed, and so is, by this guard on Linux, the own folder
 /// moved to another disk (the own folder itself a link; macOS refuses that by design, and play.sh
@@ -534,7 +534,7 @@ fn a_link_out_of_the_own_folder_to_an_unlisted_place_is_refused() {
     assert_eq!(refused(&own.join("logs/x.log"), &never), None);
     // A link AT a file's own name (not a folder) is never written or deleted through by the host,
     // so only its folder counts: allowed here (the host's own tests pin what it does with one).
-    let outside_file = s.file("elsewhere/x.fos", "not nv-rs's");
+    let outside_file = s.file("elsewhere/x.fos", "not MCI's");
     std::fs::create_dir_all(own.join("Saves")).unwrap();
     std::os::unix::fs::symlink(&outside_file, own.join("Saves/x.fos.part")).unwrap();
     assert_eq!(refused(&own.join("Saves/x.fos.part"), &never), None);
@@ -605,7 +605,7 @@ fn the_own_folders_warning_names_the_cause() {
     let never = never_written(&dotted);
     let warnings = own_folder_warnings(&dotted, &never).join("\n");
     assert!(warnings.contains("`..`"), "{warnings}");
-    assert!(warnings.contains("nv-rs's own folder"), "{warnings}");
+    assert!(warnings.contains("MCI's own folder"), "{warnings}");
     assert!(!warnings.contains("link"), "{warnings}");
     let shaped = Home::new(
         h.clone(),
@@ -931,7 +931,7 @@ fn play_sh_decodes_every_name_escape_wrote() {
     }
 }
 
-/// Review of #631: --find says in a record of its own when nv-rs's own folder may not be written
+/// Review of #631: --find says in a record of its own when MCI's own folder may not be written
 /// (play.sh stops before its first write), checked at the deepest folder play.sh writes: a `..`
 /// in XDG_DATA_HOME, or a link at the own folder's `game` folder into Documents.
 #[test]
@@ -952,7 +952,7 @@ fn a_refused_own_folder_gets_a_record_of_its_own() {
         .lines()
         .find(|l| l.starts_with("refused\t"))
         .unwrap_or_else(|| panic!("{report_text}"));
-    assert!(line.contains("nv-rs%27s own folder"), "{line}");
+    assert!(line.contains("MCI%27s own folder"), "{line}");
     assert!(!report_text
         .lines()
         .any(|l| l.starts_with("warning\t") && l.contains("cannot be written")));
@@ -1142,7 +1142,7 @@ fn tree(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     out
 }
 
-/// The script extender plugins in Data/NVSE/Plugins, none of which nv-rs can load, named once each
+/// The script extender plugins in Data/NVSE/Plugins, none of which MCI can load, named once each
 /// (any case of the folders and names); other files and other folders are not.
 #[test]
 fn nvse_plugin_dlls_are_named_once() {

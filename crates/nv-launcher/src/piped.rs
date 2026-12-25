@@ -77,7 +77,7 @@ pub fn run(mut command: Command, what: &str, on_line: fn(&str)) -> i32 {
         Ok(c) => c,
         Err(e) => {
             session::send(Event::Output(format!(
-                "nv-rs: {what} could not be started ({e}): extract the whole archive again, keeping its folders\n"
+                "MCI: {what} could not be started ({e}): extract the whole archive again, keeping its folders\n"
             )));
             return 127;
         }

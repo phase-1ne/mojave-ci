@@ -1,4 +1,4 @@
-//! Sending a crash report to nv-rs's crash service (Sentry, or one that speaks its protocol):
+//! Sending a crash report to MCI's crash service (Sentry, or one that speaks its protocol):
 //! one envelope, the event and the report's log as an attachment, posted to the project's
 //! envelope endpoint over HTTPS by the system's own `curl` (in Windows 10 from 1803 on, macOS and
 //! most Linux systems). No HTTP library: a missing curl or no network leaves the local copy only,
@@ -8,7 +8,7 @@
 //! (the repository's `distribution/crash-reports.txt`, copied by the package scripts into release
 //! packages only, never into test builds) holds the project's DSN, a public client key. Without
 //! that file (a build from source, a test package) sending is off. A fork's release package sends
-//! to nv-rs's project unless the fork changes that file.
+//! to MCI's project unless the fork changes that file.
 //!
 //! What is sent is the scrubbed report kept on disk: where the player was in the game goes with
 //! it (an F12 report's place, the log's `F12: ` lines and its `hitch:` lines' cells and
@@ -129,7 +129,7 @@ pub fn event_id() -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// The release the event names: nv-rs's version (`BUILD.txt`'s first line's last word) and its
+/// The release the event names: MCI's version (`BUILD.txt`'s first line's last word) and its
 /// commit's first 12 digits: `mojave-ci@2026-11-16.1+0123456789ab`.
 pub fn release(report: &Report) -> String {
     let field = |k: &str| {
@@ -347,7 +347,7 @@ pub fn send(report: &Report, folder: &Path, dsn: &Dsn, curl: &Path) -> Result<St
         Ok(Some((status, _))) if status.success() => {
             let _ = std::fs::write(
                 folder.join("sent.txt"),
-                format!("Sent to nv-rs's crash service at {sent_at}: event {id}\n"),
+                format!("Sent to MCI's crash service at {sent_at}: event {id}\n"),
             );
             Ok(id)
         }
@@ -822,7 +822,7 @@ mod tests {
         );
         assert_eq!(asked.get(), 1);
         assert!(!folder.join("envelope.txt").exists());
-        // The launcher's own answer, given where it could not be kept (nv-rs may not write in
+        // The launcher's own answer, given where it could not be kept (MCI may not write in
         // its folder): the saved Send no longer sends in this run.
         consent::write(&root, C::Send).unwrap();
         let note = crate::app::keep_consent(&root, true, C::Never, true);
@@ -958,9 +958,7 @@ mod tests {
         let ask = |yes: bool| {
             let asked = &asked;
             move |text: &str| {
-                assert!(
-                    text.starts_with("The game stopped, and nv-rs kept the crash report below.")
-                );
+                assert!(text.starts_with("The game stopped, and MCI kept the crash report below."));
                 assert!(text.contains("open function 00abcdef"));
                 asked.set(asked.get() + 1);
                 yes

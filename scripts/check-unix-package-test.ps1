@@ -61,7 +61,7 @@ function Defaults {
     $script:ghAuth = 0
     $script:answer = @{ headBranch = 'main'; event = 'workflow_dispatch'; workflowName = 'Preview packages (Linux, macOS)'; conclusion = 'success'; displayTitle = 'Preview packages test (test) of x' }
     $script:extra = @()
-    $script:readme = "nv-rs`n=====`n`nWhat this build can do today`n----------------------------`nThe program goes on to start the game.`nA second line of it.`n`nNot this paragraph.`n"
+    $script:readme = "MCI`n=====`n`nWhat this build can do today`n----------------------------`nThe program goes on to start the game.`nA second line of it.`n`nNot this paragraph.`n"
     $script:name = $testName
     # The package's crash-reports.txt ($null: none).
     $script:crash = $null
@@ -95,12 +95,12 @@ function Package([string]$case, [byte[]]$program, [string]$commit, [string]$buil
     $exe = Join-Path $package $(if ($script:windows) { 'app\FalloutNV.exe' } else { 'app\nv-viewer' })
     [System.IO.File]::WriteAllBytes($exe, $program)
     if ($programSum -eq '') { $programSum = Sha $exe }
-    $nvrs = Join-Path $package $(if ($script:windows) { 'Play.exe' } else { 'mojave-ci' })
-    [System.IO.File]::WriteAllBytes($nvrs, $launcher)
+    $launcherFile = Join-Path $package $(if ($script:windows) { 'Play.exe' } else { 'mojave-ci' })
+    [System.IO.File]::WriteAllBytes($launcherFile, $launcher)
     if ($script:windows) {
         # As package-playtest.ps1 writes it: CRLF, the SHA256s in upper case, the Play.exe line.
         $build = @("mojave-ci Windows preview 2026-12-18.1", "Source commit: $commit", "app\FalloutNV.exe SHA256: $($programSum.ToUpperInvariant())",
-            "Play.exe SHA256: $((Sha $nvrs).ToUpperInvariant())", "Platform: Windows x64, Cargo profile release", $built,
+            "Play.exe SHA256: $((Sha $launcherFile).ToUpperInvariant())", "Platform: Windows x64, Cargo profile release", $built,
             "Source: https://github.com/$repository/tree/$commit")
         [System.IO.File]::WriteAllText((Join-Path $package 'BUILD.txt'), (($build -join "`r`n") + "`r`n"))
         $archive = Join-Path $dir "$name.zip"
@@ -109,7 +109,7 @@ function Package([string]$case, [byte[]]$program, [string]$commit, [string]$buil
         $ErrorActionPreference = 'Stop'
     } else {
         $build = @("mojave-ci linux-x86_64 preview test", "Source commit: $commit", "app/nv-viewer SHA256: $programSum",
-            "mojave-ci SHA256: $(Sha $nvrs)",
+            "mojave-ci SHA256: $(Sha $launcherFile)",
             "Platform: linux-x86_64 (x86_64-unknown-linux-gnu), Cargo profile release", $built,
             "Source: https://github.com/$repository/tree/$commit")
         [System.IO.File]::WriteAllText((Join-Path $package 'BUILD.txt'), (($build -join "`n") + "`n"))
@@ -172,7 +172,7 @@ function Refused([string]$what, [int]$st, [string]$why) {
 Refused 'S a wrong .sha256' (Package 'sum' $elf $onMain $github '' $true) "SHA256 is"
 Refused 'H a program BUILD.txt does not name' (Package 'prog' $elf $onMain $github ('1' * 64) $false) "app/nv-viewer's SHA256"
 Refused 'M a commit not on main' (Package 'main' $elf $offMain $github '' $false) "is not on origin's main"
-$script:readme = "nv-rs`n`nSomething else`n"
+$script:readme = "MCI`n`nSomething else`n"
 Refused 'W a READ ME without what the build can do' (Package 'readme' $elf $onMain $github '' $false) "no paragraph under 'What this build can do today'"
 $script:readme = $null
 Refused 'W2 no READ ME' (Package 'no-readme' $elf $onMain $github '' $false) "has no READ ME.txt"
@@ -291,7 +291,7 @@ Windows $winTestName
 $script:answer.workflowName = 'Preview packages (Linux, macOS)'
 Refused 'GW a ZIP from the Linux and macOS workflow' (Package 'win-workflow' $elf $onMain $github '' $false) "not the package workflow (Preview package (Windows))"
 Windows $winTestName
-$script:readme = "nv-rs`r`n`r`nWhat this build can do today`r`n----`r`nThe Unix heading.`r`n"
+$script:readme = "MCI`r`n`r`nWhat this build can do today`r`n----`r`nThe Unix heading.`r`n"
 Refused 'WW a Windows READ ME without What works' (Package 'win-readme' $elf $onMain $github '' $false) "no paragraph under 'What works'"
 Windows $winTestName
 Refused 'LW a long run of the game in the game program' (Package 'win-run' $copied $onMain $github '' $false) "package-check found something"

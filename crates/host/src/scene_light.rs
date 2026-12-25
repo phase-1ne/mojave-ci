@@ -117,7 +117,7 @@ fn trace_light(e: &Engine, sky: Option<u32>) {
     let drawn: [Option<[f32; 3]>; 2] =
         [0x08, 0x10].map(|o| object(e, sun + o).map(|n| floats::<3>(e, n + WORLD_TRANSLATE)));
     eprintln!(
-        "nv-rs: sun light trace: hour {hour:.4?} camera {camera:.1?} disc local {local:.4?} world {world:.1?} drawn (base, quad) {drawn:.1?}; light world rotation {rotate:.4?}; moon (angle, tilt; root to mesh) {moon:.3?}"
+        "MCI: sun light trace: hour {hour:.4?} camera {camera:.1?} disc local {local:.4?} world {world:.1?} drawn (base, quad) {drawn:.1?}; light world rotation {rotate:.4?}; moon (angle, tilt; root to mesh) {moon:.3?}"
     );
 }
 

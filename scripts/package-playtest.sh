@@ -185,7 +185,7 @@ mkdir -p -- "$stage/app" "$stage/licenses"
 cp -- "$programs/nv-viewer" "$stage/app/nv-viewer"
 cp -- "$programs/mojave-ci" "$stage/mojave-ci"
 cp -- distribution/unix/play.sh "$stage/play.sh"
-# The READ ME play.sh --mods puts in the mods folder it makes in nv-rs's own folder.
+# The READ ME play.sh --mods puts in the mods folder it makes in MCI's own folder.
 cp -- "distribution/unix/mods READ ME.txt" "$stage/app/mods READ ME.txt"
 # The READ ME of this system, the licences and notices LEGAL.md asks for.
 case $system in

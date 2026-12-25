@@ -1,9 +1,9 @@
 //! What is taken out of a crash report before it is kept or sent: the player's home folder, user
 //! name and computer name, save names, e-mail and network addresses, and every absolute path but
-//! its part below the game's folder or nv-rs's own. The same on every system: a Windows report
+//! its part below the game's folder or MCI's own. The same on every system: a Windows report
 //! read on Linux (or a path written with `/` on Windows) is scrubbed alike.
 //!
-//! 1. Known folders (the game's, nv-rs's own, the package's, OneDrive's, the home folder),
+//! 1. Known folders (the game's, MCI's own, the package's, OneDrive's, the home folder),
 //!    longest first, matched literally in any case with any run of `\` or `/` between their
 //!    parts (so the doubled backslashes of JSON and of Rust's `{:?}` match too): replaced by their
 //!    placeholder, the part below kept (`<game>\Data\x.esm`). Below `<home>` and `<onedrive>`
@@ -197,7 +197,7 @@ pub struct Known {
 impl Known {
     /// This system's: the home folder and the user's and computer's names as the system gives
     /// them, with the game's folders `games`, the package's (the launcher's own folder)
-    /// `program` and nv-rs's own folder `own`.
+    /// `program` and MCI's own folder `own`.
     pub fn from_system(games: &[&Path], program: &Path, own: &Path) -> Known {
         let mut k = Known::default();
         for game in games {
@@ -1208,7 +1208,7 @@ mod tests {
 
     /// A made-up player: home `D:\Profiles\Jo Tester` (Windows) or `/home/jtest`, user names
     /// `jtest` and `Jo Tester`, computer `JT-DESK`, the game in `E:\Steam\steamapps\common\Fallout
-    /// New Vegas`, nv-rs in `F:\Games\mojave-ci`.
+    /// New Vegas`, MCI in `F:\Games\mojave-ci`.
     fn player() -> Scrubber {
         Scrubber::new(&Known {
             roots: vec![
@@ -1259,7 +1259,7 @@ mod tests {
     }
 
     /// A Mac player, as [`Known::from_system`] finds one: a home in the Mac's users folder
-    /// (`/Users/<name>`, here `jtest`), nv-rs's own folder `~/Library/Application Support/mojave-ci`,
+    /// (`/Users/<name>`, here `jtest`), MCI's own folder `~/Library/Application Support/mojave-ci`,
     /// the game in a Steam folder of the home: every one taken out, and another user's home too.
     /// (The paths are put together here: the repository's hygiene test refuses a user's home
     /// written out, made-up ones too.)
@@ -1876,7 +1876,7 @@ mod tests {
             assert_eq!(od.text(text), want, "{text}");
         }
         // A character's save folder at a path's end: the host's `files:` lines (Linux, macOS),
-        // below home, in nv-rs's folder and in other paths; a save right after `Saves` stays one.
+        // below home, in MCI's folder and in other paths; a save right after `Saves` stays one.
         assert_eq!(
             s.text("files: /home/jtest/.local/share/mojave-ci/game/Documents/My Games/FalloutNV/Saves/Alexxander holds 2 names for the game's \"save 3   jo hero.fos\" (Save 3   Jo Hero.fos, SAVE 3   JO HERO.fos); \"Save 3   Jo Hero.fos\" is taken"),
             "files: <mojave-ci-data>/game/Documents/My Games/FalloutNV/Saves/<save> holds 2 names for the game's \"<save>.fos\" (<save>.fos, <save>.fos); \"<save>.fos\" is taken"

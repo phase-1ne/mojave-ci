@@ -1,11 +1,11 @@
-# nv-rs's own options in the run's Fallout.ini (crates/host/src/game_ini.rs; measure/ini/DESIGN.md).
+# MCI's own options in the run's Fallout.ini (crates/host/src/game_ini.rs; measure/ini/DESIGN.md).
 # One row per key: section, key, the environment variable that wins over it (tests and scripts
 # only), the value the generated file writes, and the one comment line written above the key.
 # That value is the built-in default of a play run (crates/host/src/fixes.rs; a test holds the
 # two together), and Play.exe, the first start off Windows (both through crates/game-profile) and the generated file take it from here: they have none of their own.
 # scripts/game-ini-sections.sh writes distribution/mojave-ci-sections.ini from this table; the
 # [mojave-ci Fixes] rows are written commented out, so sPreset decides until a line is uncommented.
-mojave-ci General	sPreset	NV_PRESET	fixes	fixes = nv-rs's fixes on (recommended); vanilla = exactly the original game's behaviour.
+mojave-ci General	sPreset	NV_PRESET	fixes	fixes = MCI's fixes on (recommended); vanilla = exactly the original game's behaviour.
 mojave-ci Display	bBorderless	NV_BORDERLESS	1	1 = the game's window has no frame and fills the screen (the default); 0 = the window as the game makes it.
 mojave-ci Display	sRenderer	NV_D3D9	vulkan	vulkan = the game drawn on Vulkan (the default; Direct3D 12 on a graphics card without Vulkan); d3d9 = drawn by Direct3D 9, as the original draws it (the fallback).
 mojave-ci Display	iFrameLimit	NV_FRAME_LIMIT	0	Most frames a second in play, with the fixes' uncapped frame rate; 0 = no limit.

@@ -2906,7 +2906,7 @@ bSunShadowsCharacters=0
         assert!(bad.is_on(&crate::uncap::GRAB_FIX));
         assert_eq!(
             bad.ini_note.as_deref(),
-            Some("Fallout.ini's nv-rs settings: not used, the default instead: bGrabPush=off")
+            Some("Fallout.ini's MCI settings: not used, the default instead: bGrabPush=off")
         );
     }
 

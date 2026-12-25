@@ -1,4 +1,4 @@
-//! The game's brightness in nv-rs's window. **Not 1:1 with FalloutNV.exe**: asked for by the
+//! The game's brightness in MCI's window. **Not 1:1 with FalloutNV.exe**: asked for by the
 //! maintainer (2026-11-23).
 //!
 //! **What the game does.** The Display menu's brightness slider (`007d19c0`, 16 steps from
@@ -6,7 +6,7 @@
 //! main loop then builds Direct3D 9's gamma ramp from it (`004dcef0`): for each level `i` of 256,
 //! `(i / 255)^fGamma * 65535 + 0.5`, truncated, the same for red, green and blue, given to
 //! `SetGammaRamp`. Direct3D 9 applies a ramp only to an exclusive full-screen swap chain; in a
-//! window it changes nothing. nv-rs shows the game in a window (its full screen is the borderless
+//! window it changes nothing. MCI shows the game in a window (its full screen is the borderless
 //! window over the monitor), so the slider did nothing.
 //!
 //! **What this does.** The frame shown in the window goes through the game's last ramp, as the

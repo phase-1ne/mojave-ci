@@ -1185,8 +1185,8 @@ fn only_fsops_changes_the_disk() {
         }
         sources.push((name, std::fs::read_to_string(&path).unwrap(), &[]));
     }
-    // The `--install-mods` code of nv-rs's program and of Play.exe (Windows; the launcher's
-    // play/mod.rs): only the function that starts the chooser. Play.exe's starts nv-rs's
+    // The `--install-mods` code of MCI's program and of Play.exe (Windows; the launcher's
+    // play/mod.rs): only the function that starts the chooser. Play.exe's starts MCI's
     // program, so it may name `Command::new`.
     let root = crate_dir.join("..").join("..");
     for (file, allowed) in [

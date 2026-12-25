@@ -1,4 +1,4 @@
-//! nv-rs's launcher: one window in the look of the game's own terminal (read from the player's
+//! MCI's launcher: one window in the look of the game's own terminal (read from the player's
 //! installed game; the port's own plain look before the game is found), from which the player
 //! plays. On Windows it is the package's Play.exe and does what Play.exe did (crate::play); on
 //! Linux and macOS it is `mojave-ci` and runs the package's play.sh in its terminal (crate::play_unix).
@@ -129,7 +129,7 @@ fn without_window(raw: &[String]) -> i32 {
     #[cfg(not(windows))]
     {
         let Some(script) = play_unix::script() else {
-            eprintln!("nv-rs: the folder of this program is not known");
+            eprintln!("MCI: the folder of this program is not known");
             return 1;
         };
         match std::process::Command::new("sh")
@@ -139,7 +139,7 @@ fn without_window(raw: &[String]) -> i32 {
         {
             Ok(s) => s.code().unwrap_or(1),
             Err(e) => {
-                eprintln!("nv-rs: {} could not be started: {e}", script.display());
+                eprintln!("MCI: {} could not be started: {e}", script.display());
                 127
             }
         }

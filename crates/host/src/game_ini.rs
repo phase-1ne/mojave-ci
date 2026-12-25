@@ -1,4 +1,4 @@
-//! nv-rs's own player options in the run's `Fallout.ini`: the four `[mojave-ci ...]` sections
+//! MCI's own player options in the run's `Fallout.ini`: the four `[mojave-ci ...]` sections
 //! (the maintainer approved the design of measure/ini/DESIGN.md, 2026-11-09).
 //!
 //! The file is the one the game itself reads: `My Games\FalloutNV\Fallout.ini` in the Documents
@@ -204,7 +204,7 @@ impl Keys {
     pub fn bad_line(&self) -> Option<String> {
         (!self.bad.is_empty()).then(|| {
             format!(
-                "Fallout.ini's nv-rs settings: not used, the default instead: {}",
+                "Fallout.ini's MCI settings: not used, the default instead: {}",
                 self.bad.join(", ")
             )
         })
@@ -229,14 +229,14 @@ fn flag(raw: &str) -> Option<bool> {
 /// adapter table gives the game (`crate::adapter_table_text`), where the game reads it.
 /// A folder whose bytes can't be read is named once in the log ([`path_from_table`]).
 pub fn path() -> Option<PathBuf> {
-    // Linux and macOS: the Documents folder is nv-rs's own (`engine_platform::machine_table::
+    // Linux and macOS: the Documents folder is MCI's own (`engine_platform::machine_table::
     // game_folders`), found without making the machine table, which this settings' reading
     // (before the run's renderer choice) must not fix. A test's table (`NV_D3D9_ADAPTER`) names
     // its own.
     #[cfg(not(windows))]
     if std::env::var_os("NV_D3D9_ADAPTER").is_none() {
         let own = crate::own_folder()
-            .map_err(|why| eprintln!("Fallout.ini's nv-rs settings not read: {why}"))
+            .map_err(|why| eprintln!("Fallout.ini's MCI settings not read: {why}"))
             .ok()?;
         let [documents, _, _] = engine_platform::machine_table::game_folders(&own);
         return Some(
@@ -267,7 +267,7 @@ pub fn path_from_table(table: &str) -> Result<Option<PathBuf>, String> {
     };
     let documents = String::from_utf8(path).map_err(|e| {
         format!(
-            "Fallout.ini's nv-rs settings not read: the adapter table's Documents folder is not \
+            "Fallout.ini's MCI settings not read: the adapter table's Documents folder is not \
              UTF-8 text, as the game's file layer reads its paths ({})",
             String::from_utf8_lossy(e.as_bytes())
         )
@@ -582,7 +582,7 @@ mod tests {
         assert_eq!(keys.fixes, [("NV_GRAB_PUSH", false)]);
         assert_eq!(
             keys.bad_line().unwrap(),
-            "Fallout.ini's nv-rs settings: not used, the default instead: \
+            "Fallout.ini's MCI settings: not used, the default instead: \
              bBorderless=yes, iFrameLimit=fast, bTopicIndex=2"
         );
         assert_eq!(

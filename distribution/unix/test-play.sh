@@ -93,7 +93,7 @@ echo n >"$pfx/saves/notes.txt"
 own="$T/own"
 S2="$own/game/Documents/My Games/FalloutNV/Saves"
 printf 'own%s%s\ngame%sSteam%s%s\nsaves%sSteam (Proton)%s%s\n' "$tab" "$own" "$tab" "$tab" "$game" "$tab" "$tab" "$pfx" >"$T/find.txt"
-# Everything outside nv-rs's own folder, as checksums: the player's side must never change.
+# Everything outside MCI's own folder, as checksums: the player's side must never change.
 snapshot() { (cd "$T/steam" && find . -type f -exec cksum {} + | sort); }
 before=$(snapshot)
 
@@ -255,7 +255,7 @@ printf '%s\n' "$other/Data" >"$own/game-folder.txt"
 
 # 9. The program's own stop: its status comes back, with where to report.
 out=$(FAKE_STATUS=1 run </dev/null 2>&1); st=$?
-check "9 status passed on" '[ $st = 1 ] && printf "%s" "$out" | grep -q "nv-rs stopped (status 1)"'
+check "9 status passed on" '[ $st = 1 ] && printf "%s" "$out" | grep -q "MCI stopped (status 1)"'
 check "9 where to report" 'printf "%s" "$out" | grep -q "github.com/phase-1ne/mojave-ci/issues"'
 
 # 10. --check passes --check.
@@ -303,18 +303,18 @@ rm -f "$own/game-folder.txt"
 out=$(run --game "$stray" </dev/null 2>&1); st=$?
 check "15 the game's Data found" '[ $st = 0 ] && printf "%s" "$out" | grep -qF "program args: $stray"'
 
-# 16. The program refuses nv-rs's own folder: play.sh stops before its first write, with the
-# program's reason; a link inside nv-rs's folder stops it too.
+# 16. The program refuses MCI's own folder: play.sh stops before its first write, with the
+# program's reason; a link inside MCI's folder stops it too.
 fresh="$T/fresh-own"
-printf 'own%s%s\nrefused%snv-rs%%27s own folder cannot be written\ngame%sSteam%s%s\n' "$tab" "$fresh" "$tab" "$tab" "$tab" "$game" >"$T/find.txt"
+printf 'own%s%s\nrefused%sMCI%%27s own folder cannot be written\ngame%sSteam%s%s\n' "$tab" "$fresh" "$tab" "$tab" "$tab" "$game" >"$T/find.txt"
 out=$(answer 'yes\n' 2>&1); st=$?
-check "16 refused stops" '[ $st = 1 ] && printf "%s" "$out" | grep -q "nv-rs.s own folder cannot be written"'
+check "16 refused stops" '[ $st = 1 ] && printf "%s" "$out" | grep -q "MCI.s own folder cannot be written"'
 check "16 nothing written" '[ ! -e "$fresh" ]'
 mkdir -p "$fresh" "$T/players-documents"
 ln -s "$T/players-documents" "$fresh/game"
 printf 'own%s%s\ngame%sSteam%s%s\nsaves%sSteam (Proton)%s%s\n' "$tab" "$fresh" "$tab" "$tab" "$game" "$tab" "$tab" "$pfx" >"$T/find.txt"
 out=$(answer 'yes\n' 2>&1); st=$?
-check "16 a link in nv-rs's folder stops" '[ $st = 1 ] && printf "%s" "$out" | grep -q "is a link"'
+check "16 a link in MCI's folder stops" '[ $st = 1 ] && printf "%s" "$out" | grep -q "is a link"'
 check "16 nothing written through the link" '[ -z "$(ls -A "$T/players-documents")" ] && [ ! -e "$fresh/game-folder.txt" ]'
 
 # 17. A saves folder with no save: no question, and none noted as asked.
@@ -334,7 +334,7 @@ check "18 a linked script looks beside itself" 'printf "%s" "$out" | grep -qF "$
 
 check "19 steam folder still unchanged" '[ "$(snapshot)" = "$before" ]'
 
-# 20. The program's expected stop on a processor nv-rs is not built for (the game does not run
+# 20. The program's expected stop on a processor MCI is not built for (the game does not run
 # there yet, status 69; x86-64 and aarch64, Linux and macOS, go on to start it):
 # said as expected, with no request for a report; its status comes back.
 printf 'own%s%s\ngame%sSteam%s%s\n' "$tab" "$own" "$tab" "$tab" "$game" >"$T/find.txt"
@@ -343,12 +343,12 @@ out=$(FAKE_STATUS=69 run </dev/null 2>&1); st=$?
 check "20 status passed on" '[ $st = 69 ]'
 check "20 said as expected" 'printf "%s" "$out" | grep -q "As expected for this preview"'
 check "20 no report asked" '! printf "%s" "$out" | grep -q "github.com/phase-1ne/mojave-ci/issues"'
-check "20 not called a stop" '! printf "%s" "$out" | grep -q "nv-rs stopped (status"'
+check "20 not called a stop" '! printf "%s" "$out" | grep -q "MCI stopped (status"'
 
 # 21. --check: the same stop after the version check passed says so.
 out=$(FAKE_STATUS=69 run --check </dev/null 2>&1); st=$?
 check "21 check: status passed on" '[ $st = 69 ]'
-check "21 check: version said checked" 'printf "%s" "$out" | grep -q "it is the version nv-rs needs"'
+check "21 check: version said checked" 'printf "%s" "$out" | grep -q "it is the version MCI needs"'
 check "21 check: said as expected" 'printf "%s" "$out" | grep -q "As expected for this preview"'
 
 # 22. macOS: a program that still has the download's quarantine mark: a plain stop pointing to
@@ -395,9 +395,9 @@ check "25 only the exact library and architecture count" '[ $st = 1 ] && printf 
 out=$(PATH="$T/fakebin:$PATH" FAKE_LDCONFIG="$T/ld64.txt" $SH "$pkg/play.sh" --game "$game" </dev/null 2>&1); st=$?
 check "25 the 64-bit libasound is found" '[ $st = 0 ] && printf "%s" "$out" | grep -qF "program args: $game"'
 
-# 26. --mods, in a fresh nv-rs folder of its own (and a package folder of its own): the mods folder
-# is "my mods" in nv-rs's own folder, never beside play.sh, made with its READ ME and said with
-# where it is and that it is empty; the program builds nv-rs's modgame from the game and that
+# 26. --mods, in a fresh MCI folder of its own (and a package folder of its own): the mods folder
+# is "my mods" in MCI's own folder, never beside play.sh, made with its READ ME and said with
+# where it is and that it is empty; the program builds MCI's modgame from the game and that
 # folder; play is from modgame in the mods profile. The saves offer is per profile: a first --mods
 # start does not use up plain play's. The plain profile's saves are untouched by a --mods start. A
 # mods folder beside play.sh from an earlier version is said, not used. A failed build stops
@@ -411,7 +411,7 @@ printf 'own%s%s\ngame%sSteam%s%s\nsaves%sSteam (Proton)%s%s\n' "$tab" "$own26" "
 out=$(printf '\n' | env FAKE_FIND="$T/find26.txt" MOJAVE_CI_GAME="$game" MOJAVE_CI_ANSWERS_FROM_INPUT=1 $SH "$pkg/play.sh" --mods 2>&1); st=$?
 check "26 status 0" '[ $st = 0 ]'
 check "26 no mods folder beside play.sh" '[ ! -e "$pkg/mods" ]'
-check "26 mods folder in nv-rs's own folder" '[ -d "$own26/my mods" ]'
+check "26 mods folder in MCI's own folder" '[ -d "$own26/my mods" ]'
 check "26 its READ ME" '[ "$(cat "$own26/my mods/READ ME.txt")" = "read me" ]'
 check "26 where it is, said" 'printf "%s" "$out" | grep -qxF "The mods folder: $own26/my mods"'
 check "26 empty and just made, said" 'printf "%s" "$out" | grep -qF "It is empty (just made)"'
@@ -444,8 +444,8 @@ out=$(env FAKE_FIND="$T/find26.txt" MOJAVE_CI_GAME="$game" FAKE_MODS_STATUS=1 $S
 check "26 a failed build stops" '[ $st != 0 ] && ! printf "%s" "$out" | grep -q "program args:"'
 check "26 steam folder unchanged" '[ "$(snapshot)" = "$before" ]'
 
-# 27. --install-mods: the program's chooser is given the game, nv-rs's mod installs and the mods
-# folder in nv-rs's own folder ("my mods", said), reads the player's typing, and nothing is started
+# 27. --install-mods: the program's chooser is given the game, MCI's mod installs and the mods
+# folder in MCI's own folder ("my mods", said), reads the player's typing, and nothing is started
 # after it.
 out=$(printf 'q\n' | env MOJAVE_CI_GAME="$game" $SH "$pkg/play.sh" --install-mods 2>&1); st=$?
 check "27 status 0" '[ $st = 0 ]'
@@ -456,7 +456,7 @@ check "27 no game started" '! printf "%s" "$out" | grep -q "program args:"'
 check "27 steam folder unchanged" '[ "$(snapshot)" = "$before" ]'
 
 # 28. A package unpacked inside the game's folder: said plainly, and nothing is written in the game's
-# folder by a --mods start (the mods folder is in nv-rs's own folder).
+# folder by a --mods start (the mods folder is in MCI's own folder).
 game28="$T/game28"
 mkdir -p "$game28/Data" "$game28/mojave-ci"
 echo x >"$game28/Data/FalloutNV.esm"
@@ -466,7 +466,7 @@ printf 'own%s%s\ngame%sSteam%s%s\n' "$tab" "$T/own28" "$tab" "$tab" "$game28" >"
 before28=$(cd "$game28" && find . | sort)
 out=$(env FAKE_FIND="$T/find28.txt" MOJAVE_CI_GAME="$game28" $SH "$game28/mojave-ci/play.sh" --mods </dev/null 2>&1); st=$?
 check "28 status 0" '[ $st = 0 ]'
-check "28 said plainly" 'printf "%s" "$out" | grep -qF "nv-rs is in the game'"'"'s folder"'
+check "28 said plainly" 'printf "%s" "$out" | grep -qF "MCI is in the game'"'"'s folder"'
 check "28 nothing written in the game's folder" '[ "$(cd "$game28" && find . | sort)" = "$before28" ]'
 
 # 29. --mod-manager (Amethyst): the manager profile; the game's own folder as the manager deployed

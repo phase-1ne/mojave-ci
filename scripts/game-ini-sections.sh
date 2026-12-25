@@ -1,5 +1,5 @@
 #!/bin/bash
-# game-ini-sections.sh [OUT]: writes nv-rs's four [mojave-ci ...] sections of Fallout.ini, each key
+# game-ini-sections.sh [OUT]: writes MCI's four [mojave-ci ...] sections of Fallout.ini, each key
 # with its one comment line above it, from crates/host/data/game_ini.tsv (default OUT:
 # distribution/mojave-ci-sections.ini: the block Play.exe puts into a Fallout.ini that has none, as
 # it is: at the top, or at the end of a file that starts with a UTF-8 byte order mark; and the one
@@ -12,8 +12,8 @@ ROOT="$(dirname "$0")/.."
 TABLE="$ROOT/crates/host/data/game_ini.tsv"
 OUT="${1:-$ROOT/distribution/mojave-ci-sections.ini}"
 {
-  echo "; nv-rs's own options. Only nv-rs reads these sections; the original game never asks for them."
-  echo "; Lines starting with ; are notes. A key nv-rs does not know is passed over, as the game does."
+  echo "; MCI's own options. Only MCI reads these sections; the original game never asks for them."
+  echo "; Lines starting with ; are notes. A key MCI does not know is passed over, as the game does."
   awk -F'\t' '
     { sub(/\r$/, "") }
     /^#/ || NF == 0 { next }

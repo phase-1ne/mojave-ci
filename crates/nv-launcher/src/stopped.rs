@@ -205,7 +205,7 @@ pub fn panic_line(payload: &(dyn std::any::Any + Send)) -> String {
 pub fn stopped_text(window: bool, what: &str, lines: &[String], next: &str) -> String {
     let what = shortened(what, WHAT_CHARS);
     let mut text = format!(
-        "nv-rs's launcher{} stopped: {what}{}",
+        "MCI's launcher{} stopped: {what}{}",
         if window { " window" } else { "" },
         if what.ends_with('.') { "" } else { "." }
     );
@@ -223,7 +223,7 @@ pub fn stopped_text(window: bool, what: &str, lines: &[String], next: &str) -> S
 
 /// What a panic is, for [`stopped_text`].
 pub fn panic_what(line: &str) -> String {
-    format!("an error in nv-rs's own code: {line}")
+    format!("an error in MCI's own code: {line}")
 }
 
 /// Where to report it.
@@ -253,10 +253,10 @@ pub fn next_play(native: bool) -> String {
 /// What happens after the window stopped while Play's work runs.
 pub fn next_working() -> String {
     let text = if cfg!(windows) {
-        "Play goes on without it: its questions come in Windows' own message boxes, and nv-rs \
+        "Play goes on without it: its questions come in Windows' own message boxes, and MCI \
          ends when Play ends."
     } else {
-        "Play goes on without it: its questions are answered as Esc answers them, and nv-rs \
+        "Play goes on without it: its questions are answered as Esc answers them, and MCI \
          ends when Play ends."
     };
     format!("{text}\n\n{}", report())
@@ -272,7 +272,7 @@ pub enum Icon {
 
 /// `text` where the player can read it: a message box of Windows' (with `icon`); elsewhere the
 /// terminal the launcher was started from, and without a terminal the launcher's log in `log`
-/// (nv-rs's own folder; `None` where nothing may be written there).
+/// (MCI's own folder; `None` where nothing may be written there).
 pub fn say(text: &str, icon: Icon, log: Option<&Path>) {
     eprintln!("{text}");
     #[cfg(windows)]
@@ -356,7 +356,7 @@ fn message_box(text: &str, kind: u32) {
             kind: u32,
         ) -> i32;
     }
-    let (t, title) = (wide(text), wide("nv-rs"));
+    let (t, title) = (wide(text), wide("Mojave Conservation Initiative"));
     // SAFETY: both strings live through the call; no owner window.
     unsafe { MessageBoxW(std::ptr::null_mut(), t.as_ptr(), title.as_ptr(), kind) };
 }
@@ -983,7 +983,7 @@ mod tests {
             &next_play(false),
         );
         assert!(text.starts_with(
-            "nv-rs's launcher window stopped: an error in nv-rs's own code: index out of bounds (at crates/nv-launcher/src/screen.rs:10).\n\nIts last steps:\n  look: the game's\n  drawing with Card (Dx12)\n\n"
+            "MCI's launcher window stopped: an error in MCI's own code: index out of bounds (at crates/nv-launcher/src/screen.rs:10).\n\nIts last steps:\n  look: the game's\n  drawing with Card (Dx12)\n\n"
         ), "{text}");
         assert!(text.contains(ISSUES));
         if cfg!(windows) {
@@ -992,7 +992,7 @@ mod tests {
         assert!(next_play(true).contains("overlay"));
         assert!(next_working().contains("ends when Play ends"));
         let long = stopped_text(false, &"z".repeat(5000), &[], "next");
-        assert!(long.starts_with("nv-rs's launcher stopped: zzz"));
+        assert!(long.starts_with("MCI's launcher stopped: zzz"));
         assert!(long.len() < 700, "{}", long.len());
         assert!(long.ends_with("zz...\n\nnext"), "{long}");
     }
