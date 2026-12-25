@@ -5746,6 +5746,11 @@ fn the_engine_starts_with_calendar_and_cell_priority_registered() {
     assert_eq!(e.mem.u8(calendar + 0x1c), 0x55);
 }
 
+/// The families built around xNVSE's wraps (`script_lines`: the script runner's functions xNVSE
+/// wraps, also rows of `overridable.tsv`), whose doc says the family goes by address once they are
+/// wrapped: its value is the typed bodies the wraps call into.
+const BUILT_AROUND_WRAPS: &[&str] = &["script_lines"];
+
 /// Members that something built in wraps or registers over, so their family goes by address while
 /// that runs, as the family's or the built-in's doc says. Each is known and left to its family's
 /// lane; a new one fails the checks below. `topic_search`'s `0061a310` (`TESTopic::GetOwnerTopic`):
@@ -5823,6 +5828,7 @@ const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
     ("wrapped", 0x0093_2a00),
     ("wrapped", 0x0093_2b70),
     ("wrapped", 0x0093_34b0),
+    ("wrapped", 0x0095_d3f0),
     ("wrapped", 0x0095_f6c0),
     ("wrapped", 0x0096_0520),
     ("wrapped", 0x0096_13c0),
@@ -5858,6 +5864,7 @@ const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
     ("topic_search", 0x0061_a310),
     // The families converted since hold addresses that a built-in extender, fix or the
     // host registers over, so their family goes by address while one runs.
+    ("scripts", 0x005a_a1a0),
     ("havok", 0x00c6_5a80),
     ("havok", 0x00d5_3a80),
     ("main", 0x0086_ba60),
@@ -5865,6 +5872,9 @@ const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
     ("main", 0x0086_c600),
     ("main", 0x0087_05d0),
     ("main", 0x0087_06b0),
+    // xNVSE's ToggleUIMessages writes a `ret` at QueueUIMessage's entry while its script command
+    // runs: the interface family goes by address while that runs.
+    ("interface", 0x0070_52f0),
     // NV_HAVOK_REFS installs the lock-free reference operations only when enabled.
     ("havok", 0x00c9_03a0),
     ("havok", 0x00c9_03b0),
@@ -5876,14 +5886,14 @@ const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
 
 /// A wrap an extender registers over a member of a family (its WRAPS rows) clears the whole
 /// family's direct bit for the run, so every `typed_call!` of the family goes by address from then
-/// on. So no family on by default, in any crate, holds a wrapped address, except the known ones
-/// above.
+/// on. So no family on by default, in any crate, holds a wrapped address, except one whose doc says
+/// it is built around that and the known ones above.
 #[test]
 fn no_family_past_its_gate_holds_a_wrapped_address() {
     let wrapped: Vec<u32> = engine_core::extend::WRAPS.iter().map(|w| w.addr).collect();
     let mut held = Vec::new();
     for family in every_family() {
-        if !family.past_gate {
+        if !family.past_gate || BUILT_AROUND_WRAPS.contains(&family.name) {
             continue;
         }
         for (addr, _) in (family.funcs)() {
@@ -7034,7 +7044,8 @@ fn no_slot_answer_or_in_place_callee_is_wrapped_or_patched() {
 /// addresses of `overridable.tsv`) clears the family's direct bit too, for the run, once it is
 /// registered. So no family on by default, in any crate, holds one, except the rows below, each
 /// overridden only by a plugin that is not built in (kNVSE, ITR) or by a script or frame function,
-/// so the family goes by address only while that one runs; and the known ones above.
+/// so the family goes by address only while that one runs; the families built around the wraps; and
+/// the known ones above.
 #[test]
 fn no_family_past_its_gate_holds_an_overridable_address() {
     const ONLY_WHILE_A_PLUGIN_RUNS: &[(&str, u32)] = &[
@@ -7065,8 +7076,6 @@ fn no_family_past_its_gate_holds_an_overridable_address() {
         ("scripts", 0x0059_3870),
         ("scripts", 0x005a_c1e0),
         ("scripts", 0x005a_c7a0),
-        ("script_lines", 0x005e_0d20),
-        ("script_lines", 0x005e_1160),
         ("ai", 0x008a_06c0),
         ("ai", 0x008b_39f0),
         ("game_update", 0x0045_5490),
@@ -7085,7 +7094,7 @@ fn no_family_past_its_gate_holds_an_overridable_address() {
     let mut allowed_seen = Vec::new();
     let mut held = Vec::new();
     for family in every_family() {
-        if !family.past_gate {
+        if !family.past_gate || BUILT_AROUND_WRAPS.contains(&family.name) {
             continue;
         }
         for (addr, _) in (family.funcs)() {
