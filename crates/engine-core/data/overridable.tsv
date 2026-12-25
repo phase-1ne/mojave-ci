@@ -3,8 +3,8 @@
 # direct Rust calls the translations already make to it (a ratchet: repo_hygiene.rs fails on a new one,
 # and asks to lower the number when one goes), and what overrides it. Sources: the plugins' literal
 # jumps at translated function entries, a lower bound (named constants and run-time addresses are
-# missed), nv-rs's own fixes preset (crates/host/src/fixes.rs), and the four fixes-preset guards the
-# audit left.
+# missed), the wrap reached only through a vtable word (0095d3f0), nv-rs's own fixes
+# preset (crates/host/src/fixes.rs), and the four fixes-preset guards the audit left.
 00446b50	1	nv-rs cell entry waits for its own cell
 00448cc0	0	nv-rs loads finished in small steps
 00455490	0	script or frame function
@@ -25,14 +25,18 @@
 00583560	2	nv-rs cell offsets for every plugin, nv-rs no distant water under the Strip
 005854f0	1	nv-rs cell offsets for every plugin
 00593870	0	script or frame function
+005aa1a0	0	xNVSE
 005ac1e0	0	script or frame function
 005ac7a0	0	script or frame function
+005accb0	0	YUP,xNVSE
 005af3f0	0	xNVSE
 005b5e40	0	YUP,xNVSE
 005b6cd0	0	NVTF
 005c67e0	0	YUP,xNVSE
 005e0d20	0	script or frame function
 005e1160	0	script or frame function
+005e13a0	0	xNVSE built in (ADR-0016)
+005e1550	0	xNVSE built in (ADR-0016)
 005e4810	0	ITR
 006155f0	0	ITR
 00619820	1	nv-rs dialogue topic index
@@ -44,6 +48,7 @@
 0068f320	0	ITR
 006dd6f0	0	nv-rs crash and leak fixes
 007006c0	1	nv-rs screen fades cover wide screens
+007052f0	0	xNVSE
 00756490	1	nv-rs crash and leak fixes
 0075eac0	1	nv-rs crash and leak fixes
 0076bfe0	0	nv-rs crash and leak fixes
@@ -82,6 +87,7 @@
 00932a00	0	nv-rs half-loaded actor's level change
 00932b70	1	nv-rs half-loaded actor's level change
 009334b0	1	nv-rs the player keeps the high process
+0095d3f0	0	xNVSE (the player's reload: a wrap reached through PlayerCharacter's vtable word 0108ae28)
 0095f6c0	1	nv-rs dragged bodies by time
 00960520	1	nv-rs dragged bodies by time
 009613c0	1	nv-rs dragged bodies by time
