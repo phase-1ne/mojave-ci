@@ -1467,20 +1467,6 @@ fn play_note(e: &mut Engine, this: Ptr<MapMenu>, note: u32, handle: u32) {
     }
 }
 
-/// The sound flags of a conversation note's voice line: the exe's `PUSH 0x105` (`0x7974C9`).
-/// JIP's `bVoiceModulationFix` (group GE's row O13: `SafeWrite8(0x7974CC, 8)`, the flags'
-/// third byte, so 0x80105) is asked only with that switch's bit; no answer keeps 0x105.
-fn note_voice_flags(e: &mut Engine) -> u32 {
-    let flags = 0x105u32;
-    if e.jip_patches() & engine_core::extend::jip_patches::VOICE_MODULATION_FIX != 0 {
-        e.site(JIP_NOTE_VOICE_FLAGS, &[flags]).unwrap_or(flags)
-    } else {
-        flags
-    }
-}
-
-/// JIP's O13 seam in the note's voice line (the `PUSH 0x105` operand's third byte).
-const JIP_NOTE_VOICE_FLAGS: u32 = 0x0079_74cc;
 /// JIP's G87 seam (`RefreshMapMenuHook`, a jump at `0x79DF73`) in
 /// [`map_menu_add_map_icons`]: before the map tile is centred.
 const JIP_MAP_SKIP_CENTRING: u32 = 0x0079_df73;
@@ -1532,11 +1518,10 @@ fn run_note_conversation(e: &mut Engine, this: Ptr<MapMenu>, note: u32, handle: 
             let file_name = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, file));
             e.with_stack(0xc, |e, temp| {
                 let audio = e.call(AUDIO_INSTANCE, &args![]).u32();
-                let flags = note_voice_flags(e);
                 let found = e
                     .call(
                         AUDIO_SOUND_BY_FILENAME,
-                        &args![audio, temp, file_name, flags, 0u32],
+                        &args![audio, temp, file_name, 0x105u32, 0u32],
                     )
                     .u32();
                 e.call(SOUND_HANDLE_ASSIGN, &args![handle, found]);
@@ -10547,57 +10532,6 @@ mod map_menu_tests {
     /// The words asked since the last call (cleared).
     pub(super) fn jip_asked() -> Vec<Vec<u32>> {
         JIP_ASKED.with(|s| std::mem::take(&mut *s.borrow_mut()))
-    }
-
-    /// O13's seam at `0x7974CC` (group GE's row; JIP's byte 8 in `PUSH 0x105`): asked with the
-    /// exe's flags only with the switch's bit, once per response line, and its answer is the
-    /// flags the voice is made with; no answer keeps the exe's 0x105.
-    #[test]
-    fn a_conversation_note_asks_jips_voice_flags_seam() {
-        use engine_core::extend::jip_patches::{FIXES, INSTALLED, VOICE_MODULATION_FIX};
-        let flags = |word: u32, answer: Option<u32>| {
-            let mut e = engine();
-            let (menu, _) = conversation_note(&mut e);
-            e.on_site_for_test(JIP_NOTE_VOICE_FLAGS, jip_noted);
-            JIP_ANSWER.with(|a| a.set(answer));
-            jip_asked();
-            e.set_jip_patches(word);
-            e.call_log = Some(vec![]);
-            e.call(0x0079_6fd0, &args![menu, 0x18i32, 0x7400u32]);
-            let made: Vec<u32> = calls_to(&e, AUDIO_SOUND_BY_FILENAME)
-                .iter()
-                .map(|c| c[3])
-                .collect();
-            // The line's other words and what follows the sound are unchanged.
-            for c in calls_to(&e, AUDIO_SOUND_BY_FILENAME) {
-                assert_eq!([c[0], c[2], c[4]], [0x5000, 0x6900, 0]);
-            }
-            assert_eq!(calls_to(&e, SOUND_SET_VOLUME).len(), 2);
-            assert_eq!(calls_to(&e, SOUND_LIST_ADD_TAIL).len(), 2);
-            assert!(called(&e, AUDIO_ENTER_DIALOGUE));
-            (made, jip_asked())
-        };
-        // Not installed, and installed with the fixes but not the switch: never asked.
-        for word in [0, INSTALLED, INSTALLED | FIXES] {
-            assert_eq!(
-                flags(word, Some(0x80105)),
-                (vec![0x105, 0x105], vec![]),
-                "word {word:x}"
-            );
-        }
-        // The switch: asked with the exe's flags for each line, the answer used.
-        let on = INSTALLED | FIXES | VOICE_MODULATION_FIX;
-        assert_eq!(
-            flags(on, Some(0x80105)),
-            (vec![0x80105, 0x80105], vec![vec![0x105], vec![0x105]])
-        );
-        assert_eq!(flags(on, Some(0x0123_4567)).0, vec![0x0123_4567; 2]);
-        // No answer: the exe's flags.
-        assert_eq!(
-            flags(on, None),
-            (vec![0x105, 0x105], vec![vec![0x105], vec![0x105]])
-        );
-        assert_eq!(JIP_NOTE_VOICE_FLAGS, 0x0079_74cc);
     }
 
     /// The map menu with a conversation note of two responses selected (`DoClick` id 0x18 runs
