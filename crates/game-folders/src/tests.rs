@@ -125,6 +125,92 @@ fn the_own_folder_follows_xdg_on_linux_and_library_on_macos() {
     );
 }
 
+/// The folder an nv-rs playtest kept its files in, beside the place of MCI's own.
+const FORKS_FOLDER: &str = "nv-rs";
+
+/// Every folder and file below `dir`: its path, its bytes (a folder has none) and when it was
+/// last written.
+fn snapshot(dir: &Path) -> Vec<(PathBuf, Option<Vec<u8>>, std::time::SystemTime)> {
+    let mut found = Vec::new();
+    let mut open = vec![dir.to_path_buf()];
+    while let Some(path) = open.pop() {
+        let written = std::fs::symlink_metadata(&path)
+            .unwrap()
+            .modified()
+            .unwrap();
+        if path.is_dir() {
+            open.extend(std::fs::read_dir(&path).unwrap().map(|e| e.unwrap().path()));
+            found.push((path, None, written));
+        } else {
+            found.push((path.clone(), Some(std::fs::read(&path).unwrap()), written));
+        }
+    }
+    found.sort();
+    found
+}
+
+/// A folder an nv-rs playtest left is not the player's folder of MCI, on Linux (with and without
+/// XDG_DATA_HOME) and macOS: MCI's own is made and written beside it, the finder's report never
+/// names the old one or the game it remembers, on macOS the guard refuses a write into it (it lies in
+/// ~/Library), and it stays byte for byte as it was, its times included.
+#[test]
+fn a_playtests_folder_is_not_used_and_stays_as_it_was() {
+    let s = Scratch::new("playtest");
+    let remembered = s.game("elsewhere/FNV", "Data", "FalloutNV.esm");
+    let homes = [
+        ("linux", None, System::Linux, ".local/share"),
+        ("xdg", Some("data"), System::Linux, "data"),
+        ("mac", None, System::MacOs, "Library/Application Support"),
+    ];
+    for (name, data, system, beside) in homes {
+        let at = s.dir(name);
+        let home = Home::new(at.clone(), data.map(|d| at.join(d)), None, system).unwrap();
+        let old = at.join(beside).join(FORKS_FOLDER);
+        let files = [
+            ("game-folder.txt", remembered.display().to_string()),
+            ("launcher.ini", "[Launcher]\nbIntroShown=1\n".into()),
+            ("my mods/a.esp", "a mod".into()),
+            (
+                "game/Documents/My Games/FalloutNV/Saves/x.fos",
+                "a save".into(),
+            ),
+        ];
+        let year_2020 = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_577_836_800);
+        for (rel, text) in files {
+            let path = s.file(&format!("{name}/{beside}/{FORKS_FOLDER}/{rel}"), &text);
+            let file = std::fs::File::options().write(true).open(path).unwrap();
+            file.set_modified(year_2020).unwrap();
+        }
+        let before = snapshot(&old);
+        assert_eq!(
+            before
+                .iter()
+                .filter(|(_, bytes, _)| bytes.is_some())
+                .count(),
+            4
+        );
+
+        let own = own_folder(&home);
+        assert_eq!(own, at.join(beside).join("mojave-ci"), "{name}");
+        let never = never_written(&home);
+        assert_eq!(own_folder_refusal(&home, &never), None, "{name}");
+        let saves = own_saves_folder(&home);
+        assert!(saves.starts_with(&own), "{name}");
+        assert_eq!(refused(&saves, &never), None, "{name}");
+        std::fs::create_dir_all(&saves).unwrap();
+        std::fs::write(saves.join("y.fos"), "a new save").unwrap();
+        if system == System::MacOs {
+            assert!(refused(&old.join("game"), &never).is_some());
+        }
+
+        let said = report(&home);
+        assert!(said.contains(&escape(&path_bytes(&own))), "{said}");
+        assert!(!said.contains(&escape(&path_bytes(&old))), "{said}");
+        assert!(!said.contains(&escape(&path_bytes(&remembered))), "{said}");
+        assert_eq!(snapshot(&old), before, "{name}");
+    }
+}
+
 #[test]
 fn names_are_matched_without_case() {
     let s = Scratch::new("case");

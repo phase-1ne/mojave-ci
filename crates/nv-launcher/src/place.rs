@@ -374,6 +374,92 @@ bIntroShown=1
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// The folder an nv-rs playtest kept its files in, beside the place of MCI's own.
+    const FORKS_FOLDER: &str = "nv-rs";
+
+    /// Every folder and file below `dir`: its path, its bytes (a folder has none) and when it was
+    /// last written.
+    fn snapshot(dir: &Path) -> Vec<(PathBuf, Option<Vec<u8>>, std::time::SystemTime)> {
+        let mut found = Vec::new();
+        let mut open = vec![dir.to_path_buf()];
+        while let Some(path) = open.pop() {
+            let written = std::fs::symlink_metadata(&path)
+                .unwrap()
+                .modified()
+                .unwrap();
+            if path.is_dir() {
+                open.extend(std::fs::read_dir(&path).unwrap().map(|e| e.unwrap().path()));
+                found.push((path, None, written));
+            } else {
+                found.push((path.clone(), Some(std::fs::read(&path).unwrap()), written));
+            }
+        }
+        found.sort();
+        found
+    }
+
+    /// Linux and macOS: the launcher's start beside a folder an nv-rs playtest left takes nothing
+    /// from it (no game, mods, intro note, sound choice or answer about crash reports), makes and
+    /// writes MCI's own folder, and leaves the old one byte for byte as it was, its times included.
+    #[test]
+    fn a_playtests_folder_is_not_used_and_stays_as_it_was() {
+        use crate::crash::consent;
+        use game_folders::{Home, System};
+        let dir = std::env::temp_dir().join(format!("nv-launcher-playtest-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let game = dir.join("games/Fallout New Vegas");
+        std::fs::create_dir_all(game.join("Data")).unwrap();
+        std::fs::write(game.join("Data/FalloutNV.esm"), b"x").unwrap();
+        for (name, system, beside) in [
+            ("linux", System::Linux, ".local/share"),
+            ("mac", System::MacOs, "Library/Application Support"),
+        ] {
+            let home = Home::new(dir.join(name), None, None, system).unwrap();
+            let old = dir.join(name).join(beside).join(FORKS_FOLDER);
+            let year_2020 = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_577_836_800);
+            for (rel, text) in [
+                ("game-folder.txt", format!("{}\n", game.display())),
+                (
+                    "launcher.ini",
+                    "[Launcher]\nbIntroShown=1\nbSounds=0\nsCrashReports=send\n".into(),
+                ),
+                ("my mods/a.esp", "a mod".into()),
+                (
+                    "game/Documents/My Games/FalloutNV/Saves/x.fos",
+                    "a save".into(),
+                ),
+            ] {
+                let path = old.join(rel);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(&path, text).unwrap();
+                let file = std::fs::File::options().write(true).open(path).unwrap();
+                file.set_modified(year_2020).unwrap();
+            }
+            let before = snapshot(&old);
+            assert_eq!(
+                before
+                    .iter()
+                    .filter(|(_, bytes, _)| bytes.is_some())
+                    .count(),
+                4
+            );
+
+            let p = place_from(&home, None);
+            assert_eq!(p.own, dir.join(name).join(beside).join("mojave-ci"));
+            assert_eq!(p.refused, None);
+            assert_eq!(p.game, None);
+            assert!(!p.mods && !p.saves);
+            assert!(!intro_shown(&p.own) && sounds_on(&p.own));
+            assert_eq!(consent::read(&p.own), consent::Consent::Unanswered);
+            note_intro_shown(&p.own).unwrap();
+            log_line(&p.own, true, "a line");
+            assert!(intro_shown(&p.own));
+            assert!(p.own.join("logs/launcher.log").is_file());
+            assert_eq!(snapshot(&old), before, "{name}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     /// A mods folder with only its READ ME has nothing to play with.
     #[test]
     fn a_mods_folder_with_only_its_read_me_is_empty() {

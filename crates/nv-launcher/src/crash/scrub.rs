@@ -1383,6 +1383,33 @@ mod tests {
         assert_eq!(s.text("F:\\Games\\mojave-ci.old\\x"), "<path>\\x");
     }
 
+    /// A folder an nv-rs playtest left is no known folder: its path goes like any other's, below
+    /// home, below no known folder, and in both systems' forms.
+    #[test]
+    fn a_playtests_folder_goes_like_any_other_path() {
+        const FORKS_FOLDER: &str = "nv-rs";
+        let s = player();
+        for (path, shown) in [
+            (
+                format!("/home/jtest/.local/share/{FORKS_FOLDER}/logs/game.log"),
+                "<home>/.../logs/game.log",
+            ),
+            (
+                format!("/srv/jo/{FORKS_FOLDER}/logs/game.log"),
+                "<path>/game.log",
+            ),
+            (
+                format!("F:\\Games\\{FORKS_FOLDER}\\userdata\\logs\\game-1.log"),
+                "<path>\\game-1.log",
+            ),
+        ] {
+            assert_eq!(
+                s.text(&format!("read {path} again")),
+                format!("read {shown} again")
+            );
+        }
+    }
+
     /// A save's name holds the character's name, the place and the play time: it goes, in
     /// save_out's lines and in paths, the extension kept.
     #[test]
