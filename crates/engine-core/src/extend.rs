@@ -2301,12 +2301,12 @@ mod tests {
     /// an area row with another owner, an address a main row has, and an address in two areas.
     #[test]
     fn the_area_checks_find_slots_and_refuse_overlaps() {
-        const SITE: SiteSlot = SiteSlot::new(Owner::Jip, 0x005d_bcfd);
-        assert_eq!((SITE.addr(), SITE.owner()), (0x005d_bcfd, Owner::Jip));
-        const WRAP: WrapSlot = WrapSlot::new(Owner::Jip, 0x004f_15a0);
-        assert_eq!(WRAP.addr(), 0x004f_15a0);
-        assert!(all_sites().any(|s| s.addr == 0x005d_bcfd));
-        assert!(all_wraps().any(|s| s.addr == 0x004f_15a0));
+        const SITE: SiteSlot = SiteSlot::new(Owner::Jip, 0x0040_6720);
+        assert_eq!((SITE.addr(), SITE.owner()), (0x0040_6720, Owner::Jip));
+        const WRAP: WrapSlot = WrapSlot::new(Owner::Jip, 0x0050_de20);
+        assert_eq!(WRAP.addr(), 0x0050_de20);
+        assert!(all_sites().any(|s| s.addr == 0x0040_6720));
+        assert!(all_wraps().any(|s| s.addr == 0x0050_de20));
         assert!(
             all_sites().any(|s| s.addr == 0x0086_b386),
             "the main rows too"

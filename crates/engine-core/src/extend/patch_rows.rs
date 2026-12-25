@@ -20,17 +20,14 @@
 
 use super::Entry;
 
-mod gf;
-mod gh1;
-mod gh2;
 mod gl;
 mod gw;
 
 /// Every file's seams.
-pub(super) const SITES: &[&[Entry]] = &[gf::SITES, gh1::SITES, gh2::SITES, gl::SITES, gw::SITES];
+pub(super) const SITES: &[&[Entry]] = &[gl::SITES, gw::SITES];
 
 /// Every file's wraps.
-pub(super) const WRAPS: &[&[Entry]] = &[gf::WRAPS, gh1::WRAPS, gh2::WRAPS, gl::WRAPS, gw::WRAPS];
+pub(super) const WRAPS: &[&[Entry]] = &[gl::WRAPS, gw::WRAPS];
 
 /// The owner list of a row here.
 const JIP: &[super::Owner] = &[super::Owner::Jip];

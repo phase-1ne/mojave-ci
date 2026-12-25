@@ -18947,26 +18947,6 @@ mod tests {
         assert_eq!(e.mem.u32(scripted + X_OWNER_SET), 0xcc00);
     }
 
-    thread_local! {
-        /// The GH1 fix seams asked (address, words) and what their handlers answer.
-        static GH1_ASKED: std::cell::RefCell<Vec<(u32, Vec<u32>)>> =
-            const { std::cell::RefCell::new(Vec::new()) };
-        static GH1_ANSWER: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
-    }
-
-    fn gh1_asked(addr: u32, a: &[u32]) -> Option<u32> {
-        GH1_ASKED.with(|s| s.borrow_mut().push((addr, a.to_vec())));
-        GH1_ANSWER.with(|v| v.get())
-    }
-
-    /// JIP's own bit and the fix row's bit, no option's.
-    const GH1_ON: u32 =
-        engine_core::extend::jip_patches::INSTALLED | engine_core::extend::jip_patches::FIXES;
-
-    fn gh1_take() -> Vec<(u32, Vec<u32>)> {
-        GH1_ASKED.with(|s| s.take())
-    }
-
     /// `004c1c90` removes the reference's count extra, puts the count passed in the entry and
     /// copies a list that is not plain.
     #[test]

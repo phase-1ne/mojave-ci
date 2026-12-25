@@ -4875,7 +4875,6 @@ fn game_update_direct_bodies_are_not_wrapped() {
     // KEPT list). The body holding a seam is the translated function that starts nearest below it.
     const KEPT: &[u32] = &[
         0x0055_18a5,
-        0x0057_19ed,
         0x0086_fe75,
         0x0088_caeb,
         0x0088_cb97,
