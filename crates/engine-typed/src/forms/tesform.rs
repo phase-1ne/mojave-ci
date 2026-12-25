@@ -1709,7 +1709,7 @@ const COMPONENT_TYPES: [u32; 8] = [
 const DATA_CHUNK_TAG: u32 = 0x4154_4144;
 const SAVE_DATA_TOO_LARGE_MESSAGE: u32 = 0x0101_ca2c;
 const DETAILED_STRING_FORMAT: u32 = 0x0101_ca60;
-/// The one-byte components' setter (JIP LN may replace it).
+/// The one-byte components' setter.
 const COMPONENT_BYTE_SET: u32 = 0x004f_15a0;
 const SLOT_ATTACK_DAMAGE_GET: u32 = 0x10;
 /// The attributes' own size (`009d2510`'s answer).
