@@ -1,6 +1,6 @@
 //! Telling Windows the game is not background work: on by default in every run and every preset
 //! (the maintainer, 2026-11-17: "on by default, no background slowdown"); off with `Fallout.ini`'s
-//! `[nv-rs Threads] bNotBackground=0` in play or `NV_NOT_BACKGROUND=0` in a scripted run
+//! `[mojave-ci Threads] bNotBackground=0` in play or `NV_NOT_BACKGROUND=0` in a scripted run
 //! (`host::fixes::Choice::not_background` decides; this crate only acts on it).
 //!
 //! Windows gives each window-owning process a quality of service from its window: in focus High,
@@ -346,7 +346,7 @@ mod tests {
     fn turned_off_start_up_and_threads_make_no_call_and_say_so() {
         for by in [
             "NV_NOT_BACKGROUND",
-            "Fallout.ini's [nv-rs Threads] bNotBackground",
+            "Fallout.ini's [mojave-ci Threads] bNotBackground",
         ] {
             let flag = AtomicBool::new(true);
             let mut fake = Fake::default();

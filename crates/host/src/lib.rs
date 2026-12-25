@@ -167,7 +167,7 @@ impl Host {
         }
         // Windows told the game is not background work, so a window that is not the active one
         // keeps the full-speed cores (`qos`; `fixes::Choice::not_background`: on by default in
-        // every run and preset; `bNotBackground=0` in Fallout.ini's `[nv-rs Threads]` or
+        // every run and preset; `bNotBackground=0` in Fallout.ini's `[mojave-ci Threads]` or
         // `NV_NOT_BACKGROUND=0` turns it off). Before any thread of the port's starts: each makes
         // its own call when this turned it on. One line either way.
         eprintln!(
@@ -254,17 +254,17 @@ impl Host {
             engine_platform::d3d9real::want_wgpu_cache(&mut engine, dir);
         }
         // The borderless window (`fixes::Choice::borderless`: `NV_BORDERLESS`; else, in a
-        // launcher's play run, Fallout.ini's `[nv-rs Display] bBorderless` or play's default, on).
+        // launcher's play run, Fallout.ini's `[mojave-ci Display] bBorderless` or play's default, on).
         // A test or script without the variable makes no choice: the window as the game makes it.
         if let Some(on) = choice.borderless {
             engine_platform::d3d9real::want_borderless(on);
         }
         // The frame-rate counter from the start (`fixes::Choice::show_frame_rate`: `NV_SHOW_FPS`; else,
-        // in a launcher's play run, Fallout.ini's `[nv-rs Display] bShowFrameRate`; off by default).
+        // in a launcher's play run, Fallout.ini's `[mojave-ci Display] bShowFrameRate`; off by default).
         // F11 in the game shows or hides it either way.
         engine_platform::d3d9real::want_frame_rate(choice.show_frame_rate);
         // Who draws (`fixes::Choice::renderer`: in a launcher's play run, Fallout.ini's
-        // `[nv-rs Display] sRenderer`, Vulkan by default); `NV_D3D9`, when it names a backend,
+        // `[mojave-ci Display] sRenderer`, Vulkan by default); `NV_D3D9`, when it names a backend,
         // decides instead. A test or script without `NV_D3D9` makes no choice: nothing draws.
         if let Some(renderer) = choice.renderer {
             use engine_platform::d3d9real::{want_backend, Backends};
@@ -633,14 +633,14 @@ pub fn check_installation(data: &Path) -> Result<Vec<String>, String> {
 const WIN_MAIN: u32 = 0x0086_a850;
 
 /// Where the player's Direct3D 9 adapter table is: `NV_D3D9_ADAPTER`, else
-/// `%LOCALAPPDATA%\nv-rs\d3d9_adapter.tsv` (made on this machine by `scripts/d3d9-capture`;
+/// `%LOCALAPPDATA%\mojave-ci\d3d9_adapter.tsv` (made on this machine by `scripts/d3d9-capture`;
 /// it describes the player's hardware and stays local).
 pub fn adapter_table_path() -> Option<PathBuf> {
     std::env::var_os("NV_D3D9_ADAPTER")
         .map(PathBuf::from)
         .or_else(|| {
             std::env::var_os("LOCALAPPDATA")
-                .map(|d| PathBuf::from(d).join("nv-rs").join("d3d9_adapter.tsv"))
+                .map(|d| PathBuf::from(d).join("mojave-ci").join("d3d9_adapter.tsv"))
         })
 }
 
@@ -681,8 +681,8 @@ pub fn adapter_table_text() -> Option<String> {
 }
 
 /// nv-rs's own folder on Linux and macOS (its saves, settings and the game's Documents and
-/// AppData): Linux `$XDG_DATA_HOME/nv-rs` (a full path only), else `~/.local/share/nv-rs`; macOS
-/// `~/Library/Application Support/nv-rs`. The same rule as `game_folders::own_folder` (#630), which
+/// AppData): Linux `$XDG_DATA_HOME/mojave-ci` (a full path only), else `~/.local/share/mojave-ci`; macOS
+/// `~/Library/Application Support/mojave-ci`. The same rule as `game_folders::own_folder` (#630), which
 /// takes this place when it is merged.
 #[cfg(not(windows))]
 pub fn own_folder() -> Result<PathBuf, String> {
@@ -696,22 +696,22 @@ pub fn own_folder() -> Result<PathBuf, String> {
         return Ok(home
             .join("Library")
             .join("Application Support")
-            .join("nv-rs"));
+            .join("mojave-ci"));
     }
     Ok(full("XDG_DATA_HOME")
         .unwrap_or_else(|| home.join(".local").join("share"))
-        .join("nv-rs"))
+        .join("mojave-ci"))
 }
 
 /// Where the player's D3DX texture cache is: `NV_D3DX_CACHE`, else
-/// `%LOCALAPPDATA%\nv-rs\d3dx-cache` (made on this machine by `scripts/d3dx-texture-capture`
+/// `%LOCALAPPDATA%\mojave-ci\d3dx-cache` (made on this machine by `scripts/d3dx-texture-capture`
 /// from the player's own textures; it stays local).
 pub fn texture_cache_path() -> Option<PathBuf> {
     std::env::var_os("NV_D3DX_CACHE")
         .map(PathBuf::from)
         .or_else(|| {
             std::env::var_os("LOCALAPPDATA")
-                .map(|d| PathBuf::from(d).join("nv-rs").join("d3dx-cache"))
+                .map(|d| PathBuf::from(d).join("mojave-ci").join("d3dx-cache"))
         })
 }
 
@@ -1015,7 +1015,7 @@ fn sound_choice(sound: Option<&str>, record: bool, hidden: bool) -> SoundChoice 
 
 /// The new lighting, once the renderer is chosen (`backends`, `engine_platform::d3d9real::backends`):
 /// the ambient occlusion (`fixes::Choice::ambient_occlusion`: `NV_AO`; else, in a launcher's play
-/// run, Fallout.ini's `[nv-rs Display] bAmbientOcclusion`; off by default) at its strength
+/// run, Fallout.ini's `[mojave-ci Display] bAmbientOcclusion`; off by default) at its strength
 /// (`fAmbientOcclusionStrength`, `NV_AO_STRENGTH`), and the sun shadows
 /// (`fixes::Choice::sun_shadows`: `NV_SUN_SHADOWS`; else `bSunShadows`; off by default), characters
 /// casting too (`bSunShadowsCharacters`, on by default, in place of the game's own actor shadows).
@@ -1482,7 +1482,7 @@ mod tests {
     #[test]
     fn an_installation_without_the_executable_is_refused_by_path() {
         let data = std::env::temp_dir()
-            .join("nv-rs-host-test-no-game")
+            .join("mojave-ci-host-test-no-game")
             .join("Data");
         let err = match Host::start(&data) {
             Ok(_) => panic!("started without an executable"),

@@ -1,4 +1,4 @@
-//! The new lighting's view of the game (port-added, off by default: `[nv-rs Display]
+//! The new lighting's view of the game (port-added, off by default: `[mojave-ci Display]
 //! bAmbientOcclusion`, `NV_AO`; [`crate::fixes::Choice::ambient_occlusion`]): the world camera's
 //! frustum and rotation, the sun light's direction and colour, and whether the cell is an
 //! interior, read from the game's memory at the depth-only clear before the first-person arms

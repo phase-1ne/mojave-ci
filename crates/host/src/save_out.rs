@@ -358,7 +358,7 @@ fn folder_on_disk(folder: &Path) {
 }
 
 /// A warning the player can't miss: a line in the log, and a message box (from its own thread,
-/// so the game goes on), unless `NV_RS_NO_WINDOWS` is set (scripted runs). Off Windows the line
+/// so the game goes on), unless `MOJAVE_CI_NO_WINDOWS` is set (scripted runs). Off Windows the line
 /// also goes to the error output under a banner (a terminal shows it even when the log goes
 /// elsewhere), and the box is the system's own small dialog program when there is one (macOS's
 /// `osascript`; on Linux `zenity`, else `kdialog`): none there, the banner is all.
@@ -373,7 +373,7 @@ fn warn_visibly(line: &str, plain: &str) {
     {
         eprintln!("\n*** nv-rs WARNING ***\n{plain}\n{line}\n");
         // Never from the unit tests, which refuse on purpose.
-        if std::env::var_os("NV_RS_NO_WINDOWS").is_none() && !cfg!(test) {
+        if std::env::var_os("MOJAVE_CI_NO_WINDOWS").is_none() && !cfg!(test) {
             let text = format!("{plain}\n\n{line}");
             std::thread::spawn(move || {
                 for mut command in dialog_commands(&text) {
@@ -391,7 +391,7 @@ fn warn_visibly(line: &str, plain: &str) {
         }
     }
     #[cfg(windows)]
-    if std::env::var_os("NV_RS_NO_WINDOWS").is_none() {
+    if std::env::var_os("MOJAVE_CI_NO_WINDOWS").is_none() {
         let text: Vec<u16> = format!("{plain}\n\n{line}")
             .encode_utf16()
             .chain([0])
@@ -1202,7 +1202,7 @@ mod tests {
         for dir in [
             r"C:\Users\<name>\nv-re\work\build43-scratch\docs-port\My Games\FalloutNV\Saves",
             r"C:\Users\<name>\DocumentsScratch",
-            r"C:\Users\<name>\OneDrive\Desktop\nv-rs\userdata\Documents\My Games\FalloutNV\Saves",
+            r"C:\Users\<name>\OneDrive\Desktop\mojave-ci\userdata\Documents\My Games\FalloutNV\Saves",
             r"D:\scratch",
         ] {
             assert_eq!(refused(Path::new(dir), Some(profile), &[]), None, "{dir}");
@@ -1579,7 +1579,7 @@ mod tests {
     #[test]
     fn the_copy_outs_writes_are_seen_by_the_games_next_look() {
         use engine_platform::host_paths::folder_matches;
-        let dir = std::env::temp_dir().join(format!("nv-rs-copy-out-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mojave-ci-copy-out-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("Old.fos"), b"old").unwrap();

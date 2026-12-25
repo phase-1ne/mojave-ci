@@ -190,9 +190,9 @@ pub fn prepare(inputs: &Inputs) -> Outcome {
 
 /// The marker in `FalloutPrefs.ini` (nv-rs's own profile folder, never the game's folders) that
 /// the window's first size has been looked at by a start that gives a borderless window the
-/// monitor's real pixels: section `[nv-rs]` (the game reads no such section), key
+/// monitor's real pixels: section `[mojave-ci]` (the game reads no such section), key
 /// `bWindowSizeChecked=1`. With it, the one-time correction of a scaled size never runs again.
-const SIZE_CHECKED: (&str, &str) = ("nv-rs", "bWindowSizeChecked");
+const SIZE_CHECKED: (&str, &str) = ("mojave-ci", "bWindowSizeChecked");
 
 /// Whether a `FalloutPrefs.ini`'s text carries [`SIZE_CHECKED`].
 fn size_checked(text: &str) -> bool {
@@ -493,7 +493,7 @@ mod tests {
     fn a_renamed_card_is_said_and_written() {
         let renamed = |before: &str| {
             let prefs = format!(
-                "[Display]\r\nsD3DDevice=\"{before}\"\r\n[nv-rs]\r\nbWindowSizeChecked=1\r\n"
+                "[Display]\r\nsD3DDevice=\"{before}\"\r\n[mojave-ci]\r\nbWindowSizeChecked=1\r\n"
             );
             first(None, Some(prefs.as_bytes()))
         };
@@ -552,7 +552,7 @@ mod tests {
         let ini = made.ini.unwrap();
         let mut edited = ini.clone();
         edited.extend_from_slice(b"[Player]\r\nmine=1\r\n");
-        let prefs = b"[Display]\r\niSize W=1920\r\niSize H=1080\r\nbFull Screen=0\r\nsD3DDevice=\"AMD Radeon RX 7800 XT (RADV NAVI32)\"\r\nfGamma=1.2\r\n[nv-rs]\r\nbWindowSizeChecked=1\r\n";
+        let prefs = b"[Display]\r\niSize W=1920\r\niSize H=1080\r\nbFull Screen=0\r\nsD3DDevice=\"AMD Radeon RX 7800 XT (RADV NAVI32)\"\r\nfGamma=1.2\r\n[mojave-ci]\r\nbWindowSizeChecked=1\r\n";
         let again = first(Some(&edited), Some(prefs));
         assert_eq!(again.ini, None, "the edited Fallout.ini stays as it is");
         assert_eq!(
@@ -699,7 +699,7 @@ mod tests {
         assert!(size_checked(&prefs), "{prefs}");
         // Once marked, the scaled size is the player's choice (picked later in the game or by
         // hand): kept on every later start, the file unchanged.
-        let chosen = b"[Display]\r\niSize W=2194\r\niSize H=1234\r\nbFull Screen=0\r\nsD3DDevice=\"card\"\r\n[nv-rs]\r\nbWindowSizeChecked=1\r\n";
+        let chosen = b"[Display]\r\niSize W=2194\r\niSize H=1234\r\nbFull Screen=0\r\nsD3DDevice=\"card\"\r\n[mojave-ci]\r\nbWindowSizeChecked=1\r\n";
         let out = inputs(Some(chosen), None);
         assert_eq!(out.prefs, None, "{:?}", out.prefs.as_deref().map(text_of));
         assert!(!out.log.iter().any(|l| l.contains("set to the monitor's")));
