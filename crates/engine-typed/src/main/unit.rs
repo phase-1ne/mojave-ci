@@ -460,18 +460,6 @@ fn raise_single_processor_count(e: &mut Engine) {
     }
 }
 
-/// Before the launcher test (`0x86AC60`, the call of `004da570`). JIP LN NVSE's G115 (a fix, the
-/// row `NV_JIP_GAME_PATCHES`; `WriteRelCall(0x86AC60, ProcessCustomINI)`) applies
-/// `FalloutCustom.ini` to the INI settings there, then makes the same call: the seam is asked with
-/// no words (the answer is not read) and the exe's call follows. With the word's `FIXES` bit
-/// clear: one load, nothing else.
-#[inline]
-fn jip_custom_ini(e: &mut Engine) {
-    if e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0 {
-        e.site(0x0086_ac60, &[]);
-    }
-}
-
 /// The C runtime's call of `main` (`0x00ECC46B`, `CALL 0x0086A850` in `__tmainCRTStartup`, after
 /// the static initializers), where xNVSE's loader loads xNVSE and its plugins before `main` runs:
 /// JIP LN NVSE's `InitGamePatches` sets `fRepairSkillMax` there (G112, a fix, the row
@@ -929,7 +917,6 @@ fn run_main(e: &mut Engine, ebp: u32, instance: u32) -> u32 {
     );
     raise_single_processor_count(e);
 
-    jip_custom_ini(e);
     // Hand over to the launcher when the launcher is wanted and starts.
     if e.call(0x004d_a570, &args![]).bool() {
         typed_call!(crate::cell_refs::FAMILY, 0x004d_a4d0, crate::cell_refs::methods::renderer_kill(e, 1u8); words 1u32);
