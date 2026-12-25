@@ -10143,7 +10143,7 @@ pub fn tesnpc_init_worn(e: &mut Engine, this: Ptr<TESNPC>, actor: Ptr, biped: Pt
 pub fn tesnpc_init_worn_object(
     e: &mut Engine,
     this: Ptr<TESNPC>,
-    actor: Ptr,
+    _actor: Ptr,
     biped: Ptr,
     item: Ptr,
 ) -> bool {
@@ -10155,17 +10155,7 @@ pub fn tesnpc_init_worn_object(
     )
     .addr();
     if engine_core::typed_call!(crate::dispatch::FAMILY, 0x0040_1170, crate::dispatch::form_words::byte_at_4(e, crate::word_as(item)); registers item).u32() == 0x28 {
-
-
-
-
-        let flags = if e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0 {
-            e.site(0x0060_61d9, &[actor.addr(), biped.addr(), item.addr()])
-                .unwrap_or(0)
-        } else {
-            0
-        };
-        e.call(0x004a_b400, &args![biped, item, flags]);
+        e.call(0x004a_b400, &args![biped, item, 0u32]);
     } else if model != 0 {
         engine_core::typed_call!(crate::forms::FAMILY,0x0048_0bd0,crate::forms::biped::attach_model(e,crate::word_as(model),crate::word_as(biped),crate::word_as(female),crate::word_as(u32::MAX)));
     } else {
