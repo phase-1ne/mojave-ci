@@ -14,7 +14,7 @@
 //! (`crates/engine-core/data/overridable.tsv`: `LoadGame` for a form buffer `00932a00`, its
 //! `InitLoadGame` `00932b70`, `GetDesiredProcessLevel` `009334b0`), which no family on by default
 //! may hold and which the typed code calls by address; and `MobileObject::InitHavok`
-//! (`00930c70`), which holds two of JIP LN's seams (`00931384`, `009313ec`).
+//! (`00930c70`), which holds one of JIP LN's seams (`009313ec`).
 //!
 //! **Native.** The callees other families type are typed calls (the points' sum, difference and
 //! length, the matrix rotation and the Havok vector; the parent cell; the interface's dialogue

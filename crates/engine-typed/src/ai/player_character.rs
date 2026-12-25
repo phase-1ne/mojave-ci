@@ -1011,23 +1011,17 @@ fn update_health_heartbeat(e: &mut Engine, this: Ptr<PlayerCharacter>, before: f
 }
 
 /// The part shared by `0093b3a0` and `0093b7a0`: `before` is the health
-/// fraction before the change (1.0 for other actor values); `old`, when
-/// given, is the value before the change already read (`0093b7a0` with JIP's G105).
-#[allow(clippy::too_many_arguments)]
+/// fraction before the change (1.0 for other actor values).
 fn apply_health_change(
     e: &mut Engine,
     this: Ptr<PlayerCharacter>,
     actor_value: u32,
     before: f32,
-    old: Option<f32>,
     delta: f32,
     lost: bool,
     source: Ptr,
 ) {
-    let old = match old {
-        Some(old) => old,
-        None => owner_actor_value_or_zero(e, this, actor_value),
-    };
+    let old = owner_actor_value_or_zero(e, this, actor_value);
     let flagged = typed_call!(
         crate::magic::FAMILY,
         0x0040_6d70,
@@ -1140,7 +1134,6 @@ pub fn fn_0093b3a0(
         this,
         actor_value,
         before,
-        None,
         delta as f32,
         delta < 0,
         source,
@@ -1193,7 +1186,7 @@ pub fn fn_0093b7a0(
     } else {
         1.0
     };
-    let mut delta = typed_call!(
+    let delta = typed_call!(
         crate::ai::FAMILY,
         0x0088_0890,
         crate::ai::actor_core_values::pass_value(
@@ -1206,58 +1199,16 @@ pub fn fn_0093b7a0(
     )
     .into_ret()
     .f32();
-    // JIP LN NVSE's G105 at `0x0093B87F` (`DamagePCFatigueMinFixHook`, a fix row): the value
-    // read before the change, then the seam with the actor value, that value and the change
-    // (`f32` bits); an answer is the change to make instead (fatigue stopped at
-    // `fMinFatigue`). JIP's hook makes the exe's read itself, so the seam sits after it. One
-    // load while the row is off: the read stays in `apply_health_change`.
-    let old = if e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0 {
-        Some(read_then_fatigue_floor(e, this, actor_value, &mut delta))
-    } else {
-        None
-    };
     let zero: f64 = e.global(ZERO_DOUBLE);
     apply_health_change(
         e,
         this,
         actor_value,
         before,
-        old,
         delta,
         (delta as f64) < zero,
         source,
     );
-}
-
-/// [`owner_actor_value_or_zero`] with JIP's G105 seam (`0x0093B87F`) after the read, inside the
-/// branch that reads (JIP's jump is there): an answer replaces `delta`.
-fn read_then_fatigue_floor(
-    e: &mut Engine,
-    this: Ptr<PlayerCharacter>,
-    actor_value: u32,
-    delta: &mut f32,
-) -> f32 {
-    if !typed_call!(
-        crate::forms::FAMILY,
-        0x0066_ee10,
-        crate::forms::actorvalue::fn_0066ee10(e, crate::word_as(actor_value))
-    )
-    .into_ret()
-    .bool()
-    {
-        return 0.0;
-    }
-    let old = e
-        .vcall(
-            this.addr() + ACTOR_VALUE_OWNER_BASE,
-            0xc,
-            &args![actor_value],
-        )
-        .f32();
-    if let Some(bits) = e.site(0x0093_b87f, &[actor_value, old.to_bits(), delta.to_bits()]) {
-        *delta = f32::from_bits(bits);
-    }
-    old
 }
 
 /// `TESDataHandler` singleton pointer (`011c3f2c`).
@@ -6780,14 +6731,7 @@ pub fn fn_00947d80(e: &mut Engine, this: Ptr<PlayerCharacter>) {
         }
         list
     };
-    // JIP LN NVSE's G72 at `0x00947DD2` (`BuildMusicMarkerListHook`, a fix row), in the world
-    // space's branch only: the seam with the world space and its list; an answer means JIP's
-    // cache filled the player's list and the loop is skipped (JIP goes on at `0x947E79`, the
-    // list's release). One load while the row is off.
-    let jip_filled = e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0
-        && world_space != 0
-        && e.site(0x0094_7dd2, &[world_space, list]).is_some();
-    let mut node = if jip_filled { 0 } else { list };
+    let mut node = list;
     while node != 0 {
         let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
         let reference = e.mem.u32(slot);
@@ -8350,26 +8294,19 @@ fn apply_look_input(
     if e.mem.u8(invert) != 0 {
         pitch = pitch.wrapping_neg();
     }
-    // Seam (JIP's H02, `GetVanityDisabledHook` at `0x9459ED`): words: the player; an answer is the
-    // vanity camera test's (JIP's HUD cursor: the HUD's mouse handling run, then true).
-    let vanity_disabled = match e.site(0x0094_59ed, &[this.addr()]) {
-        Some(answer) => answer & 0xff != 0,
-        None => {
-            typed_call!(
-                crate::game_update::FAMILY,
-                0x005a_03f0,
-                crate::game_update::readers::controls_disabled(
-                    e,
-                    crate::word_as(this),
-                    crate::word_as(2u32)
-                )
-            )
-            .into_ret()
-            .u8()
-                != 0
-        }
-    };
-    if vanity_disabled {
+    if typed_call!(
+        crate::game_update::FAMILY,
+        0x005a_03f0,
+        crate::game_update::readers::controls_disabled(
+            e,
+            crate::word_as(this),
+            crate::word_as(2u32)
+        )
+    )
+    .into_ret()
+    .u8()
+        != 0
+    {
         yaw = 0;
         pitch = 0;
         zoom = 0;
