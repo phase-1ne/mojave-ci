@@ -1039,15 +1039,7 @@ pub fn read_flags(e: &mut Engine, this: u32, buffer: u32) {
     let at = this.wrapping_add(8);
     let current = e.mem.u32(at);
     let merged = if e.vcall(this, SLOT_IS_REFERENCE, &[]).bool() {
-        // JIP LN's G45 (a fix row): its handler answers the mask of the saved flags a reference
-        // takes (JIP's adds 0x400000). Words: the exe's mask.
-        let taken = if e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0 {
-            e.site(0x0048_4e03, &[LOAD_GAME_REFERENCE_FLAGS])
-                .unwrap_or(LOAD_GAME_REFERENCE_FLAGS)
-        } else {
-            LOAD_GAME_REFERENCE_FLAGS
-        };
-        current & !LOAD_GAME_REFERENCE_FLAGS | saved & taken
+        current & !LOAD_GAME_REFERENCE_FLAGS | saved & LOAD_GAME_REFERENCE_FLAGS
     } else {
         current & !LOAD_GAME_FORM_FLAGS | saved & LOAD_GAME_FORM_FLAGS
     };
