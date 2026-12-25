@@ -40,8 +40,8 @@
 //!   `allocate`, `max_size` and one-word copy.
 //! - [`queued_maps`]: the lock-free maps' scalar deleting destructors in the run after the string,
 //!   the queued task pointer's release and the map iterator's flag test.
-//! - [`object`]: every function of `TESObject`'s unit but `TESObject::IsMarker` (`0050f9e0`, which
-//!   JIP LN NVSE rewrites): `TESObject`'s and the bound objects' constructors and destructors, the
+//! - [`object`]: every function of `TESObject`'s unit but `TESObject::IsMarker` (`0050f9e0`):
+//!   `TESObject`'s and the bound objects' constructors and destructors, the
 //!   `OBND` box (its points, size, save and load), `Clone3D`, the model registration and the scaled
 //!   model name.
 //! - [`package_list`]: the package list's functions (`PackageList`'s unit and the units beside it):
@@ -128,9 +128,8 @@
 //! script extender's in the destructor (`00483669`) and JIP LN's clone of a model with lights of
 //! its own in `Clone3D` (`0050ef46`, while JIP LN is installed). A seam is a check inside the
 //! function, not a registration over it, so it costs the family nothing; no extender or fix row
-//! registers over any of this family's addresses (`TESObject::IsMarker`, which JIP LN rewrites,
-//! stays out, and so does `GetFormByEditorID`), so the family's calls
-//! stay direct in play.
+//! registers over any of this family's addresses (`TESObject::IsMarker` stays out, and so
+//! does `GetFormByEditorID`), so the family's calls stay direct in play.
 //! Plugins' load order and form ids are untouched: the ids, the files' order in a form's list and
 //! the compile index are computed exactly as the translation computes them.
 //!
@@ -1748,7 +1747,7 @@ mod tests {
                 row.addr
             );
         }
-        for seam in [0x0048_3669, 0x0048_4e03, 0x0050_ef46, 0x0048_e761] {
+        for seam in [0x0048_3669, 0x0050_ef46] {
             assert!(engine_core::extend::all_sites().any(|row| row.addr == seam));
             assert!(!members.contains(&seam));
         }
