@@ -6553,7 +6553,6 @@ fn the_extra_data_worlds_reach_every_branch() {
                 let mut e = Engine::new_untyped_for_test();
                 let w = xd_world(&mut e, seed);
                 let source = xd_copy_source(&mut e, seed);
-                e.call(function, &args![w.list, source, flag]);
                 let mut x = e.mem.u32(source + 4);
                 while x != 0 {
                     let kind = e.mem.u8(x + 4);
@@ -6562,6 +6561,7 @@ fn the_extra_data_worlds_reach_every_branch() {
                     }
                     x = e.mem.u32(x + 8);
                 }
+                e.call(function, &args![w.list, source, flag]);
             }
         }
         let source = xd_list(&mut e, seed, XD_SOURCE_KINDS);
