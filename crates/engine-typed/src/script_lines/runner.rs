@@ -23,7 +23,7 @@ const DELETE_LOCALS: u32 = 0x0041_af70;
 const ALLOCATE: u32 = 0x0040_1000;
 /// `CExpression`'s destructor.
 const EXPRESSION_DESTRUCT: u32 = 0x0048_3710;
-/// The wrapped pair, by address (xNVSE).
+/// `ParseLine` and `EvaluateLine`, by address.
 const PARSE_LINE: u32 = 0x005e_13a0;
 const EVALUATE_LINE: u32 = 0x005e_1550;
 /// The script log, the console, the runner's error report and error code, the cast, the parameter
@@ -130,14 +130,13 @@ fn new_expression(e: &mut Engine, expression: Ptr) {
 
 // Typed from 005e0d20
 /// The runner's line loop: runs `script`'s compiled lines through `ParseLine` and `EvaluateLine`
-/// (both by address, where xNVSE wraps them) until the data ends, a parse fails (the script's data
-/// size is then cleared), a line fails, or a `return` (opcode 0x1e). The runner keeps the
-/// container, the reference's form and the locals (fresh ones, deleted afterwards, when none are
-/// given). A magic-effect script stores `effect_start`, `effect_finish` and `elapsed` in the
-/// locals' effect block (made when missing). Unless `keep_actions` or a line failed, the
-/// locals' action list is processed. With the debug text shown the run's time goes to the script's
-/// profiler timer. Answers the "references changed" byte, cleared on entry; a busy runner logs and
-/// runs nothing.
+/// (both by address) until the data ends, a parse fails (the script's data size is then cleared), a
+/// line fails, or a `return` (opcode 0x1e). The runner keeps the container, the reference's form
+/// and the locals (fresh ones, deleted afterwards, when none are given). A magic-effect script
+/// stores `effect_start`, `effect_finish` and `elapsed` in the locals' effect block (made when
+/// missing). Unless `keep_actions` or a line failed, the locals' action list is processed. With the
+/// debug text shown the run's time goes to the script's profiler timer. Answers the "references
+/// changed" byte, cleared on entry; a busy runner logs and runs nothing.
 #[allow(clippy::too_many_arguments)]
 pub fn run_lines(
     e: &mut Engine,

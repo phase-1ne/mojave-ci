@@ -1,8 +1,7 @@
 //! The script functions that every command line and every script event goes through: a command's
 //! parameter read (`Script::ParseParameters`, `005accb0`), the script event mark
-//! (`Script::SetActionFlag`, `005ac750`) and the locals' deleting destructor (`0041af70`). xNVSE
-//! wraps the first. In this family because a wrap over a member clears its family's direct bit:
-//! every call into them stays by address, and the wrap's own call reaches the typed body here.
+//! (`Script::SetActionFlag`, `005ac750`) and the locals' deleting destructor (`0041af70`). Every
+//! call into the first goes by address.
 
 use crate::crt;
 use crate::scripts;
