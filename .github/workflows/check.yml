@@ -25,8 +25,9 @@ jobs:
       # the original program (research/original-check), on a made-up repository.
       - run: sh scripts/test-check.sh
 
-  # The repository's own rules, whatever a push changes: no game files, notices and markers
-  # (nvinspect, which has no dependencies), and every licence and notice file of the Linux
+  # The repository's own rules, whatever a push changes: no game files, notices and markers, and
+  # that scripts/check reads the code of every Rust file as the lexer proc-macro2 does (nvinspect,
+  # whose tests need that one crate and Python), and every licence and notice file of the Linux
   # programs' crates listed in distribution/notices.txt.
   rules:
     runs-on: ubuntu-latest
