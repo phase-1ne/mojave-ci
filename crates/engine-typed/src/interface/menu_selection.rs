@@ -3701,8 +3701,6 @@ pub fn terminal_do_click(e: &mut Engine, this: Ptr<HackingMenu>, id: i32, tile: 
             {
                 log_setting(e, strings + 8 * (super::word(i) + 1), setting);
             }
-
-            e.site(0x0076_717a, &[base]);
             scroll_log_strings(e, this, strings, 5, 5);
             engine_core::typed_call!(
                 crate::bs_audio::FAMILY,
@@ -3835,8 +3833,6 @@ pub fn terminal_do_click(e: &mut Engine, this: Ptr<HackingMenu>, id: i32, tile: 
                     crate::game_update::readers::setting_string(e, 0x011d_339cu32)
                 );
                 engine_core::typed_call!(crate::magic::FAMILY, 0x0040_6f60, crate::magic::methods::format_string(e, &args![strings + 0x18, PLAIN_FORMAT, text]); words strings + 0x18, PLAIN_FORMAT, text);
-
-                e.site(0x0076_74b0, &[base]);
                 scroll_log_strings(e, this, strings, 4, 4);
                 e.set(this, HackingMenu::eStage, 3);
                 if e.get(this, HackingMenu::pTerminal) != 0 {
