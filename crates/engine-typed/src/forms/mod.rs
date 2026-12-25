@@ -1746,9 +1746,8 @@ mod tests {
                 row.addr
             );
         }
-        for seam in [0x0048_3669] {
-            assert!(engine_core::extend::all_sites().any(|row| row.addr == seam));
-            assert!(!members.contains(&seam));
-        }
+        let seam = 0x0048_3669;
+        assert!(engine_core::extend::all_sites().any(|row| row.addr == seam));
+        assert!(!members.contains(&seam));
     }
 }

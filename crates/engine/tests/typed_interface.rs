@@ -5763,7 +5763,6 @@ const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
     ("wrapped", 0x0077_f420),
     ("wrapped", 0x0077_f490),
     ("wrapped", 0x005b_5e40),
-    ("wrapped", 0x008d_9300),
     ("wrapped", 0x00a6_1890),
     ("wrapped", 0x00a6_1a60),
     ("wrapped", 0x00aa_14d0),
@@ -5787,17 +5786,14 @@ const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
     ("wrapped", 0x004c_6a10),
     ("wrapped", 0x004d_a570),
     ("wrapped", 0x004d_a670),
-    ("wrapped", 0x0050_de20),
     ("wrapped", 0x0051_8f00),
     ("wrapped", 0x0052_5b20),
     ("wrapped", 0x0052_82d0),
     ("wrapped", 0x0058_3560),
     ("wrapped", 0x0058_54f0),
-    ("wrapped", 0x0059_5560),
     ("wrapped", 0x005a_f3f0),
     ("wrapped", 0x005b_6cd0),
     ("wrapped", 0x005c_67e0),
-    ("wrapped", 0x005e_3630),
     ("wrapped", 0x005e_4810),
     ("wrapped", 0x0061_55f0),
     ("wrapped", 0x0061_9820),
@@ -5822,7 +5818,6 @@ const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
     ("wrapped", 0x0086_6770),
     ("wrapped", 0x0086_6d10),
     ("wrapped", 0x0086_6e00),
-    ("wrapped", 0x0086_7a40),
     ("wrapped", 0x0088_1d30),
     ("wrapped", 0x0088_2b90),
     ("wrapped", 0x0088_3240),
@@ -5854,8 +5849,6 @@ const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
     ("wrapped", 0x00a3_4f20),
     ("wrapped", 0x00a3_5030),
     ("wrapped", 0x00a5_fe30),
-    ("wrapped", 0x00af_01e0),
-    ("wrapped", 0x00af_0290),
     ("wrapped", 0x00af_f300),
     ("wrapped", 0x00b0_04e0),
     ("wrapped", 0x00b5_4090),
@@ -5892,17 +5885,13 @@ const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
     ("havok", 0x00c9_0740),
 ];
 
-/// A wrap an extender registers over a member of a family (its WRAPS rows, the game patches'
-/// rows) clears the whole family's direct bit for the run, so every `typed_call!` of the family
-/// goes by address from then on. So no family on by default, in any crate, holds a wrapped address,
-/// except one whose doc says it is built around that and the known ones above.
+/// A wrap an extender registers over a member of a family (its WRAPS rows) clears the whole
+/// family's direct bit for the run, so every `typed_call!` of the family goes by address from then
+/// on. So no family on by default, in any crate, holds a wrapped address, except one whose doc says
+/// it is built around that and the known ones above.
 #[test]
 fn no_family_past_its_gate_holds_a_wrapped_address() {
-    let wrapped: Vec<u32> = engine_core::extend::WRAPS
-        .iter()
-        .chain(engine_core::extend::PATCH_WRAPS.iter().copied().flatten())
-        .map(|w| w.addr)
-        .collect();
+    let wrapped: Vec<u32> = engine_core::extend::WRAPS.iter().map(|w| w.addr).collect();
     let mut held = Vec::new();
     for family in every_family() {
         if !family.past_gate || BUILT_AROUND_WRAPS.contains(&family.name) {
@@ -7003,16 +6992,9 @@ fn scan_test_list(
 /// every crate's typed sources and every `typed_*.rs`, failing on what it can't read), is an
 /// address an extender wraps (`all_wraps()`), one `overridable.tsv` lists, or a function holding a
 /// patched site (`all_sites()`: the translated function starting nearest below it): the wrap, the
-/// override or the seam runs only through the call. Except the bodies whose typed versions keep the
-/// site's `e.site` call (the guard of the seams below checks them) or run the game's own code
-/// there.
+/// override or the seam runs only through the call.
 #[test]
 fn no_slot_answer_or_in_place_callee_is_wrapped_or_patched() {
-    const KEEPS_ITS_SITE: &[(u32, &str)] = &[(
-        0x0050_ee50,
-        "a forms member compared in `forms/object.rs`; its typed body runs the game's own code at \
-         the row's address",
-    )];
     // Compared, not answered: `process/bones.rs` sorts the interpolators by it for the off-by-default
     // `NV_PAR_BONES` and still calls it through the slot; kNVSE, which overrides it, is not built in.
     const COMPARED_ONLY: &[u32] = &[0x00a3_fdb0];
@@ -7047,7 +7029,6 @@ fn no_slot_answer_or_in_place_callee_is_wrapped_or_patched() {
     );
     let mut hits: Vec<_> = bodies
         .iter()
-        .filter(|(addr, _)| !KEEPS_ITS_SITE.iter().any(|(a, _)| a == addr))
         .filter(|(addr, _)| !COMPARED_ONLY.contains(addr))
         .filter_map(|(addr, file)| why.get(addr).map(|w| (*addr, *w, file.clone())))
         .collect();
@@ -7058,12 +7039,6 @@ fn no_slot_answer_or_in_place_callee_is_wrapped_or_patched() {
         "bodies answered in place that an extender wraps, a fix overrides or a patch holds \
          (address, why, where): {hits:x?}; call them through the slot or by address"
     );
-    for (addr, reason) in KEEPS_ITS_SITE {
-        assert!(
-            distinct.contains(addr) && why.get(addr) == Some(&"holds a patched site"),
-            "{addr:08x} ({reason}) is no longer a compared body holding a site"
-        );
-    }
 }
 
 /// A plain registration over a member (a fix row, an nv-rs built-in, a plugin's override: the
@@ -7352,13 +7327,13 @@ fn body_calls_site(scan: &SiteScan, start: u32, seam: u32) -> bool {
     false
 }
 
-/// A seam (`extend.rs`'s SITES and the game patches' rows: an instruction inside a translated
-/// function where a built-in takes part through `e.site`) inside a member of a family on by default
-/// is skipped unless the typed body keeps its `e.site` call there. So no such member, in any
-/// crate's family, holds a seam, except the ones listed, whose typed bodies still call `e.site` at
-/// it (read in their sources: the address or its constant in an `e.site` call of the body, or of a
-/// function of the family the body calls). The function holding a seam is the translated function
-/// that starts nearest below it.
+/// A seam (`extend.rs`'s SITES: an instruction inside a translated function where a built-in takes
+/// part through `e.site`) inside a member of a family on by default is skipped unless the typed
+/// body keeps its `e.site` call there. So no such member, in any crate's family, holds a seam,
+/// except the ones listed, whose typed bodies still call `e.site` at it (read in their sources: the
+/// address or its constant in an `e.site` call of the body, or of a function of the family the
+/// body calls). The function holding a seam is the translated function that starts nearest below
+/// it.
 #[test]
 fn no_member_of_a_family_on_by_default_holds_a_seam() {
     // Each checked in its typed body (2026-11-25): the `e.site` call at the seam, behind the
@@ -7369,23 +7344,11 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
     const KEPT: &[(u32, &str)] = &[
         // Checked 2026-12-22 for the conversions of #69, #103 and #109: each address reaches its
         // `e.site` call under the translation's condition.
-        (0x0050_da73, "forms"),
         (0x0057_318e, "cell_refs"),
         (0x005b_cbc2, "scripts"),
-        (0x0079_2dc0, "interface"),
-        (0x0081_c095, "magic"),
-        (0x0083_ad97, "audio"),
         (0x0085_762b, "forms"),
         (0x0093_db69, "ai"),
-        (0x009c_6cb6, "ai"),
-        (0x009c_6d3d, "ai"),
-        // NiDynamicEffect::CopyMembers keeps JIP H05's full-word copy at the original site.
-        (0x00a6_8d6b, "nimain"),
         // The seams inside members the run converted: each typed body keeps its `e.site`.
-        (0x0080_ea39, "magic"),
-        (0x0080_eca8, "magic"),
-        (0x0081_5ee6, "magic"),
-        (0x0081_6519, "magic"),
         (0x00850398, "save"),
         (0x005aebb1, "scripts"),
         (0x005aed78, "scripts"),
@@ -7406,50 +7369,22 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x00848c91, "save"),
         (0x0086b386, "main"),
         (0x0087055e, "main"),
-        (0x0086ac60, "main"),
-        (0x0087a12a, "dispatch"),
-        (0x009b_ad76, "ai"),
-        // Wind sampling keeps both FIXES sites and SetCurrentClimate checks INSTALLED.
-        (0x0063_c4d6, "sky"),
-        (0x0063_c52c, "sky"),
-        (0x0063_c918, "sky"),
-        (0x0063_e705, "sky"),
-        (0x0063_f385, "sky"),
-        (0x0063_f3f7, "sky"),
         (0x006f_67d7, "distant_terrain"),
         (0x006f_eeea, "distant_terrain"),
-        (0x00a7_d6e2, "geometry"),
         (0x0055_18a5, "game_update"),
         (0x0086_fe75, "game_update"),
-        (0x00ae_acaa, "game_sound"),
         (0x0048_3669, "forms"),
-        (0x004f_49ab, "forms"),
-        (0x004f_49d2, "forms"),
-        (0x004f_4f90, "forms"),
-        (0x0050_ef46, "forms"),
         (0x004c_0032, "forms"),
         (0x0079_0461, "interface"),
         (0x0078_f8e5, "interface"),
         (0x0078_fe24, "interface"),
         (0x007b_5cac, "interface"),
         (0x007b_800e, "interface"),
-        (0x007e_0c1f, "interface"),
-        // JIP H03 extends the point light allocated by CreateMenuLight.
-        (0x007f_c4da, "interface"),
-        // JIP H03 extends the preview scene light when installed.
-        (0x007f_d49f, "interface"),
         (0x0076_717a, "interface"),
         (0x0076_74b0, "interface"),
         (0x007d_0b17, "interface"),
         (0x007d_0c3e, "interface"),
         (0x007d_33ce, "interface"),
-        (0x007c_6f86, "interface"),
-        (0x00a7_d7c3, "nimain"),
-        (0x0040_6720, "magic"),
-        (0x0040_686d, "magic"),
-        (0x0040_69d4, "magic"),
-        (0x0082_36fd, "magic"),
-        (0x00b5_cd2a, "scene_node"),
         (0x0059_49d4, "scripts"),
         (0x005a_cb9d, "scripts"),
         (0x005a_cd0d, "script_lines"),
@@ -7458,22 +7393,15 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0088_caeb, "ai"),
         (0x0088_cb97, "ai"),
         (0x0088_cd11, "ai"),
-        (0x008c_7c4e, "ai"),
-        (0x008c_7e18, "ai"),
         (0x0057_1090, "refr_3d"),
         (0x0057_10ac, "refr_3d"),
-        (0x0044_7155, "cell_refs"),
         // The seams inside members this train's batches converted: each typed body keeps its
-        // `e.site`, in the body, a family helper (`jip_sound_request`) or a form table that
-        // `e.site(spec.site, ..)` reads.
+        // `e.site`.
         (0x0052_9a37, "cell_refs"),
         (0x0052_9d37, "cell_refs"),
         (0x0054_9787, "cell_refs"),
         (0x005c_453c, "scripts"),
         (0x005c_47b6, "scripts"),
-        (0x0046_5488, "forms"),
-        (0x0082_d416, "main"),
-        (0x0082_d8ca, "main"),
         // The unplaced bodies keep these hooks at the corresponding extension points.
         (0x0057_515a, "forms"), // xNVSE dropped item
         // xNVSE's hooks in the IK commands and the garbage collector.
