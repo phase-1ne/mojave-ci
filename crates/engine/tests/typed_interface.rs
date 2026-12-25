@@ -7346,10 +7346,6 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x005b3a8d, "scripts"),
         (0x006f_67d7, "distant_terrain"),
         (0x006f_eeea, "distant_terrain"),
-        (0x005a_cb9d, "scripts"),
-        (0x005a_cd0d, "script_lines"),
-        (0x005e_16c3, "script_lines"),
-        (0x005e_2329, "script_lines"),
         // The function xNVSE's line reader takes over: the native body asks at the same point as its
         // translation.
         (0x005a_f3f0, "wrapped"),

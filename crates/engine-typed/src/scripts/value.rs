@@ -208,9 +208,6 @@ pub fn referenced_object(e: &mut Engine, this: Ptr, index: u32, locals: u32) -> 
 /// command table; with `parse` set only its parameters are parsed and the answer is false;
 /// otherwise its handler runs with the command signature's eight words. Any other marker (`f`, `l`
 /// or `s`) is a 16-bit variable id read from the locals. False when the data cannot be read.
-///
-/// Seam `005acb9d` before a command's handler (ADR-0016): the opcode, the record and the result's
-/// address.
 #[allow(clippy::too_many_arguments)]
 pub fn read_operand(
     e: &mut Engine,
@@ -422,7 +419,6 @@ pub fn read_operand(
         if handler == 0 {
             return false;
         }
-        e.site(0x005a_cb9d, &[function_id, definition, out]);
         e.call(
             handler,
             &args![
