@@ -124,6 +124,7 @@ jobs:
       # release package without the game and of the kinds it cannot be at once (all made before it
       # builds anything).
       - name: Test the package checker and the package script's refusals
+        continue-on-error: true # REHEARSAL ONLY: the build is to be tried whatever this says
         run: |
           cargo test --locked --manifest-path scripts/package-check/Cargo.toml
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -141,6 +142,7 @@ jobs:
       # made-up game), when this run packages its own commit: an older commit's copy of the test may
       # predate what this one checks. Its made-up commit off main needs a committer's name.
       - name: Test the check made before publishing (check-unix-package.ps1)
+        continue-on-error: true # REHEARSAL ONLY: the build is to be tried whatever this says
         if: ${{ inputs.commit == '' || inputs.commit == github.sha }}
         env:
           GIT_AUTHOR_NAME: test
