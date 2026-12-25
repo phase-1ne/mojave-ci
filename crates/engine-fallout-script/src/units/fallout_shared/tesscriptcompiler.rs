@@ -1426,10 +1426,6 @@ fn put_u16(e: &mut Engine, out: u32, count: &mut u32, value: u16) {
 /// referenced object (`'Z'` and its index; reported when unknown). Other characters are
 /// copied. Answers the output length (a 0 after it), 0 on an error. The stack cookie check is
 /// not translated.
-///
-/// Seam `005B17DD`, before the compile function's call (words: the line on the stack, the
-/// command's opcode): xNVSE's inline expressions need the line's command word (+0x410), which
-/// the exe leaves unset there.
 pub fn script_compiler_replace_variables_and_functions(
     e: &mut Engine,
     _this: Ptr,
