@@ -28,6 +28,7 @@ pub mod bsthread_xenon;
 pub mod bstimer;
 pub mod heap_lookup;
 pub mod heap_visits;
+pub mod input_switching;
 pub mod lock_ops;
 pub mod memory_heap;
 pub mod memorymanager;

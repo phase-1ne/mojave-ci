@@ -73,7 +73,8 @@ pub fn controls_poll(e: &mut Engine, this: Ptr) {
         e.mem.set_u32(PAD_LAST + 4 * i, word);
     }
     let result = e.call(XINPUT_GET_STATE, &args![0u32, PAD_STATE]).u32();
-    let connected = result == 0 && e.mem.u8(base) == 0;
+    // The fixes row "automatic input switching" can leave the pad unselected (not in the exe).
+    let connected = result == 0 && e.mem.u8(base) == 0 && super::input_switching::pad_selected(e);
     e.mem.set_u8(PAD_CONNECTED, u8::from(connected));
     let mut i: i32 = 0;
     while i < e.mem.i32(base + JOYSTICK_COUNT) {

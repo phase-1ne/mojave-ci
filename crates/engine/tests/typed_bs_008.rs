@@ -2398,3 +2398,79 @@ mod edges {
         .assert_same();
     }
 }
+
+/// The fixes row "automatic input switching" (`engine_typed::bs_core::input_switching`) through
+/// the typed `Controls::Poll` (`00a23010`) and platform swap (`004b71d0`), a pad always plugged
+/// in and enabled. With the row off a keyboard or mouse action changes nothing. With it on, one
+/// selects the keyboard and mouse (the pad not connected, no swap); a held button or a stick
+/// inside its dead zone keeps them, a fresh press or a stick past the dead zone selects the pad
+/// again in that poll.
+#[test]
+fn input_switching_row_selects_controls_by_fresh_input() {
+    use engine_typed::bs_core::{input_switching, xcontrols};
+    use engine_typed::game_update::readers::platform_swap;
+    let mut e = Engine::new();
+    e.map(0x011f_3000, 0x1000);
+    e.map(0x011d_8000, 0x1000);
+    e.mem.set_u8(0x011d_8a84, 1);
+    let controls = e.mem.alloc(0x2000);
+    e.mem.write(controls, &[0; 0x2000]);
+    let poll = |e: &mut Engine, buttons: u16, thumb_lx: i16, selected: bool| {
+        e.register_double(0x009f_996e, move |e, a| {
+            let mut state = [0u8; 16];
+            state[4..6].copy_from_slice(&buttons.to_le_bytes());
+            state[8..10].copy_from_slice(&thumb_lx.to_le_bytes());
+            e.mem.write(a[1], &state);
+            Ret::default()
+        });
+        xcontrols::controls_poll(e, Ptr::new(controls));
+        let seen = (e.mem.u8(0x011f_35c8) != 0, platform_swap(e));
+        assert_eq!(seen, (selected, selected), "{buttons:#x} {thumb_lx}");
+    };
+    input_switching::keyboard_mouse_activity(&e);
+    poll(&mut e, 1, 0, true);
+    input_switching::install(&e);
+    poll(&mut e, 1, 0, true);
+    input_switching::keyboard_mouse_activity(&e);
+    poll(&mut e, 1, 0, false);
+    poll(&mut e, 0, 0, false);
+    poll(&mut e, 1, 0, true);
+    poll(&mut e, 0, 0, true);
+    input_switching::keyboard_mouse_activity(&e);
+    poll(&mut e, 0, 7849, false);
+    poll(&mut e, 0, -7849, false);
+    poll(&mut e, 0, -7850, true);
+    input_switching::ROW.set(&e, false);
+}
+
+/// A fresh pad action: a stick or trigger crossing XInput's dead zone or threshold, not resting
+/// at its edge (drift), held past it or coming back.
+#[test]
+fn input_switching_analog_input_must_cross_a_dead_zone() {
+    use engine_typed::bs_core::input_switching::{pad_action, Pad};
+    let idle = Pad::default();
+    let drift = Pad {
+        thumbs: [7849, 0, 0, -8689],
+        left_trigger: 30,
+        ..idle
+    };
+    assert!(!pad_action(idle, drift));
+    for active in [
+        Pad {
+            thumbs: [7850, 0, 0, -8689],
+            ..drift
+        },
+        Pad {
+            thumbs: [7849, 0, 0, -8690],
+            ..drift
+        },
+        Pad {
+            left_trigger: 31,
+            ..drift
+        },
+    ] {
+        assert!(pad_action(drift, active));
+        assert!(!pad_action(active, active));
+        assert!(!pad_action(active, idle));
+    }
+}
