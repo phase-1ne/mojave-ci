@@ -9473,8 +9473,6 @@ pub fn start_confirm_new_game(e: &mut Engine) {
         )
     );
     engine_core::typed_call!(crate::cell_refs::FAMILY, 0x0045_81c0, crate::cell_refs::tes_p2::fn_004581c0(e, 1u8); words 1u32);
-
-    e.site(0x007d_33ce, &[]);
     typed_call!(leaf::FAMILY, 0x0040_fbe0, leaf::nothing(e));
     engine_core::typed_call!(crate::interface::FAMILY, 0x0076_1460, crate::interface::fields::creditsmenu_write_global_u8(e, 0u8); words 0u32);
     engine_core::typed_call!(
