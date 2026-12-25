@@ -6238,9 +6238,7 @@ fn scan_ident_before(text: &str, at: usize) -> (&str, usize) {
 
 /// Uses of a slot's or a vtable's word that compare nothing (file, line): the downward pass's census
 /// key and its log line, the RTTI locator before a vtable (`FindCompleteObject`'s and
-/// `__RTDynamicCast`'s), the render probe's record of the `OnVisible` slot's word, and the actor
-/// value owner's slot 0x28 that JIP LN's detection level seam (`0x8A147C`) has called on the owner
-/// it answers.
+/// `__RTDynamicCast`'s) and the render probe's record of the `OnVisible` slot's word.
 const SLOT_WORDS_NOT_COMPARED: &[(&str, &str)] = &[
     (
         "process/bones.rs",
@@ -6256,10 +6254,6 @@ const SLOT_WORDS_NOT_COMPARED: &[(&str, &str)] = &[
         "let locator = e.mem.u32(vtable.wrapping_sub(4));",
     ),
     ("culling/probe.rs", "target,"),
-    (
-        "ai/actor_p3.rs",
-        "let function = e.mem.u32(vtable.wrapping_add(0x28));",
-    ),
     (
         "ai/active_process.rs",
         "let aggression_slot = e.mem.u32(owner_vtable + 8);",
