@@ -129,7 +129,7 @@ fn combat_test(e: &mut Engine) -> bool {
     )
 }
 
-/// `SetActionFlag` (`005ac750`, overridable: by address) on `target` with `list`.
+/// `SetActionFlag` (`005ac750`, called by address) on `target` with `list`.
 fn set_action_flag(e: &mut Engine, target: u32, list: u32, flag: u32) {
     e.call(SET_ACTION_FLAG, &args![target, list, flag]);
 }
