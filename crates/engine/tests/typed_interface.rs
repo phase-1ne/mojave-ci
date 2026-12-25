@@ -7031,16 +7031,15 @@ fn scan_test_list(
 /// every crate's typed sources and every `typed_*.rs`, failing on what it can't read), is an
 /// address an extender wraps (`all_wraps()`), one `overridable.tsv` lists, or a function holding a
 /// patched site (`all_sites()`: the translated function starting nearest below it): the wrap, the
-/// override or the seam runs only through the call. #1281's muzzle flash (`008d9300`, JIP LN's H01
-/// wrap, reached through `HighProcess`' vtable) answered in place skipped JIP's hook. Except the
-/// bodies whose typed versions keep the site's `e.site` call (the guard of the seams below checks
-/// them).
+/// override or the seam runs only through the call. Except the bodies whose typed versions keep the
+/// site's `e.site` call (the guard of the seams below checks them) or run the game's own code there.
 #[test]
 fn no_slot_answer_or_in_place_callee_is_wrapped_or_patched() {
     const KEEPS_ITS_SITE: &[(u32, &str)] = &[
         (
             0x0050_ee50,
-            "a forms member compared in `forms/object.rs`; its typed body keeps `e.site` at its seam",
+            "a forms member compared in `forms/object.rs`; its typed body runs the game's own \
+             code at the row's address",
         ),
         (
             0x00c6_5b00,
@@ -8519,15 +8518,15 @@ fn put_stats_menu(e: &mut Engine, variant: u32) {
 }
 
 /// The variants of [`put_status_data`]'s world.
-const STATUS_DATA_VARIANTS: [u32; 5] = [0, 1, 2, 3, 4];
+const STATUS_DATA_VARIANTS: [u32; 4] = [0, 1, 2, 3];
 
 /// A world for the status data list (object 3, its embedded list at `+4`: an entry of key 2, then a
 /// node, object 231, with an entry of key 0x36) and an effect item's words on both pointer values
 /// (objects 40 and 3: its actor value `+0x10`, its setting `+0x14` object 233 of archetype 0, so
 /// the plain case, object 3 twice, runs every variant). The archetype table's entry 0 has bit 2 but
 /// in the variant 2 (the key is then -1). By variant: the effect's key 0x36 (found), 0x37 with the
-/// setting's flag 4 (negated, with a duration), 0x37 with flag 2 (no duration), 0x37 with neither
-/// and JIP LN's fixes on (the G107 seam asked and answered 0x1234), and the same with no answer.
+/// setting's flag 4 (negated, with a duration), 0x37 with flag 2 (no duration), and 0x37 with
+/// neither (a duration).
 fn put_status_data(e: &mut Engine, variant: u32) {
     use arena::object;
     let list = object(3);
@@ -8549,18 +8548,8 @@ fn put_status_data(e: &mut Engine, variant: u32) {
     e.mem.set_u32(object(234) + 0x14, object(233));
     e.mem.set_u32(object(233) + 0x98, 0);
     e.mem
-        .set_u32(object(233) + 0x58, [0, 4, 2, 0, 0][variant as usize]);
+        .set_u32(object(233) + 0x58, [0, 4, 2, 0][variant as usize]);
     e.mem.set_u32(0x0118_3328, if variant == 2 { 0 } else { 2 });
-    if variant >= 3 {
-        e.set_jip_patches(engine_core::extend::jip_patches::FIXES);
-    }
-    if variant == 3 {
-        fn duration(_: &mut Engine, _: &[u32]) -> Option<u32> {
-            Some(0x1234)
-        }
-        use engine_core::extend::{Owner, SiteSlot};
-        e.on_site(SiteSlot::new(Owner::Jip, 0x007e_0c1f), duration);
-    }
 }
 
 /// The variants of [`put_status_effects`]'s world.

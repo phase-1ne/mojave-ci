@@ -1,5 +1,5 @@
-//! `NiPointLight`'s natives against their translations: equality, RTTI, the clone (with the
-//! H03 seam's size), binary load and save, and the viewer strings.
+//! `NiPointLight`'s natives against their translations: equality, RTTI, the clone, binary
+//! load and save, and the viewer strings.
 
 use super::math_world::{
     absorb_net_reads, all_viewer_doubles, make_rtti, make_stream, object_world,
