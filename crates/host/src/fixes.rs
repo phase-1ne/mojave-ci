@@ -498,6 +498,7 @@ const NO_ADDRESS: &[&str] = &[
     #[cfg(feature = "nvse")]
     crate::extenders::xnvse::KEEP_COSAVE_PLUGINS.name,
     crate::lod_fixes::FIX.name,
+    crate::input_switching::FIX.name,
     #[cfg(feature = "nvse")]
     crate::extenders::xnvse::SCRIPT_ERROR_GUARD.name,
     #[cfg(feature = "nvse")]

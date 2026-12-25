@@ -1738,7 +1738,9 @@ impl crate::Host {
                 ([0; 3], [false; 8], None, None)
             } else {
                 if activity {
-                    crate::input_switching::keyboard_mouse_activity();
+                    engine::engine_typed::bs_core::input_switching::keyboard_mouse_activity(
+                        &self.engine,
+                    );
                 }
                 (motion, buttons, pointer, reactivated)
             };

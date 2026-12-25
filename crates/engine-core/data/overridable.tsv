@@ -14,7 +14,6 @@
 00493800	0	kNVSE
 004a0370	0	NVTF
 004a03c0	0	NVTF
-004b71d0	0	nv-rs automatic input switching
 004bd570	0	ITR
 004c6a10	0	fixes preset guard
 004da570	0	nv-rs a card the settings do not name is named
@@ -106,7 +105,6 @@
 00a09410	0	ITR
 00a0a270	0	ITR
 00a0a300	0	ITR
-00a23010	0	nv-rs automatic input switching
 00a2e1b0	0	kNVSE
 00a2e280	0	kNVSE
 00a2f800	0	kNVSE

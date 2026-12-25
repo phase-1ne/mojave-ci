@@ -198,9 +198,13 @@ pub fn set_animation_speed(e: &mut Engine, animation: u32, speed: f32) {
 // Typed from 004b71d0
 /// Whether the platform's buttons are swapped: with the swap enabled (`011d8a84`), whether its
 /// setting (`011d8c4c`) is off (its byte +4 is 0, `004b9930`, in place). The exe also
-/// gets the `InterfaceManager` singleton (`004b7210`) and drops it: not read.
+/// gets the `InterfaceManager` singleton (`004b7210`) and drops it: not read. The fixes row
+/// "automatic input switching" answers false while it has the keyboard and mouse selected
+/// (`crate::bs_core::input_switching`; not in the exe).
 pub fn platform_swap(e: &mut Engine) -> bool {
-    e.mem.u8(PLATFORM_SWAP_ENABLED) != 0 && e.mem.u8(PLATFORM_SWAP_SETTING.wrapping_add(4)) == 0
+    e.mem.u8(PLATFORM_SWAP_ENABLED) != 0
+        && e.mem.u8(PLATFORM_SWAP_SETTING.wrapping_add(4)) == 0
+        && !crate::bs_core::input_switching::keyboard_mouse_selected(e)
 }
 
 // Typed from 004b7210
