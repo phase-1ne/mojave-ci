@@ -38,13 +38,14 @@ on:
         type: boolean
         default: false
       commit:
-        description: The commit to package (40 hex digits, on main); empty for this branch's head
+        description: The commit to package (40 hex digits, on main, since the rename to mojave-ci); empty for this branch's head
         required: false
         default: ''
 permissions:
   contents: read
 concurrency:
   # A second start on the same branch waits for the first instead of cancelling a package build.
+  # GitHub keeps one waiting run for each group: a third start takes the waiting second's place.
   group: preview-package-windows-${{ github.ref }}
   cancel-in-progress: false
 env:
@@ -79,17 +80,23 @@ jobs:
           # The package script's own rule for the version, checked before it goes into the ZIP's name
           # and $GITHUB_ENV (a newline would add a line there).
           case $VERSION in
-            '' | [!a-zA-Z0-9]* | *[!a-zA-Z0-9._-]*) echo "version must be letters, digits, '.', '_' or '-' (for example 2026-12-18.1): $VERSION"; exit 1 ;;
+            '' | ? | [!a-zA-Z0-9]* | *[!a-zA-Z0-9._-]*) echo "version must be two or more letters, digits, '.', '_' or '-' (for example 2026-12-18.1): $VERSION"; exit 1 ;;
           esac
           head=$(git rev-parse HEAD)
+          # This run's package script packages the launcher under its name since the rename; an
+          # older commit would be refused only after the whole build. (grep reads to the end: with
+          # -q it could close the pipe on git, which bash's pipefail here would take for a failure.)
+          git show HEAD:crates/nv-launcher/Cargo.toml | grep '^name = "mojave-ci"$' >/dev/null ||
+            { echo "$head is from before the rename to mojave-ci: this package script cannot package it"; exit 1; }
           if [ -n "$COMMIT" ]; then
             case $COMMIT in
               *[!0-9a-f]*) echo "commit must be 40 lower-case hex digits: $COMMIT"; exit 1 ;;
             esac
             [ "${#COMMIT}" = 40 ] || { echo "commit must be 40 hex digits: $COMMIT"; exit 1; }
             [ "$head" = "$COMMIT" ] || { echo "checked out $head, not $COMMIT"; exit 1; }
-            # Only a commit of main is packaged here (a test build too): another commit's code
-            # would run in a run on main.
+            # With the input "commit", only a commit of main is packaged (a test build too): another
+            # commit's code would run in a run on main. Without it, a run started on another branch
+            # packages that branch's head, and check-unix-package.ps1 refuses that package.
             git merge-base --is-ancestor "$COMMIT" refs/remotes/origin/main ||
               { echo "commit $COMMIT is not on main"; exit 1; }
           fi
