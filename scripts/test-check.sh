@@ -376,6 +376,34 @@ printf '// one\nfn r() {}\n' >"$engine/src/read.rs"
 that 'not when only a test reads it' "$(name engine)" = "$two"
 rm -- "$engine/src/read.rs" "$engine/src/reads.rs"
 
+# Read in a way the script does not follow, every Rust file counts by its bytes again: the script
+# says so, and a comment changes the name.
+unfollowed() {
+    printf '// one\nfn r() {}\n' >"$engine/src/read.rs"
+    printf '%s\n' "$2" >"$engine/src/reads.rs"
+    one=$(name engine 2>/dev/null)
+    printf '// two\nfn r() {}\n' >"$engine/src/read.rs"
+    that "$1" "$(name engine 2>/dev/null)" != "$one"
+    rm -- "$engine/src/read.rs" "$engine/src/reads.rs"
+}
+unfollowed 'a comment counts when the path of what is read is put together' \
+    'const R: &str = include_str!(concat!("read", ".rs"));'
+unfollowed 'when a macro passes the path on' \
+    'macro_rules! text { ($f:expr) => { include_str!($f) }; }
+const R: &str = text!("read.rs");'
+unfollowed 'when the string is a raw one' 'const R: &str = include_str!(r"read.rs");'
+unfollowed 'when the file is from elsewhere' 'const R: &str = include_str!("../../../elsewhere.rs");'
+ln -s read.rs "$engine/src/link.rs"
+unfollowed 'when it is read through a link' 'const R: &[u8] = include_bytes!("link.rs");'
+rm -- "$engine/src/link.rs"
+printf 'const R: &str = include_str!(concat!("read", ".rs"));\n' >"$engine/src/reads.rs"
+said=$(cd -- "$repo" && python3 scripts/check --game-code 2>&1 >/dev/null)
+case $said in
+*'every Rust file counts by its bytes'*) ok 'and the script says that it does not follow it' ;;
+*) fail "the script does not say that it does not follow a path put together: $said" ;;
+esac
+rm -- "$engine/src/reads.rs"
+
 printf '// a comment\n#[cfg(test)]\nmod more_tests { fn t() {} }\n' >>"$engine/src/lib.rs"
 commit 'a comment and a test'
 expect 0 'compared with the original, as recorded' 'commits of only comments and tests pass on the record as it is'

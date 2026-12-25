@@ -167,9 +167,14 @@ ITEM = re.compile(
 ITEM_ENDS = re.compile(rb"[;()\[\]{}]")
 # After the {..} of `Name<{ 1 }>`: not the end of an item.
 IN_ANGLES = re.compile(rb" ?[>,]")
-# A file that a program reads as text counts with its comments.
-READS_TEXT = re.compile(rb"include_(?:str|bytes)\b")
-RUST_FILE = re.compile(rb'"([^"\\\n]+\.rs)"')
+# A file that a program reads as text counts with its comments. That is followed only where the
+# argument of include_str! or include_bytes! is one plain string and names a file of the scopes
+# that is no link. Any other use (a path put together, a macro's parameter, a link, a file from
+# elsewhere) could read a Rust file in a way these lines do not see: then every Rust file counts
+# by its bytes. Not followed at all: a build script that reads sources (crates/d3d9-wgpu/build.rs
+# does, for the name of a cache file), and comments that a tool reads (nv-pure's list is made
+# from `// Translated from`; the comparisons run the committed list, which counts by its bytes).
+READS_TEXT = re.compile(rb'\binclude_(?:str|bytes)\b(?:\s*!\s*\(\s*"([^"\\\n]*)"\s*,?\s*\))?')
 
 
 def git(*args):
@@ -443,14 +448,25 @@ def by_code(commit, contents):
             text = code_text(source)
         except NotUnderstood:
             # When in doubt, the old rule: the file's bytes.
-            CODE_IDS[content] = content, RUST_FILE.findall(source) if READS_TEXT.search(source) else []
+            code, text = content, source
         else:
-            read = RUST_FILE.findall(text) if READS_TEXT.search(text) else []
-            CODE_IDS[content] = CODE + hashlib.sha256(text).hexdigest(), read
+            code = CODE + hashlib.sha256(text).hexdigest()
+        # The files it reads as text: None for a use that is not one plain string.
+        CODE_IDS[content] = code, [use[1] for use in READS_TEXT.finditer(text)]
     named = {**contents, **{path: CODE_IDS[content][0] for path, content in rust.items()}}
     for path, content in rust.items():
         for file in CODE_IDS[content][1]:
-            target = posixpath.normpath(posixpath.join(posixpath.dirname(path), file.decode()))
+            target = file is not None and posixpath.normpath(
+                posixpath.join(posixpath.dirname(path), file.decode("utf-8", "replace"))
+            )
+            if not target or contents.get(target, LINK_TO).startswith(LINK_TO):
+                # When in doubt, the old rule, for every Rust file: which one it reads is not known.
+                print(
+                    f"{ITSELF}: {path} reads a file as text in a way this script does not follow: "
+                    "every Rust file counts by its bytes",
+                    file=sys.stderr,
+                )
+                return contents
             if target in rust:
                 named[target] = rust[target]
     return named

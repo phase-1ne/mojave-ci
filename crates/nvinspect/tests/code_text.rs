@@ -5,6 +5,9 @@
 //! Rust file of the game code and what `scripts/check --code-text` makes of it, and the tokens
 //! must be the same but for what the rule takes out, which this test finds on its own, on the
 //! token trees. Files made by hand and files put together from awkward pieces go the same way.
+//! What an item under `#[cfg(test)]` is, the test says a second time, by the same reading of Rust
+//! as the script: it shows that the script keeps to that rule on real tokens, not that the rule
+//! itself is right.
 
 use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 use std::collections::BTreeSet;
