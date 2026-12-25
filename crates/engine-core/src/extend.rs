@@ -354,11 +354,6 @@ pub(crate) struct ExtendState {
     /// something only on its own thread.
     pub(crate) active: std::collections::HashMap<u32, Vec<Active>>,
     pub(crate) sites: crate::engine::AddrMap<u32, SiteHandlers>,
-    /// xNVSE's fixes of the game's own `set`/`if` expression code (`Hook_Script_Init`): the guest
-    /// address of its token buffer (`s_ExpressionParserAltBuffer`, 0x500 bytes) once installed,
-    /// 0 without it ([`Engine::expression_alt_buffer`]). Set before the threads start, copied to
-    /// each thread's engine.
-    pub(crate) expression_alt_buffer: u32,
     /// Keep a repair menu's current item alive across inventory rebuilds.
     repair_target_guard: bool,
 }
@@ -378,7 +373,6 @@ impl ExtendState {
             chains: Default::default(),
             active: std::collections::HashMap::new(),
             sites: Default::default(),
-            expression_alt_buffer: 0,
             repair_target_guard: false,
         }
     }
@@ -402,7 +396,6 @@ impl ExtendState {
             chains: self.chains.clone(),
             active: std::collections::HashMap::new(),
             sites: self.sites.clone(),
-            expression_alt_buffer: self.expression_alt_buffer,
             repair_target_guard: self.repair_target_guard,
         }
     }
@@ -859,25 +852,6 @@ impl Engine {
             }
         }
         None
-    }
-
-    /// xNVSE's two fixes of the game's own expression code, when the built-in xNVSE installed
-    /// them (`Hook_Script_Init`), else 0: the address of the 0x500-byte token buffer
-    /// (`s_ExpressionParserAltBuffer`) that `CExpression`'s infix-to-postfix conversion
-    /// (`00593500`) reads its tokens into instead of its 0x44-byte stack buffer
-    /// (`ExpressionParserBufferOverflowHook_1/_2` at `005935D0` and `005937DE`). A non-zero
-    /// value also means `CExpression::Eval` (`00593db0`) has its token buffer moved 0x400 bytes
-    /// lower in a frame grown by 0x400 (`SafeWrite8(0x593DB6, 7)`, `SafeWrite16(0x593E5A,
-    /// 0xF8B4)`), clear of the copy of the expression's bytes. One load; 0 runs the exe's layout.
-    #[inline]
-    pub fn expression_alt_buffer(&self) -> u32 {
-        self.extend.expression_alt_buffer
-    }
-
-    /// Sets [`Engine::expression_alt_buffer`] (the built-in xNVSE's install, before the threads
-    /// start).
-    pub fn set_expression_alt_buffer(&mut self, buffer: u32) {
-        self.extend.expression_alt_buffer = buffer;
     }
 
     /// Enables the repair target crash fix for this run, before the game threads start.
@@ -1371,19 +1345,6 @@ mod tests {
         const PREPARE: SiteSlot = SiteSlot::new(Owner::Row("NV_LOD_FIXES_INSTALLED"), 0x006f_67d7);
         e.on_site(PREPARE, row_a);
         e.on_site(PREPARE, row_a);
-    }
-
-    /// xNVSE's expression token buffer: 0 until a built-in sets it, then the same on a real
-    /// thread's engine.
-    #[test]
-    fn the_expression_buffer_reaches_the_threads() {
-        let mut e = engine();
-        assert_eq!(e.expression_alt_buffer(), 0);
-        e.set_expression_alt_buffer(0x7f10_0000);
-        assert_eq!(e.expression_alt_buffer(), 0x7f10_0000);
-        let mut t = engine();
-        t.extend = e.extend.for_thread();
-        assert_eq!(t.expression_alt_buffer(), 0x7f10_0000);
     }
 
     /// The real seam table lists the two seams of LOD Fixes and Improvements' every shape of an
