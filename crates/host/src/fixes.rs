@@ -190,7 +190,7 @@ fn install_dead_lights(e: &mut Engine) {
     engine::dead_lights::install(e);
 }
 
-/// Shaders on the software renderer (#1344): the shader manager's set-up (`00b4f710`) knows only
+/// Shaders on the software renderer (slaterain/nv-rs#1344): the shader manager's set-up (`00b4f710`) knows only
 /// the driver prefixes `ati`, `nv` and `ig`, and for any other driver leaves `011f94a6` clear, so
 /// `GetShader` (`00b55560`) never makes the hair shader 0x1d and the first NPC hair stops the game
 /// in `PrepareObject` (`00b579e0`). With the row, Microsoft's software renderer (`d3d10warp.dll`)
@@ -203,7 +203,7 @@ pub const SOFTWARE_RENDERER_SHADERS: Fix = Fix {
     name: "shaders on the software renderer",
     env: "NV_SOFTWARE_RENDERER_SHADERS",
     addresses: &[],
-    summary: "on Microsoft's software renderer (d3d10warp.dll: no graphics card, virtual machines, Windows on ARM) the game sets up its shaders as for an Intel card, so the hair shader exists; the original leaves it out and stops at the first NPC hair (#1344)",
+    summary: "on Microsoft's software renderer (d3d10warp.dll: no graphics card, virtual machines, Windows on ARM) the game sets up its shaders as for an Intel card, so the hair shader exists; the original leaves it out and stops at the first NPC hair",
     install: install_software_renderer_shaders,
 };
 

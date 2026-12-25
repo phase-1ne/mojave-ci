@@ -1,6 +1,6 @@
 //! Shaders on Microsoft's software renderer (the fixes row "shaders on the software renderer",
 //! `bSoftwareRendererShaders` in Fallout.ini's `[nv-rs Fixes]`, `NV_SOFTWARE_RENDERER_SHADERS`; on
-//! in the fixes preset, off in vanilla; #1344).
+//! in the fixes preset, off in vanilla; slaterain/nv-rs#1344).
 //!
 //! **The original's fault.** The shader manager's set-up from the device (`00b4f710`,
 //! [`configure_device`](super::manager::configure_device)) picks its profile from the driver name's

@@ -2080,7 +2080,9 @@ fn the_software_renderer_row_makes_the_hair_shader() {
             e.mem.set_cstr(at, text.as_bytes());
             at
         });
-        ROW.set(&e, row);
+        if row {
+            engine::software_renderer::install(&mut e);
+        }
         manager::configure_device(
             &mut e,
             0x300,
