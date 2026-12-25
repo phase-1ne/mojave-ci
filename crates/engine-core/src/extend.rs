@@ -61,52 +61,6 @@ pub mod controls_alt {
     pub const ALL: u32 = 0xffff;
 }
 
-/// The bits of [`Engine::jip_patches`]: which of JIP LN NVSE's game patches (its changes to the
-/// game's own code: `InitGamePatches`, `SetOptionalPatch`, `InitJIPHooks`' plain patches,
-/// `internal/patches_game.h` and `internal/hooks.h` (JIP LN NVSE); step 3.9) are on. A seam of a
-/// patch inside a translation tests its bit first, with one load, and builds its words only after
-/// that; with the bit clear the translation runs as the exe's code. Nothing in this build sets the
-/// word: it stays 0, as while JIP answers "not installed".
-pub mod jip_patches {
-    /// The patches that change the game for every player (JIP's always-on patches and its
-    /// `[GamePatches]` switches, fix rows by ADR-0016 §5): JIP answers "installed" and the host's
-    /// row `NV_JIP_GAME_PATCHES` is on (the fixes preset).
-    pub const FIXES: u32 = 1 << 0;
-    /// The patches that only answer JIP's own commands and settings (inert until a command sets
-    /// something): JIP answers "installed", in every preset.
-    pub const INSTALLED: u32 = 1 << 31;
-
-    /// `[GamePatches]` switch `index` (JIP's `SetOptionalPatch` number, 1 to 19; JIP has no 10),
-    /// on only with [`FIXES`].
-    pub const fn optional(index: u32) -> u32 {
-        assert!(
-            index >= 1 && index <= 19 && index != 10,
-            "JIP's switches are 1-9 and 11-19"
-        );
-        1 << index
-    }
-
-    /// The switches by their `jip_nvse.ini` keys.
-    pub const IGNORE_DTDR_FIX: u32 = optional(1);
-    pub const ENABLE_FO3_REPAIR: u32 = optional(2);
-    pub const ENABLE_BIG_GUNS_SKILL: u32 = optional(3);
-    pub const PROJ_IMPACT_DMG_FIX: u32 = optional(4);
-    pub const GAME_DAYS_PASSED_FIX: u32 = optional(5);
-    pub const HARDCORE_NEEDS_FIX: u32 = optional(6);
-    pub const NO_FAILED_SCRIPT_LOCKS: u32 = optional(7);
-    pub const DOUBLE_PRECISION: u32 = optional(8);
-    pub const QTT_SELECT_SHORT_KEYS: u32 = optional(9);
-    pub const FO3_WPN_DEGRADATION: u32 = optional(11);
-    pub const LOCALIZED_DTDR: u32 = optional(12);
-    pub const VOICE_MODULATION_FIX: u32 = optional(13);
-    pub const SNEAK_BOUNDING_BOX_FIX: u32 = optional(14);
-    pub const ENABLE_NVAC_ALERTS: u32 = optional(15);
-    pub const LOAD_SCREEN_FIX: u32 = optional(16);
-    pub const NPC_WEAPON_MODS: u32 = optional(17);
-    pub const NPC_PERKS: u32 = optional(18);
-    pub const CREATURE_SPREAD_FIX: u32 = optional(19);
-}
-
 /// Who may own a wrap or a seam handler, in the order they run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Owner {
@@ -930,9 +884,6 @@ pub(crate) struct ExtendState {
     /// thread's engine shares it). The translated functions xNVSE patches read it with one load
     /// ([`Engine::controls_alt`]) and with 0 run the exe's path; `nvse` writes it.
     pub(crate) controls_alt: std::sync::Arc<std::sync::atomic::AtomicU32>,
-    /// Which of JIP LN NVSE's game patches are on ([`jip_patches`], [`Engine::jip_patches`]), one word
-    /// for the whole game, shared like [`ExtendState::controls_alt`].
-    pub(crate) jip_patches: std::sync::Arc<std::sync::atomic::AtomicU32>,
     /// xNVSE's fixes of the game's own `set`/`if` expression code (`Hook_Script_Init`): the guest
     /// address of its token buffer (`s_ExpressionParserAltBuffer`, 0x500 bytes) once installed,
     /// 0 without it ([`Engine::expression_alt_buffer`]). Set before the threads start, copied to
@@ -963,7 +914,6 @@ impl ExtendState {
             sites: Default::default(),
             tables: ScriptTables::default(),
             controls_alt: Default::default(),
-            jip_patches: Default::default(),
             expression_alt_buffer: 0,
             script_reference_cache_fix: false,
             script_variable_cache_fix: false,
@@ -992,7 +942,6 @@ impl ExtendState {
             sites: self.sites.clone(),
             tables: self.tables,
             controls_alt: self.controls_alt.clone(),
-            jip_patches: self.jip_patches.clone(),
             expression_alt_buffer: self.expression_alt_buffer,
             script_reference_cache_fix: self.script_reference_cache_fix,
             script_variable_cache_fix: self.script_variable_cache_fix,
@@ -1488,39 +1437,6 @@ impl Engine {
         self.extend
             .controls_alt
             .store(flags, std::sync::atomic::Ordering::Relaxed);
-    }
-
-    /// Which of JIP LN NVSE's game patches are on ([`jip_patches`]'s bits), 0 while JIP answers
-    /// "not installed". One load: a patch's seam in a translation tests its bit before anything
-    /// else, and with the bit clear the translation runs as the exe's code.
-    #[inline]
-    pub fn jip_patches(&self) -> u32 {
-        self.extend
-            .jip_patches
-            .load(std::sync::atomic::Ordering::Relaxed)
-    }
-
-    /// Sets [`Engine::jip_patches`] (before the threads start).
-    pub fn set_jip_patches(&self, bits: u32) {
-        self.extend
-            .jip_patches
-            .store(bits, std::sync::atomic::Ordering::Relaxed);
-    }
-
-    /// Turns `bits` of [`Engine::jip_patches`] on, in one atomic step (JIP's install, the host's row,
-    /// `SetOptionalPatch`); answers the word before.
-    pub fn jip_patches_or(&self, bits: u32) -> u32 {
-        self.extend
-            .jip_patches
-            .fetch_or(bits, std::sync::atomic::Ordering::Relaxed)
-    }
-
-    /// Turns `bits` of [`Engine::jip_patches`] off, in one atomic step (`SetOptionalPatch`); answers
-    /// the word before.
-    pub fn jip_patches_and_not(&self, bits: u32) -> u32 {
-        self.extend
-            .jip_patches
-            .fetch_and(!bits, std::sync::atomic::Ordering::Relaxed)
     }
 
     /// xNVSE's two fixes of the game's own expression code, when the built-in xNVSE installed
@@ -2240,38 +2156,6 @@ mod tests {
             e.on_site_for_test(0x0040_1234, answer_seven)
         }));
         assert!(again.is_err());
-    }
-
-    /// The word of JIP's game patches: 0 on a new engine, shared with a real thread's engine, and
-    /// the switches' bits are JIP's `SetOptionalPatch` numbers.
-    #[test]
-    fn the_game_patch_word_is_shared_and_numbered_as_jip() {
-        let e = engine();
-        assert_eq!(e.jip_patches(), 0);
-        let thread = e.extend.for_thread();
-        e.set_jip_patches(jip_patches::FIXES | jip_patches::IGNORE_DTDR_FIX);
-        assert_eq!(
-            thread
-                .jip_patches
-                .load(std::sync::atomic::Ordering::Relaxed),
-            0b11
-        );
-        assert_eq!(e.jip_patches_or(jip_patches::INSTALLED), 0b11);
-        assert_eq!(
-            e.jip_patches_and_not(jip_patches::IGNORE_DTDR_FIX),
-            0b11 | jip_patches::INSTALLED
-        );
-        assert_eq!(e.jip_patches(), jip_patches::FIXES | jip_patches::INSTALLED);
-        assert_eq!(jip_patches::CREATURE_SPREAD_FIX, 1 << 19);
-        assert_eq!(jip_patches::FO3_WPN_DEGRADATION, 1 << 11);
-        assert!(std::panic::catch_unwind(|| jip_patches::optional(10)).is_err());
-        assert!(std::panic::catch_unwind(|| jip_patches::optional(20)).is_err());
-        assert!(std::panic::catch_unwind(|| jip_patches::optional(0)).is_err());
-        assert_eq!(
-            jip_patches::INSTALLED & 0xf_fffe,
-            0,
-            "apart from the switches"
-        );
     }
 
     /// With nothing installed, every read of the descriptor gives the exe's immediates: the table
