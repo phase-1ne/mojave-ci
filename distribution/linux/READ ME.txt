@@ -20,7 +20,7 @@ PLEASE READ FIRST
   tried on one PC only (above), so yours may turn up a problem nobody has seen. Any stop, any
   missing picture or sound, is worth a report with the log.
 - Your nv-rs saves, settings and logs live in nv-rs's own folder:
-  ~/.local/share/nv-rs (or $XDG_DATA_HOME/nv-rs when that is set).
+  ~/.local/share/mojave-ci (or $XDG_DATA_HOME/mojave-ci when that is set).
 - nv-rs never writes to the game's folder, to Steam's folders (Proton's folder for the game, with
   your Proton saves, included), to Wine's folders or to your Documents; your saves there are
   only read. One limit, said plainly: if another program of yours replaced nv-rs's own Saves
@@ -52,7 +52,7 @@ What you need
 - A Linux whose C library (glibc) is as new as the build machine's or newer: see BUILD.txt. Most
   distributions from 2022 on are. The sound library ALSA (libasound.so.2: package libasound2 on
   Debian and Ubuntu, alsa-lib on Fedora and Arch), which nearly every desktop Linux has; the
-  launcher (nv-rs) needs it to start too. play.sh names any system library the program needs that
+  launcher (mojave-ci) needs it to start too. play.sh names any system library the program needs that
   is missing.
 
 
@@ -82,7 +82,7 @@ Start
    If ./play.sh answers "Permission denied", start it as: sh play.sh
    It then says what is wrong (for example a drive that does not allow programs to run:
    extract the archive into your home folder instead).
-   New in this preview: ./nv-rs (or a double-click on nv-rs) opens nv-rs's launcher, a window in
+   New in this preview: ./mojave-ci (or a double-click on mojave-ci) opens nv-rs's launcher, a window in
    the look of the game's own terminals. Its > Play runs play.sh for you and shows what it says;
    type its answers at the launcher's prompt, or drop a folder onto its window (Ctrl+V pastes at
    the prompt). Without a window it goes on in the terminal, as ./play.sh.
@@ -129,7 +129,7 @@ Your files
 ----------
 Everything nv-rs keeps is in its own folder:
 
-  ~/.local/share/nv-rs (or $XDG_DATA_HOME/nv-rs when that is set)
+  ~/.local/share/mojave-ci (or $XDG_DATA_HOME/mojave-ci when that is set)
 
   game-folder.txt                         the game folder it remembers
   game/Documents/My Games/FalloutNV/Saves your nv-rs saves (normal saves of the game)
@@ -163,7 +163,7 @@ run; envelope.txt in its folder is what was sent, or would have been.
 
 Say that it is the Linux preview, your distribution and its version, your graphics card and
 driver, and how you installed the game (Steam, Flathub or Snap Steam, Heroic, Lutris, copied).
-If the game stopped, the launcher (nv-rs) keeps a crash report in the reports folder above (a
+If the game stopped, the launcher (mojave-ci) keeps a crash report in the reports folder above (a
 crash-<date and time> folder, your user name and folder names taken out of it): attach its
 report.txt and log.txt. Otherwise attach the newest game-*.log from the logs folder above.
 Attach the report folder from reports too if you made one with F12. Logs can show your user

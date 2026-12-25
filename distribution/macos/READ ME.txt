@@ -19,12 +19,12 @@ PLEASE READ FIRST
   on to start it, drawing with Metal. Maths differs from a PC's in the last bits in a few
   functions (far below anything you could see or feel). Expect stops nobody has seen yet, and
   report each one with its log.
-- macOS may ask whether "nv-viewer" (the game) or "nv-rs" (the launcher) may use your microphone.
+- macOS may ask whether "nv-viewer" (the game) or "mojave-ci" (the launcher) may use your microphone.
   It asked on the Mac we tried, whose sound device is an input as well as an output. nv-rs never
   records anything: answer "Don't Allow", the sound output opens all the same. The game waits for
   your answer, with an empty window behind the question.
 - Your nv-rs saves, settings and logs live in nv-rs's own folder:
-  ~/Library/Application Support/nv-rs
+  ~/Library/Application Support/mojave-ci
 - nv-rs never writes to the game's folder, to your Documents or to your Library (but its own
   folder there), nor to CrossOver's bottles. One limit, said plainly: if another program of yours
   replaced nv-rs's own Saves folder with a link into one of those folders at the very moment
@@ -92,7 +92,7 @@ Start
    If ./play.sh answers "Permission denied", start it as: sh play.sh
    It then says what is wrong (for example a drive that does not allow programs to run: move
    the package's folder into your home folder instead).
-   New in this preview: ./nv-rs (or a double-click on nv-rs) opens nv-rs's launcher, a window in
+   New in this preview: ./mojave-ci (or a double-click on mojave-ci) opens nv-rs's launcher, a window in
    the look of the game's own terminals. Its > Play runs play.sh for you and shows what it says;
    type its answers at the launcher's prompt, or drop a folder onto its window (Cmd+V pastes at
    the prompt). Without a window it goes on in the terminal, as ./play.sh.
@@ -130,7 +130,7 @@ Your files
 ----------
 Everything nv-rs keeps is in:
 
-  ~/Library/Application Support/nv-rs
+  ~/Library/Application Support/mojave-ci
 
   game-folder.txt                         the game folder it remembers
   game/Documents/My Games/FalloutNV/Saves your nv-rs saves (normal saves of the game)
@@ -165,7 +165,7 @@ the game (its log's F12 and hitch lines) and the place and note of an F12 report
 run; envelope.txt in its folder is what was sent, or would have been.
 
 Say that it is the macOS preview, your Mac's model and macOS version, and where your game's folder
-came from. If the game stopped, the launcher (nv-rs) keeps a crash report in the reports folder
+came from. If the game stopped, the launcher (mojave-ci) keeps a crash report in the reports folder
 above (a crash-<date and time> folder, your user name and folder names taken out of it): attach
 its report.txt and log.txt. Otherwise attach the newest game-*.log from the logs folder
 above. Attach the report folder from reports too if you made one with F12. Logs can show your

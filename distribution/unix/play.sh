@@ -21,11 +21,11 @@
 #
 # nv-rs never writes into the game's folder, Steam's folders or your Documents. Everything it
 # keeps (your nv-rs saves, settings, logs, reports, the game folder it remembers) is in its own
-# folder: on Linux $XDG_DATA_HOME/nv-rs (usually ~/.local/share/nv-rs), on macOS
-# ~/Library/Application Support/nv-rs.
+# folder: on Linux $XDG_DATA_HOME/mojave-ci (usually ~/.local/share/mojave-ci), on macOS
+# ~/Library/Application Support/mojave-ci.
 #
-# For testing: NV_RS_PROGRAM=FILE runs FILE instead of app/nv-viewer; NV_RS_GAME=FOLDER is used
-# like --game but not remembered; NV_RS_ANSWERS_FROM_INPUT=1 asks questions without a terminal.
+# For testing: MOJAVE_CI_PROGRAM=FILE runs FILE instead of app/nv-viewer; MOJAVE_CI_GAME=FOLDER is used
+# like --game but not remembered; MOJAVE_CI_ANSWERS_FROM_INPUT=1 asks questions without a terminal.
 
 # This script runs under every POSIX sh: dash, BusyBox, bash, and macOS's /bin/sh (bash 3.2, which
 # cannot parse a `case` inside `$( )`: every `case` here is outside one, and every pattern has its
@@ -67,10 +67,10 @@ while [ -L "$script" ]; do
     esac
 done
 here=$(CDPATH='' cd -- "$(dirname -- "$script")" && pwd -P) || fail "could not find the folder play.sh is in"
-program=${NV_RS_PROGRAM:-$here/app/nv-viewer}
+program=${MOJAVE_CI_PROGRAM:-$here/app/nv-viewer}
 
 # Whether questions can be asked (a terminal is attached).
-can_ask() { [ -t 0 ] || [ -n "${NV_RS_ANSWERS_FROM_INPUT:-}" ]; }
+can_ask() { [ -t 0 ] || [ -n "${MOJAVE_CI_ANSWERS_FROM_INPUT:-}" ]; }
 # ask PROMPT: the answer in $answer (empty at the end of the input).
 ask() {
     printf '%s ' "$1"
@@ -158,7 +158,7 @@ nvse_plugin_dlls() {
 # written %XX, so no field holds a tab or a line break. decode undoes it, byte for byte (through
 # printf's octal escapes; CI checks it against the program's own escaping). A shell's $(...) drops
 # line breaks at the end of what it catches, so a game folder whose name ends in a line break is
-# left out below with a warning (nv-rs's own folder ends in nv-rs, a saves folder in FalloutNV).
+# left out below with a warning (nv-rs's own folder ends in mojave-ci, a saves folder in FalloutNV).
 decode() {
     octal=$(printf '%s' "$1" | LC_ALL=C awk '{
         s = $0; r = ""; hex = "0123456789ABCDEF"
@@ -244,7 +244,7 @@ fi
 
 # Never as root: nv-rs's folder and saves in your home would become root's, and later starts
 # could not write them.
-if [ "$(id -u)" = 0 ] && [ -z "${NV_RS_ALLOW_ROOT_FOR_TESTS:-}" ]; then
+if [ "$(id -u)" = 0 ] && [ -z "${MOJAVE_CI_ALLOW_ROOT_FOR_TESTS:-}" ]; then
     fail "do not run nv-rs as root (with sudo): run ./play.sh as yourself"
 fi
 
@@ -377,9 +377,9 @@ if [ -n "$opt_game" ]; then
     fi
     has_game "$game" || fail "$(not_a_game "$game")"
     remember=1
-elif [ -n "${NV_RS_GAME:-}" ]; then
-    game=$NV_RS_GAME
-    has_game "$game" || fail "NV_RS_GAME: $(not_a_game "$game")"
+elif [ -n "${MOJAVE_CI_GAME:-}" ]; then
+    game=$MOJAVE_CI_GAME
+    has_game "$game" || fail "MOJAVE_CI_GAME: $(not_a_game "$game")"
 else
     if [ "$opt_forget" = 1 ] && [ -f "$remembered" ]; then
         rm -f -- "$remembered"
@@ -451,7 +451,7 @@ esac
 game=$(CDPATH='' cd -P -- "$game" && pwd -P && printf x) || fail "could not enter the game's folder"
 game=${game%"
 x"}
-if [ "$remember" = 1 ] && [ -z "${NV_RS_GAME:-}" ]; then
+if [ "$remember" = 1 ] && [ -z "${MOJAVE_CI_GAME:-}" ]; then
     mkdir -p -- "$own" || fail "could not make nv-rs's own folder $own"
     rm -f -- "$remembered.part"
     printf '%s\n' "$game" >"$remembered.part" && mv -f -- "$remembered.part" "$remembered" ||
@@ -623,7 +623,7 @@ log=$own/logs/game-$stamp.log
 # NV_SAVE_OUT, NV_PREFS_OUT, NV_REPORT_DIR, NV_REPORT_LOG, NV_WGPU_CACHE, NV_D3DX_CACHE and
 # NV_SETTINGS. NV_SETTINGS makes the run a play run (host fixes::is_play_run): the play defaults
 # then hold (the fixes preset, real threads, the render thread, the borderless window, drawing on
-# Vulkan), and Fallout.ini's [nv-rs ...] lines decide over them. The settings file it names may be
+# Vulkan), and Fallout.ini's [mojave-ci ...] lines decide over them. The settings file it names may be
 # missing. Play.exe's other two, NV_D3D9_ADAPTER and NV_DSOUND_TABLE, name tables made with
 # Windows' own functions: off Windows the program makes this machine's answers itself.
 NV_SOUND=out
