@@ -23,7 +23,7 @@ const TLS_LAST_REF_SCRIPT: u32 = 0x288;
 
 const LOOKUP_FORM_BY_ID: u32 = 0x0048_39c0;
 const EXTRA_LIST_REFERENCE_POINTER: u32 = 0x0041_c8d0;
-/// `Script::ParseParameters`, by address: a built-in extender wraps it (ADR-0016).
+/// `Script::ParseParameters`, by address.
 const PARSE_PARAMETERS: u32 = 0x005a_ccb0;
 /// The script log, the "variable not found" format, `"UNKNOWN"` and the line being run.
 const SCRIPT_LOG: u32 = 0x005b_5e40;

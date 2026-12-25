@@ -112,72 +112,17 @@ pub struct Entry {
     pub step: &'static str,
 }
 
-const NVSE: &[Owner] = &[Owner::Nvse];
 /// The fix row of LOD Fixes and Improvements' every shape of an object LOD block
 /// (`crates/host/src/lod_fixes.rs`), by its variable.
 const LOD_FIXES: &[Owner] = &[Owner::Row("NV_LOD_FIXES_INSTALLED")];
 
-/// Every exe address a built-in may wrap (ADR-0016 §3, "Wrappers"), by address. Each is a
-/// function entry registered by a translation (or a fix row's copy of it) and reached by
-/// address; xNVSE detours its entry (`Hooks_Other.cpp`, `Hooks_Script.cpp` (xNVSE)).
-pub const WRAPS: &[Entry] = &[
-    // Script::~Script: the lists kept for lambdas that name the script name a copy of it.
-    Entry {
-        addr: 0x005a_a1a0,
-        owners: NVSE,
-        step: "I-7",
-    },
-    // Script::ParseParameters: xNVSE's argument reader for extender opcodes.
-    Entry {
-        addr: 0x005a_ccb0,
-        owners: NVSE,
-        step: "I-4",
-    },
-    // ScriptRunner::Run: the script context pushed and popped.
-    Entry {
-        addr: 0x005e_0d20,
-        owners: NVSE,
-        step: "I-3",
-    },
-    // ScriptRunner InitActionList: the script context pushed and popped.
-    Entry {
-        addr: 0x005e_1160,
-        owners: NVSE,
-        step: "I-3",
-    },
-    // ScriptRunner::ParseLine: the data cursor of the line.
-    Entry {
-        addr: 0x005e_13a0,
-        owners: NVSE,
-        step: "I-3",
-    },
-    // ScriptRunner::EvaluateLine: the current line recorded.
-    Entry {
-        addr: 0x005e_1550,
-        owners: NVSE,
-        step: "I-3",
-    },
-    // QueueUIMessage: returns at once while AddSpellNS runs AddSpell (xNVSE's ToggleUIMessages
-    // writes a `ret` at its entry), a command batch after I-4.
-    Entry {
-        addr: 0x0070_52f0,
-        owners: NVSE,
-        step: "I-4",
-    },
-    // PlayerCharacter::Reload 0095d3f0, the function the player's vtable slot 0108ae28 holds
-    // (xNVSE's `MaybePreventReload` writes the slot; the exe reaches the function only through
-    // it): a reload refused while the mods disabled reloading (DisablePlayerControlsAlt).
-    Entry {
-        addr: 0x0095_d3f0,
-        owners: NVSE,
-        step: "I-4",
-    },
-];
+/// Every exe address a built-in may wrap, by address: a function entry registered by a translation
+/// (or a fix row's copy of it) and reached by address. Empty: no built-in wraps one.
+pub const WRAPS: &[Entry] = &[];
 
 /// Every seam: an instruction inside a translated function where a built-in (or a fix row whose
 /// patch is inside a large function) takes part (ADR-0016 §12), by address. The translation
-/// calls [`Engine::site`] there once the step named on the row has made it. xNVSE's own patch
-/// sites are added by the step that needs them.
+/// calls [`Engine::site`] there once the step named on the row has made it.
 pub const SITES: &[Entry] = &[
     // The object LOD block's prepare 006f66e0, its mesh part's start: the block's other shapes
     // prepared too (the row of LOD Fixes and Improvements built in).
@@ -308,15 +253,6 @@ impl Slot {
 /// const NOT_LISTED: WrapSlot = WrapSlot::new(Owner::Nvse, 0x0040_1000);
 /// fn main() {
 ///     let _ = NOT_LISTED;
-/// }
-/// ```
-///
-/// ```
-/// use engine_core::extend::{Owner, WrapSlot};
-/// engine_core::assemble!();
-/// const RUN: WrapSlot = WrapSlot::new(Owner::Nvse, 0x005e_0d20);
-/// fn main() {
-///     assert_eq!(RUN.addr(), 0x005e_0d20);
 /// }
 /// ```
 #[derive(Debug, Clone, Copy)]
@@ -1528,40 +1464,15 @@ mod tests {
         assert_eq!(e.call(0x0000_1100, &[0]).eax, 7);
     }
 
-    /// The dispatch check passes wraps listed in `WRAPS` and names a chain that is not (here one
-    /// made through the tests' own table, the only way to make one).
+    /// The dispatch check names a chain that is not listed in `WRAPS` (here one made through the
+    /// tests' own table, the only way to make one).
     #[test]
     fn the_dispatch_check_allows_only_listed_wraps() {
-        fn run_wrap(e: &mut Engine, a: &[u32]) -> Ret {
-            e.call_next(0x005e_0d20, a)
-        }
-        const RUN: WrapSlot = WrapSlot::new(Owner::Nvse, 0x005e_0d20);
         let mut e = engine();
-        e.register(0x005e_0d20, base);
-        e.register(0x0000_1300, callee);
-        e.wrap(RUN, run_wrap);
-        assert_eq!(e.call(0x005e_0d20, &[1]).eax, 2);
-        assert!(e.unlisted_wraps().is_empty());
         e.register(0x0000_1100, base);
+        assert!(e.unlisted_wraps().is_empty());
         e.wrap(NVSE_AT, nvse_wrap);
         assert_eq!(e.unlisted_wraps(), [(0x0000_1100, vec![Owner::Nvse])]);
-    }
-
-    /// Every wrap address of the real table is listed for `nvse`, and the slots name them.
-    #[test]
-    fn the_wrap_table_lists_the_interpreter_entries() {
-        const RUN: WrapSlot = WrapSlot::new(Owner::Nvse, 0x005e_0d20);
-        assert_eq!((RUN.addr(), RUN.owner()), (0x005e_0d20, Owner::Nvse));
-        for a in [
-            0x005e_0d20,
-            0x005e_1160,
-            0x005e_13a0,
-            0x005e_1550,
-            0x005a_ccb0,
-        ] {
-            assert!(find(WRAPS, Owner::Nvse, a).is_some(), "{a:08x}");
-        }
-        assert!(find(WRAPS, Owner::Row("a.row"), 0x005e_0d20).is_none());
     }
 
     const AT: u32 = 0x0000_1200;
@@ -1685,6 +1596,7 @@ mod tests {
             step: "test",
         }];
         assert!(std::panic::catch_unwind(|| check_table(&DUP)).is_err());
+        const NVSE: &[Owner] = &[Owner::Nvse];
         static UNSORTED: [Entry; 2] = [
             Entry {
                 addr: 2,
