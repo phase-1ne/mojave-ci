@@ -514,9 +514,7 @@ pub fn next_token(
         }
         if byte == b'X' {
             let opcode = i32::from(e.mem.i16(source.wrapping_add(1)));
-            // The highest opcode is the immediate `0059390A`, moved with the table by a built-in
-            // script extender (ADR-0016).
-            if (0x1000..e.script_tables().max_opcode as i32).contains(&opcode) {
+            if (0x1000..0x1280).contains(&opcode) {
                 let size = i32::from(e.mem.i16(source.wrapping_add(3)).wrapping_add(5)) as u32;
                 copy(e, write, source, size);
                 write = write.wrapping_add(size);
