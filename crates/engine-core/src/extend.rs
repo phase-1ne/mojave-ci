@@ -384,11 +384,6 @@ pub(crate) struct ExtendState {
     /// thread's engine shares it). The translated functions xNVSE patches read it with one load
     /// ([`Engine::controls_alt`]) and with 0 run the exe's path; `nvse` writes it.
     pub(crate) controls_alt: std::sync::Arc<std::sync::atomic::AtomicU32>,
-    /// xNVSE's fixes of the game's own `set`/`if` expression code (`Hook_Script_Init`): the guest
-    /// address of its token buffer (`s_ExpressionParserAltBuffer`, 0x500 bytes) once installed,
-    /// 0 without it ([`Engine::expression_alt_buffer`]). Set before the threads start, copied to
-    /// each thread's engine.
-    pub(crate) expression_alt_buffer: u32,
     /// xNVSE's reference-cache fix (005AC530); set before thread engines are copied.
     pub(crate) script_reference_cache_fix: bool,
     /// xNVSE's numeric variable cache fix (005A9168); set before thread engines are copied.
@@ -413,7 +408,6 @@ impl ExtendState {
             active: std::collections::HashMap::new(),
             sites: Default::default(),
             controls_alt: Default::default(),
-            expression_alt_buffer: 0,
             script_reference_cache_fix: false,
             script_variable_cache_fix: false,
             repair_target_guard: false,
@@ -440,7 +434,6 @@ impl ExtendState {
             active: std::collections::HashMap::new(),
             sites: self.sites.clone(),
             controls_alt: self.controls_alt.clone(),
-            expression_alt_buffer: self.expression_alt_buffer,
             script_reference_cache_fix: self.script_reference_cache_fix,
             script_variable_cache_fix: self.script_variable_cache_fix,
             repair_target_guard: self.repair_target_guard,
@@ -919,25 +912,6 @@ impl Engine {
         self.extend
             .controls_alt
             .store(flags, std::sync::atomic::Ordering::Relaxed);
-    }
-
-    /// xNVSE's two fixes of the game's own expression code, when the built-in xNVSE installed
-    /// them (`Hook_Script_Init`), else 0: the address of the 0x500-byte token buffer
-    /// (`s_ExpressionParserAltBuffer`) that `CExpression`'s infix-to-postfix conversion
-    /// (`00593500`) reads its tokens into instead of its 0x44-byte stack buffer
-    /// (`ExpressionParserBufferOverflowHook_1/_2` at `005935D0` and `005937DE`). A non-zero
-    /// value also means `CExpression::Eval` (`00593db0`) has its token buffer moved 0x400 bytes
-    /// lower in a frame grown by 0x400 (`SafeWrite8(0x593DB6, 7)`, `SafeWrite16(0x593E5A,
-    /// 0xF8B4)`), clear of the copy of the expression's bytes. One load; 0 runs the exe's layout.
-    #[inline]
-    pub fn expression_alt_buffer(&self) -> u32 {
-        self.extend.expression_alt_buffer
-    }
-
-    /// Sets [`Engine::expression_alt_buffer`] (the built-in xNVSE's install, before the threads
-    /// start).
-    pub fn set_expression_alt_buffer(&mut self, buffer: u32) {
-        self.extend.expression_alt_buffer = buffer;
     }
 
     /// Whether xNVSE's stale reference fix is on (005AC530, `Hook_Script_Init`; the host's row
@@ -1457,19 +1431,6 @@ mod tests {
         const PREPARE: SiteSlot = SiteSlot::new(Owner::Row("NV_LOD_FIXES_INSTALLED"), 0x006f_67d7);
         e.on_site(PREPARE, row_a);
         e.on_site(PREPARE, row_a);
-    }
-
-    /// xNVSE's expression token buffer: 0 until a built-in sets it, then the same on a real
-    /// thread's engine.
-    #[test]
-    fn the_expression_buffer_reaches_the_threads() {
-        let mut e = engine();
-        assert_eq!(e.expression_alt_buffer(), 0);
-        e.set_expression_alt_buffer(0x7f10_0000);
-        assert_eq!(e.expression_alt_buffer(), 0x7f10_0000);
-        let mut t = engine();
-        t.extend = e.extend.for_thread();
-        assert_eq!(t.expression_alt_buffer(), 0x7f10_0000);
     }
 
     /// xNVSE's reference-cache fix: off until its row switches it on, then on for a real thread's

@@ -352,8 +352,8 @@ fn token_at(
 /// that follows no operand becomes unary minus `~`) and are written after a space with their
 /// table text. Answers the postfix buffer with `*length` set to its length, or null after error 2
 /// (the operator stack full) or 5 (unbalanced). A closing parenthesis pops until it pops number 0
-/// without testing for an empty stack, as the exe does. The token buffer is 0x44 bytes, or with
-/// xNVSE's fix its 0x500-byte buffer.
+/// without testing for an empty stack, as the exe does. The token buffer is 0x44 bytes, and a
+/// longer token runs on past it into the stack cookie, as in the exe.
 pub fn to_postfix(e: &mut Engine, this: Ptr, infix: Ptr, length: Ptr) -> Ptr {
     let base = this.addr();
     e.mem.set_u32(base + ERROR, 0);
@@ -368,11 +368,12 @@ pub fn to_postfix(e: &mut Engine, this: Ptr, infix: Ptr, length: Ptr) -> Ptr {
     write = write.wrapping_add(e.mem.u32(length.addr()));
     e.mem.set_u8(write, b')');
     e.mem.set_u8(write.wrapping_add(1), 0);
-    let alt = e.expression_alt_buffer();
-    e.with_stack(0x44 + 12, |e, work| {
-        let token = if alt != 0 { alt } else { work.addr() };
-        let cursor = work.addr() + 0x44;
-        let kind = work.addr() + 0x48;
+    // The frame as the exe's, from EBP-0x60 to EBP: the kind, the cursor (EBP-0x54), the token
+    // buffer (EBP-0x48) and the stack cookie's word (EBP-4).
+    e.with_stack(0x60, |e, frame| {
+        let kind = frame.addr();
+        let cursor = kind + 0xc;
+        let token = kind + 0x18;
         e.mem.set_u32(cursor, base + INFIX);
         let mut out = base + POSTFIX;
         e.mem.set_u8(out, 0);
@@ -756,8 +757,7 @@ fn binary(
 /// `CExpression::Eval`: evaluates `length` bytes of a compiled (postfix) expression and answers
 /// its value, 0 after an error (the code is in the expression). Nothing runs when `length` is 0 or
 /// the expression already has an error; over 0x200 bytes is error 1. The bytes are copied after a
-/// 0x48-byte token buffer, in one stack block as in the exe (with xNVSE's fix the token buffer is
-/// 0x4B4 bytes further down, so no token reaches the copy). Operands: decimal integers (`atol`),
+/// 0x48-byte token buffer, in one stack block as in the exe. Operands: decimal integers (`atol`),
 /// decimal floats (`atof`), else a compiled operand read by `005ac7a0` (in `parse` mode at the
 /// token's place in the original bytes, and without failing). Operators pop their operands (error 3
 /// when missing): logic, comparisons and arithmetic on integers when both are integers, else on
@@ -789,15 +789,10 @@ pub fn eval(
     // The frame as the exe's: the token buffer (its byte 0x47 the "skip push" flag) directly
     // before the copy of the bytes; then the current operand, the copy cursor, the source position,
     // the kind and the operand offset.
-    let moved = if e.expression_alt_buffer() != 0 {
-        0x4b4
-    } else {
-        0
-    };
-    e.with_stack(moved + 0x48 + 0x208 + 16 + 16, |e, frame| {
+    e.with_stack(0x48 + 0x208 + 16 + 16, |e, frame| {
         let token = frame.addr();
-        let skip_push = token + moved + 0x47;
-        let copied = token + moved + 0x48;
+        let skip_push = token + 0x47;
+        let copied = token + 0x48;
         let current = copied + 0x208;
         let cursor = current + 16;
         let position = cursor + 4;
