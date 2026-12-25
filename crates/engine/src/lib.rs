@@ -59,8 +59,8 @@
 #![cfg_attr(test, allow(clippy::useless_vec))]
 
 pub mod dead_lights;
+pub mod software_renderer;
 pub mod units;
-pub mod unknown_driver;
 
 pub use engine_core::{
     abi, census, cxx_exception, draw_thread, exe, mem, prelude, ptr, real_threads, sse, stage_time,
