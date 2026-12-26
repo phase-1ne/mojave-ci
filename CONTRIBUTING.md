@@ -41,6 +41,18 @@ the issue, explain the change and include your test results. If you already
 submitted work to nv-rs, you don't need to submit it again. We review
 changes brought over from nv-rs in pull requests and preserve authorship.
 
+Every pull request, however small, needs its own review, test run and merge,
+and often a comparison with the original game. Many small ones at once are
+more than we can keep up with, so please:
+
+- **Bundle small fixes of the same kind.** Put them in one pull request for one
+  area of the code, with one commit per fix so that each can be checked by
+  itself. Keep it small enough to review in one go, and don't mix in unrelated
+  changes.
+- **Keep at most three pull requests open at a time.** Wait until one is merged
+  or closed before you open the next. Ones we've labelled
+  `waiting` don't count.
+
 ## Your entry on the website
 
 [The rangers' page](https://mojaveconservationinitiative.org/rangers) shows what
@@ -148,6 +160,11 @@ code we accept the frontier model families Fable, Opus, Astra, Sol and Neon,
 and other models only after the project team has evaluated them for a
 defined task. Disclose the models and versions used, verify your changes and
 take responsibility for the submitted work.
+
+We apply this rule strictly. We don't review a pull request with AI-generated
+code until its description names each model and version. A tool such as Codex,
+OpenCode or Claude Code isn't a model. We close pull requests with code from
+any other model unless we've evaluated it for that task beforehand.
 
 ## Respect maintainers' time
 

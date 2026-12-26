@@ -1,7 +1,8 @@
 <!--
 Read https://github.com/phase-1ne/mojave-ci/blob/main/CONTRIBUTING.md first.
-Keep the pull request to one change. These comments don't show up in the
-finished text, so you can leave them in.
+Keep the pull request to one change, or bundle small fixes of the same kind in
+one area with one commit each. Please keep at most three open at a time. These
+comments don't show up in the finished text, so you can leave them in.
 -->
 
 ## Problem
@@ -42,8 +43,10 @@ https://github.com/phase-1ne/mojave-ci/blob/main/CONTRIBUTING.md#changes-to-the-
 
 <!--
 Name each model and version, and what it did, including reviews.
-Write "None" if you used no AI. CONTRIBUTING.md lists the models we accept for
-generated code.
+Codex, OpenCode or Claude Code is a tool, not a model. Write "None" if you used
+no AI. CONTRIBUTING.md lists the models we accept for generated code. We don't
+review generated code without the model and version, and we close pull requests
+with code from other models unless we've evaluated them for that task beforehand.
 -->
 
 ## Before you submit
