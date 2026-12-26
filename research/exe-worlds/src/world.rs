@@ -261,9 +261,12 @@ pub fn build(e: &mut Engine, ctx: &Ctx, w: &World) -> Vec<u32> {
     w.args.clone()
 }
 
+/// Calls in order: the function, and its words.
+type Calls = Vec<(u32, Vec<u32>)>;
+
 thread_local! {
     /// The calls to made-up callees with their words, while a world is recorded.
-    static CALLED: RefCell<Option<Vec<(u32, Vec<u32>)>>> = const { RefCell::new(None) };
+    static CALLED: RefCell<Option<Calls>> = const { RefCell::new(None) };
 }
 
 /// What the translation does in each world, a line each: address, return types (native|translation),

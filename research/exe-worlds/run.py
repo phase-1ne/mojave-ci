@@ -151,15 +151,15 @@ class Program:
         table = pe + 24 + struct.unpack_from("<H", data, pe + 20)[0]
         sections = {}
         for at in range(table, table + 40 * struct.unpack_from("<H", data, pe + 6)[0], 40):
-            name, _, address, size, offset = struct.unpack_from("<8sIIII", data, at)
-            sections.setdefault(name.rstrip(b"\0"), (IMAGE + address, data[offset : offset + size]))
-        self.text_at, self.text = sections[b".text"]
-        self.constants_at, self.constants = sections[b".rdata"]
+            address, size, offset = struct.unpack_from("<III", data, at + 12)
+            sections[IMAGE + address] = data[offset : offset + size]
+        self.text = sections[CODE.start]
+        self.constants_at, self.constants = CODE.stop, sections[CODE.stop]
         imports, size = struct.unpack_from("<II", data, pe + 24 + 96 + 12 * 8)
         self.imports = range(IMAGE + imports, IMAGE + imports + size)
 
     def code(self, at, size=16):
-        return self.text[at - self.text_at :][:size]
+        return self.text[at - CODE.start :][:size]
 
     def constants_page(self, page):
         """The bytes of a page of constants, None for another page."""
@@ -473,7 +473,7 @@ class Emulator:
         self.uc = uc = Uc(UC_ARCH_X86, UC_MODE_32)
         uc.ctl_set_tcg_buffer_size(32 << 20)  # 1 GB by default
         uc.mem_map(CODE.start, len(CODE))
-        uc.mem_write(PROGRAM.text_at, PROGRAM.text[: len(CODE)])
+        uc.mem_write(CODE.start, PROGRAM.text[: len(CODE)])
         for area in (STACK, FS, TLS, FUNCTIONS):
             uc.mem_map(area.start, len(area))
         uc.mem_map(STOP, PAGE)

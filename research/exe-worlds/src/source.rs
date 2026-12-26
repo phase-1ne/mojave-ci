@@ -268,8 +268,11 @@ fn constants(text: &str) -> BTreeMap<String, u32> {
     out
 }
 
-/// The identifiers and integer literals of a line of code, its comment left out, each with whether it is compared with.
-fn tokens(line: &str) -> (Vec<(&str, bool)>, Vec<(u32, bool)>) {
+/// Tokens, each with whether it is compared with.
+type Tokens<T> = Vec<(T, bool)>;
+
+/// The identifiers and integer literals of a line of code, its comment left out.
+fn tokens(line: &str) -> (Tokens<&str>, Tokens<u32>) {
     let code = line.split("//").next().unwrap_or("");
     let bytes = code.as_bytes();
     let mut names = Vec::new();
