@@ -1469,6 +1469,7 @@ dependencies = [
  "arboard",
  "bsa",
  "ds-mix",
+ "esm",
  "game-folders",
  "game-profile",
  "mod-install",

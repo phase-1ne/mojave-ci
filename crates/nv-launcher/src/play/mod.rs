@@ -31,6 +31,8 @@ mod ui;
 pub use ui::{answer_in_boxes, desktop_size};
 pub(crate) mod win;
 
+use esm::load_order::{game_load_order, parse_plugins_txt};
+use esm::ActivePlugins;
 use settings::{migrated_name, Settings};
 use std::cell::{Cell, RefCell};
 use std::io::{Read, Write};
@@ -1005,8 +1007,15 @@ fn tidy_logs(logs: &Path) {
 }
 
 /// What the player reads when the game's run ended badly, from the log's end; `report`: a crash
-/// report was kept (`crate::crash`), which the player attaches instead of the log.
-fn plain_end(tail: &str, status: Option<i32>, report: bool) -> String {
+/// report was kept (`crate::crash`), which the player attaches instead of the log; `missing`: the
+/// plugin whose master the game couldn't find ([`missing_master`]), named only when the log shows
+/// no other known cause.
+fn plain_end(
+    tail: &str,
+    status: Option<i32>,
+    report: bool,
+    missing: Option<&MissingMaster>,
+) -> String {
     let lines: Vec<&str> = tail.lines().filter(|l| !l.trim().is_empty()).collect();
     let last = lines
         .iter()
@@ -1017,10 +1026,15 @@ fn plain_end(tail: &str, status: Option<i32>, report: bool) -> String {
         .or(lines.last())
         .copied()
         .unwrap_or("(the log is empty)");
+    let status = status.map_or("unknown".to_string(), crate::crash::code_text);
     let has = |what: &str| tail.contains(what);
     let what = if has("the sound table has") {
         "Sound on this PC answers differently from what MCI knows, and it stops rather than guess. Changing the sound output device, or setting it to stereo, may get past this."
-    } else if has("d3dx9_38.dll") {
+    } else if tail
+        .lines()
+        .any(|l| l.contains("d3dx9_38.dll") && !l.starts_with("D3DX textures: "))
+    {
+        // (Not the line that says how the textures are read, which every run prints.)
         "DirectX 9's D3DX library (d3dx9_38.dll) was missing or did something unexpected. Installing Microsoft's \"DirectX End-User Runtimes (June 2010)\" may help."
     } else if has("was not captured in the adapter table")
         || has("is not in the machine table")
@@ -1031,6 +1045,11 @@ fn plain_end(tail: &str, status: Option<i32>, report: bool) -> String {
         "Your graphics card refused the game's display settings. Try Settings on Play.exe's start screen: Display mode Window, a lower resolution, anti-aliasing off."
     } else if has("the game's window") && has("not provided") {
         "The game asked Windows for something MCI doesn't provide yet."
+    } else if let Some(MissingMaster { plugin, master }) = missing {
+        // The original stops here too, so there is nothing to report.
+        return format!(
+            "The game stopped (status {status}).\n\n{plugin} needs {master}, which isn't installed. Install {master}, or switch {plugin} off.\n\nLast line of the log:\n{last}"
+        );
     } else {
         "This preview has bugs left, and the game's code stopped at one of them."
     };
@@ -1046,9 +1065,29 @@ fn plain_end(tail: &str, status: Option<i32>, report: bool) -> String {
         "attach the log named below. It may show your Windows user name in folder paths."
     };
     format!(
-        "The game stopped (status {}).\n\n{what}{renderer}\n\nPlease report it at {ISSUES} and {attach}\n\nLast line of the log:\n{last}",
-        status.map_or("unknown".to_string(), crate::crash::code_text)
+        "The game stopped (status {status}).\n\n{what}{renderer}\n\nPlease report it at {ISSUES} and {attach}\n\nLast line of the log:\n{last}"
     )
+}
+
+/// A plugin the game loads and the first of its masters that the game couldn't find.
+struct MissingMaster {
+    plugin: String,
+    master: String,
+}
+
+/// The first master the game doesn't find for the plugins `local`'s `plugins.txt` switches on in
+/// `data`, by the game's own rule ([`game_load_order`]): any plugin file in Data will do, switched
+/// on or not.
+fn missing_master(data: &Path, local: &Path) -> Option<MissingMaster> {
+    let list = std::fs::read(local.join("FalloutNV\\plugins.txt")).unwrap_or_default();
+    match game_load_order(data, &ActivePlugins::List(parse_plugins_txt(&list))) {
+        // `esm` reads names as Windows-1252, the game in the PC's own code page: another name than
+        // an ASCII one may be there after all.
+        Err(esm::Error::MissingMaster { plugin, master }) if master.is_ascii() => {
+            Some(MissingMaster { plugin, master })
+        }
+        _ => None,
+    }
 }
 
 /// The last 64 KB of the log, as text.
@@ -1656,7 +1695,12 @@ fn play(
         package.log(&format!("crash report: {line}"));
         format!("\n\n{line}")
     });
-    let message = plain_end(&log_tail(&log_path), exit.code(), kept.is_some());
+    let message = plain_end(
+        &log_tail(&log_path),
+        exit.code(),
+        kept.is_some(),
+        missing_master(&game.data, &profile.local).as_ref(),
+    );
     package.log(&message);
     crate::session::set_stop_code(STOP_GAME_STOPPED);
     match &kept {
@@ -1896,36 +1940,40 @@ mod tests {
     #[test]
     fn the_players_message_names_what_happened() {
         let tail = "Game code: ok\nsomething\nGame's main stopped in frame 12: open function 00123456\nmore\n";
-        let text = plain_end(tail, Some(3), false);
+        let text = plain_end(tail, Some(3), false, None);
         assert!(text.contains("status 3"));
         assert!(text.contains("Game's main stopped in frame 12"));
         assert!(plain_end(
             "panicked: the sound table has a line this layer does not know: DsNew",
             Some(3),
-            false
+            false,
+            None
         )
         .contains("Sound on this PC"));
-        assert!(plain_end("IDirect3D9::CheckDeviceFormat(0 1) was not captured in the adapter table: not provided", Some(3), false)
+        assert!(plain_end("IDirect3D9::CheckDeviceFormat(0 1) was not captured in the adapter table: not provided", Some(3), false, None)
             .contains("graphics card"));
         assert!(plain_end(
             "NV_D3D9=real: CreateDevice answered 0x8876086a: nothing is forwarded",
             None,
-            false
+            false,
+            None
         )
         .contains("Settings on Play.exe's start screen: Display mode Window"));
-        assert!(plain_end("", None, false).contains("the log is empty"));
+        assert!(plain_end("", None, false, None).contains("the log is empty"));
         // Drawn on Vulkan: the fallback renderer is named; on the real Direct3D 9 it is not.
         let vulkan =
             "NV_D3D9=wgpu: drawing with a card (Vulkan)\nGame's main stopped in frame 9: x\n";
-        assert!(plain_end(vulkan, Some(3), false).contains("Renderer \"Direct3D 9\""));
-        assert!(!plain_end(tail, Some(3), false).contains("Renderer"));
+        assert!(plain_end(vulkan, Some(3), false, None).contains("Renderer \"Direct3D 9\""));
+        assert!(!plain_end(tail, Some(3), false, None).contains("Renderer"));
         // With a crash report kept, the player attaches it (scrubbed), not the log.
-        let with_report = plain_end(tail, Some(3), true);
+        let with_report = plain_end(tail, Some(3), true, None);
         assert!(with_report.contains("attach the crash report named below"));
         assert!(!with_report.contains("user name in folder paths"));
         assert!(text.contains("attach the log named below"));
         // A Windows crash code is written as people look it up.
-        assert!(plain_end("", Some(0xc000_0005_u32 as i32), false).contains("status 0xc0000005"));
+        assert!(
+            plain_end("", Some(0xc000_0005_u32 as i32), false, None).contains("status 0xc0000005")
+        );
     }
 
     #[test]
@@ -2140,6 +2188,96 @@ mod tests {
         assert!(lines[3].contains("plugin ShowOff.dll can't load"));
         assert!(!lines.iter().any(|l| l.contains("ShowOff.ini")));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A plugin file of a header only, naming `masters`.
+    fn plugin(masters: &[&str]) -> Vec<u8> {
+        let mut data = Vec::new();
+        let mut sub = |kind: &[u8; 4], bytes: &[u8]| {
+            data.extend(kind);
+            data.extend((bytes.len() as u16).to_le_bytes());
+            data.extend(bytes);
+        };
+        let mut hedr = 1.34f32.to_le_bytes().to_vec();
+        hedr.extend([0; 8]);
+        sub(b"HEDR", &hedr);
+        for master in masters {
+            sub(b"MAST", format!("{master}\0").as_bytes());
+            sub(b"DATA", &[0; 8]);
+        }
+        let mut file = b"TES4".to_vec();
+        file.extend((data.len() as u32).to_le_bytes());
+        file.extend([0; 16]);
+        file.extend(data);
+        file
+    }
+
+    /// [`missing_master`] with `files` in Data and `list` as the `plugins.txt`, as (plugin, master).
+    fn missing_in(name: &str, files: &[(&str, &[&str])], list: &str) -> Option<(String, String)> {
+        let dir = scratch(name);
+        let data = dir.join("Data");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::create_dir_all(dir.join("FalloutNV")).unwrap();
+        std::fs::write(data.join("FalloutNV.esm"), plugin(&[])).unwrap();
+        for (file, masters) in files {
+            std::fs::write(data.join(file), plugin(masters)).unwrap();
+        }
+        std::fs::write(dir.join("FalloutNV\\plugins.txt"), list).unwrap();
+        let missing = missing_master(&data, &dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        missing.map(|m| (m.plugin, m.master))
+    }
+
+    #[test]
+    fn a_missing_master_is_found_by_the_games_rule() {
+        let my_mod: (&str, &[&str]) = ("MyMod.esp", &["FalloutNV.esm", "Other.esm"]);
+        let other: (&str, &[&str]) = ("Other.esm", &["FalloutNV.esm"]);
+        let on = "FalloutNV.esm\r\nMyMod.esp\r\n";
+        assert_eq!(
+            missing_in("master-missing", &[my_mod], on),
+            Some(("MyMod.esp".into(), "Other.esm".into()))
+        );
+        // Switched on, or only there: the game finds it either way.
+        let both = "FalloutNV.esm\r\nOther.esm\r\nMyMod.esp\r\n";
+        assert_eq!(missing_in("master-on", &[my_mod, other], both), None);
+        assert_eq!(missing_in("master-off", &[my_mod, other], on), None);
+        // A plugin that is switched off needs nothing.
+        assert_eq!(
+            missing_in("plugin-off", &[my_mod], "FalloutNV.esm\r\n"),
+            None
+        );
+        // A master that is there but lacks its own. The game checks it because it comes after its
+        // plugin: one it has already passed when it switches it on isn't checked.
+        assert_eq!(
+            missing_in("master-chain", &[my_mod, ("Other.esm", &["Deep.esm"])], on),
+            Some(("Other.esm".into(), "Deep.esm".into()))
+        );
+        // A name in another code page than Windows-1252: the game finds the file, `esm` doesn't.
+        let needs: (&str, &[&str]) = ("MyMod.esp", &["FalloutNV.esm", "Мод.esm"]);
+        let there: (&str, &[&str]) = ("Мод.esm", &["FalloutNV.esm"]);
+        assert_eq!(missing_in("master-code-page", &[needs, there], on), None);
+    }
+
+    #[test]
+    fn the_players_message_names_a_missing_master() {
+        let missing = MissingMaster {
+            plugin: "MyMod.esp".into(),
+            master: "Other.esm".into(),
+        };
+        // As the game logs it: the first line names the DLL in every run.
+        let tail = "D3DX textures: translated (d3dx-tex), byte for byte the 32-bit d3dx9_38.dll's\n\
+                    Game's main stopped in frame 0: read of unmapped memory at 00000034 (in 0055e200 < 0086a850)\n";
+        let text = plain_end(tail, Some(3), true, Some(&missing));
+        assert!(text.contains("MyMod.esp needs Other.esm"));
+        assert!(text.contains("Game's main stopped in frame 0"));
+        assert!(!text.contains("bugs left"));
+        assert!(!text.contains("report"));
+        // Every master there: as before.
+        assert!(plain_end(tail, Some(3), true, None).contains("bugs left"));
+        // A cause the log shows comes first.
+        let sound = "panicked: the sound table has a line this layer does not know: DsNew";
+        let text = plain_end(sound, Some(3), true, Some(&missing));
+        assert_eq!(text, plain_end(sound, Some(3), true, None));
     }
 
     #[test]
