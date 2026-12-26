@@ -299,22 +299,27 @@ fn step_since(now_us: u64, before: u64) -> u64 {
 
 /// `00aa4ee0` without the sleep (module documentation).
 pub fn uncapped_step(e: &mut Engine, this: Ptr<BSTimer>, now: u32) {
-    let zero: f64 = e.global(ZERO);
-    let real_time = e.get(this, BSTimer::cDisableCounter) == 0
-        && f64::from(e.get(this, BSTimer::fClamp)) == zero;
-    if !real_time {
-        set_last_step_us(e, this, None);
-        fn_00aa4ee0(e, this, now);
-        return;
-    }
     let limit = if this.addr() == MAIN_TIMER {
         main_frame_limit(e)
     } else {
         0
     };
-    let paced = limit != 0;
+    limited_step(e, this, now, limit);
+}
+
+/// [`uncapped_step`] at most `limit` times a second (0: no limit). A fixed step (`iFPSClamp`) waits
+/// too: it moves the game by the same time every frame, so more frames make the game run faster.
+fn limited_step(e: &mut Engine, this: Ptr<BSTimer>, now: u32, limit: u32) {
+    let zero: f64 = e.global(ZERO);
+    let enabled = e.get(this, BSTimer::cDisableCounter) == 0;
+    let paced = enabled && limit != 0;
     if paced {
         wait_for_frame_limit(e, limit);
+    }
+    if !enabled || f64::from(e.get(this, BSTimer::fClamp)) != zero {
+        set_last_step_us(e, this, None);
+        fn_00aa4ee0(e, this, now);
+        return;
     }
     let now_us = e.clock_now_us();
     let time = now.wrapping_sub(e.get(this, BSTimer::iFirstTime));
@@ -882,6 +887,23 @@ mod tests {
         wait_for_frame_limit(&mut e, 100);
         assert_eq!(e.clock_now_us(), before);
         assert_eq!(NEXT_FRAME_US.load(Ordering::Relaxed), before + 10_000);
+
+        // A fixed step (`iFPSClamp`) is held to the limit too, and still reports its own time.
+        let step = |e: &mut Engine, limit: u32| {
+            e.advance_clock_us(2000);
+            let now = e.clock_ms;
+            limited_step(e, main, now, limit);
+            e.clock_now_us()
+        };
+        e.set(main, BSTimer::fClamp, 16.0);
+        let first = step(&mut e, 100);
+        assert_eq!(step(&mut e, 100) - first, 10_000);
+        assert_eq!(e.get(main, BSTimer::fDelta), 0.016);
+        // Without a limit, or while the timer is disabled, nothing waits.
+        let last = e.clock_now_us();
+        assert_eq!(step(&mut e, 0) - last, 2000);
+        e.set(main, BSTimer::cDisableCounter, 1);
+        assert_eq!(step(&mut e, 100) - last, 4000);
     }
 
     #[test]
