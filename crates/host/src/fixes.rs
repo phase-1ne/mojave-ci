@@ -44,7 +44,6 @@ pub static FIXES: &[Fix] = &[
     crate::cell_entry_wait::FIX,
     SCRIPTS_AFTER_AI_TASKS,
     crate::cell_offsets::FIX,
-    crate::patch_data::STRIP_LOD_WATER,
     crate::crash_fixes::FIX,
 ];
 
@@ -1098,15 +1097,6 @@ pub fn install(e: &mut Engine, choice: &Choice) {
     }
     crate::crash_fixes::install(e, choice);
     install_loader_walk_limit(e, std::env::var("NV_LOADER_WALK_MS").ok().as_deref());
-    // Two rows replace `TESWorldSpace::Load` (00583560), each over the translation: with both on,
-    // one function does both, or the later row's would drop the cell offsets' tables.
-    if choice.is_on(&crate::cell_offsets::FIX) && choice.is_on(&crate::patch_data::STRIP_LOD_WATER)
-    {
-        e.register(
-            crate::patch_data::WORLD_SPACE_LOAD,
-            crate::patch_data::strip_load_with_cell_offsets,
-        );
-    }
 }
 
 /// `NV_LOADER_WALK_MS=n` (a measuring switch, off unless set, in every preset, vanilla included):
@@ -1184,29 +1174,16 @@ pub(crate) mod tests {
         }
     }
 
-    /// Two rows replacing the same exe address would each drop the other's change when both are
-    /// on: the only address two rows share is `TESWorldSpace::Load`, which `install` gives one
-    /// function doing both (`patch_data::strip_load_with_cell_offsets`). A new shared address
-    /// needs the same.
     #[test]
-    fn rows_share_an_address_only_where_install_joins_them() {
+    fn each_address_belongs_to_only_one_row() {
         let mut seen = std::collections::HashMap::new();
-        let mut shared = Vec::new();
         for fix in FIXES {
             for &address in fix.addresses {
                 if let Some(other) = seen.insert(address, fix.name) {
-                    shared.push((address, other, fix.name));
+                    panic!("{address:08x} shared by {other} and {}", fix.name);
                 }
             }
         }
-        assert_eq!(
-            shared,
-            vec![(
-                crate::patch_data::WORLD_SPACE_LOAD,
-                crate::cell_offsets::FIX.name,
-                crate::patch_data::STRIP_LOD_WATER.name
-            )]
-        );
     }
 
     #[test]

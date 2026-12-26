@@ -199,7 +199,6 @@ const PLAIN: &[(&str, &str, &str)] = &[
     ("bCellEntryWait", "No pause entering new areas", "Entering a new outdoor area no longer pauses for the areas loaded ahead; they load in the background afterwards."),
     ("bScriptsAfterAITasks", "Script and physics freeze fix", "Scripts on objects and quests that move or turn objects no longer freeze or stop the game by running at the same moment as the physics."),
     ("bCellOffsets", "Faster area loads with mods", "Areas from mods (and from YUP or TTW) are found through a table made as the game loads, not by searching the file each time."),
-    ("bStripLodWater", "No hidden water under the Strip", "The distant water under the Strip's ground, which is never seen, is no longer made."),
 ];
 
 /// The mark of a row still being tried, in its label.
