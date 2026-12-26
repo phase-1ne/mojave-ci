@@ -25,8 +25,8 @@ the hand-written version, in every world that could be judged.
   about how they work together. Small shared helpers run as themselves.
 - **The inputs are made up and few.** Some functions only end in one world. A branch that the
   search never reaches in the translation is not compared.
-- **`differs` is a place to read, most often no bug.** In the first run over about 43,700
-  functions, 1,247 were flagged and one was a bug. What the others were:
+- **`differs` is a place to read, most often no bug.** Of 43,706 functions run so far, 1,096
+  came out this way, and the only bug found among them is #71. What the ones we read or sorted were:
   - made-up pointers that overlap, point low in memory or into the code;
   - a word the original reads twice, or two getters it asks in the other order;
   - a helper the compiler folded into the function: "ours also calls" one that the original has
@@ -67,7 +67,7 @@ export NV_ORACLE_EXE=<path to the unpacked FalloutNV.exe>
 ~/exe-worlds/venv/bin/python run.py ~/exe-worlds/scripts.tsv ~/exe-worlds/scripts/worlds.tsv
 ```
 
-`--jobs` sets how many processes run (2), each with up to 600 MB of memory. `run.py --help` explains
+`--jobs` sets how many processes run (2), each with up to 650 MB of memory. `run.py --help` explains
 the columns of its file.
 
 Keep the outputs outside the repository, and never commit the executable or parts of it.

@@ -1048,7 +1048,7 @@ def main():
     parser.add_argument("--exe", default=os.environ.get("NV_ORACLE_EXE"))
     parser.add_argument("--only", default="", help="these functions: hex addresses, with commas")
     parser.add_argument("--most", type=int, default=32, help="worlds per function (32)")
-    parser.add_argument("--jobs", type=int, default=2, help="processes, up to 600 MB each (2)")
+    parser.add_argument("--jobs", type=int, default=2, help="processes, up to 650 MB each (2)")
     parser.add_argument("--resume", action="store_true", help="keep the lines OUT already has")
     options = parser.parse_args()
     if not options.exe:
