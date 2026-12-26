@@ -1030,7 +1030,11 @@ fn plain_end(
     let has = |what: &str| tail.contains(what);
     let what = if has("the sound table has") {
         "Sound on this PC answers differently from what MCI knows, and it stops rather than guess. Changing the sound output device, or setting it to stereo, may get past this."
-    } else if has("d3dx9_38.dll") {
+    } else if tail
+        .lines()
+        .any(|l| l.contains("d3dx9_38.dll") && !l.starts_with("D3DX textures: "))
+    {
+        // (Not the line that says how the textures are read, which every run prints.)
         "DirectX 9's D3DX library (d3dx9_38.dll) was missing or did something unexpected. Installing Microsoft's \"DirectX End-User Runtimes (June 2010)\" may help."
     } else if has("was not captured in the adapter table")
         || has("is not in the machine table")
@@ -1077,7 +1081,11 @@ struct MissingMaster {
 fn missing_master(data: &Path, local: &Path) -> Option<MissingMaster> {
     let list = std::fs::read(local.join("FalloutNV\\plugins.txt")).unwrap_or_default();
     match game_load_order(data, &ActivePlugins::List(parse_plugins_txt(&list))) {
-        Err(esm::Error::MissingMaster { plugin, master }) => Some(MissingMaster { plugin, master }),
+        // `esm` reads names as Windows-1252, the game in the PC's own code page: another name than
+        // an ASCII one may be there after all.
+        Err(esm::Error::MissingMaster { plugin, master }) if master.is_ascii() => {
+            Some(MissingMaster { plugin, master })
+        }
         _ => None,
     }
 }
@@ -2241,11 +2249,16 @@ mod tests {
             missing_in("plugin-off", &[my_mod], "FalloutNV.esm\r\n"),
             None
         );
-        // A master that is there but lacks its own.
+        // A master that is there but lacks its own. The game checks it because it comes after its
+        // plugin: one it has already passed when it switches it on isn't checked.
         assert_eq!(
             missing_in("master-chain", &[my_mod, ("Other.esm", &["Deep.esm"])], on),
             Some(("Other.esm".into(), "Deep.esm".into()))
         );
+        // A name in another code page than Windows-1252: the game finds the file, `esm` doesn't.
+        let needs: (&str, &[&str]) = ("MyMod.esp", &["FalloutNV.esm", "Мод.esm"]);
+        let there: (&str, &[&str]) = ("Мод.esm", &["FalloutNV.esm"]);
+        assert_eq!(missing_in("master-code-page", &[needs, there], on), None);
     }
 
     #[test]
@@ -2254,7 +2267,9 @@ mod tests {
             plugin: "MyMod.esp".into(),
             master: "Other.esm".into(),
         };
-        let tail = "Game's main stopped in frame 0: a read at null+0x34\n";
+        // As the game logs it: the first line names the DLL in every run.
+        let tail = "D3DX textures: translated (d3dx-tex), byte for byte the 32-bit d3dx9_38.dll's\n\
+                    Game's main stopped in frame 0: read of unmapped memory at 00000034 (in 0055e200 < 0086a850)\n";
         let text = plain_end(tail, Some(3), true, Some(&missing));
         assert!(text.contains("MyMod.esp needs Other.esm"));
         assert!(text.contains("Game's main stopped in frame 0"));
