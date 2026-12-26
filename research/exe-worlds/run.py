@@ -32,6 +32,7 @@ import os
 import re
 import struct
 import sys
+import threading
 import time
 
 import numpy as np
@@ -1025,13 +1026,15 @@ def compare_function(job):
     return result.line
 
 
-def jobs(paths, only, most, done):
-    """The functions of the worlds files with their worlds, but those of `done`."""
+def jobs(paths, only, most, done, room):
+    """The functions of the worlds files with their worlds, but those of `done`. Each waits for
+    `room`: the pool would otherwise read the files to their end at once."""
     done = set(done)
     for path in paths:
         for function, worlds in itertools.groupby(read_worlds(path), key=lambda w: w.function):
             if function not in done and (not only or function in only):
                 done.add(function)
+                room.acquire()
                 yield function, list(itertools.islice(worlds, most))
 
 
@@ -1045,7 +1048,7 @@ def main():
     parser.add_argument("--exe", default=os.environ.get("NV_ORACLE_EXE"))
     parser.add_argument("--only", default="", help="these functions: hex addresses, with commas")
     parser.add_argument("--most", type=int, default=32, help="worlds per function (32)")
-    parser.add_argument("--jobs", type=int, default=2, help="processes, about 300 MB each (2)")
+    parser.add_argument("--jobs", type=int, default=2, help="processes, up to 600 MB each (2)")
     parser.add_argument("--resume", action="store_true", help="keep the lines OUT already has")
     options = parser.parse_args()
     if not options.exe:
@@ -1058,11 +1061,14 @@ def main():
         with open(options.out, encoding="utf-8") as file:
             done = {int(line[:8], 16) for line in file}
     verdicts = collections.Counter()
-    # Each process inherits the program; a new one every 150 functions gives its memory back.
-    pool = multiprocessing.get_context("fork").Pool(options.jobs, maxtasksperchild=150)
+    # Each process inherits the program; a new one every 20 functions gives back
+    # the memory that Unicorn keeps.
+    pool = multiprocessing.get_context("fork").Pool(options.jobs, maxtasksperchild=20)
     with open(options.out, "a" if done else "w", encoding="utf-8") as out, pool:
-        todo = jobs(options.worlds, only, options.most, done)
+        room = threading.Semaphore(4 * options.jobs)
+        todo = jobs(options.worlds, only, options.most, done, room)
         for line in pool.imap_unordered(compare_function, todo):
+            room.release()
             print(line, file=out, flush=True)
             verdicts[line.split("\t")[1]] += 1
     print(", ".join(f"{n} {verdict}" for verdict, n in verdicts.most_common()) or "nothing to run")

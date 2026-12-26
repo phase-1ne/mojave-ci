@@ -67,7 +67,8 @@ export NV_ORACLE_EXE=<path to the unpacked FalloutNV.exe>
 ~/exe-worlds/venv/bin/python run.py ~/exe-worlds/scripts.tsv ~/exe-worlds/scripts/worlds.tsv
 ```
 
-`--jobs` sets how many processes run (2). `run.py --help` explains the columns of its file.
+`--jobs` sets how many processes run (2), each with up to 600 MB of memory. `run.py --help` explains
+the columns of its file.
 
 Keep the outputs outside the repository, and never commit the executable or parts of it.
 
