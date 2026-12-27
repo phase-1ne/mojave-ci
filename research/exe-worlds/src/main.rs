@@ -23,6 +23,7 @@
 //! again then, and writes a function down as unusable when it did that alone.
 
 mod compare;
+mod resume;
 mod search;
 mod source;
 mod world;
@@ -31,6 +32,7 @@ use compare::{compare_worlds, judge, one_line, Outcome, KEEP_TEXT};
 use engine as _;
 use engine_core::abi::AbiFn;
 use engine_typed::FAMILIES;
+use resume::{drop_half_line, keep_functions};
 use search::{choose, search, stats, stop_text, Budget};
 use source::{source_of, INDEX};
 use std::collections::{BTreeMap, HashSet, VecDeque};
@@ -281,8 +283,12 @@ fn work(o: &Options) {
     let functions = o.out.join("functions.tsv");
     let worlds = o.out.join("worlds.tsv");
     let started = o.out.join("started.tsv");
+    drop_half_line(&functions);
+    drop_half_line(&started);
     let starts = addresses_in(&started);
     let mut done: HashSet<u32> = addresses_in(&functions).into_keys().collect();
+    // A function's worlds are written before its line here: without one, the attempt was cut short.
+    keep_functions(&worlds, &done);
     for (at, _) in starts.iter().filter(|(_, n)| **n >= 2) {
         if done.insert(*at) {
             let why = "the process ended twice while it ran (a loop past the watchdog)";

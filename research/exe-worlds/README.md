@@ -34,10 +34,12 @@ the hand-written version, in every world that could be judged.
   - a call that sets a value through a pointer, which a made-up callee doesn't;
   - a flag of the original that isn't 0 or 1, or a register half that nobody set;
   - block writes, which the translation's list of stores leaves out (the line says so).
-- **`stop`, `uninit` and `order` say nothing about the function.**
+- **`order` is a place to read too.** The same functions were called in another order or another
+  number of times in at least one world, and nothing else differed.
+- **`stop` and `uninit` say nothing about the function.**
 
 `run.py` takes some differences for alike and counts them as `weak`, not `equal`, in the fourth
-column: floats up to 4 steps apart, two NaNs, any non-zero flag, and a word of which only the low
+column: finite floats a few steps apart, two NaNs, any non-zero flag, and a word of which only the low
 byte or half can be meant. A slip that small does not show.
 
 A function gets 25 seconds. The worlds it doesn't come to are `late` and not judged, so on a slower
@@ -56,7 +58,7 @@ target/release/exe-worlds ~/exe-worlds/scripts --families scripts
 
 `--only 005deaa0,0072e370` runs single functions, `--shard 0/4` a quarter of them, `--seconds 5`
 searches for less time. Without `--families` or `--only` it lists the families. Started again with
-the same folder, it goes on where it was.
+the same folder, it goes on where it was, and starts the functions that were under way afresh.
 
 Step 2 needs Python 3.10 or later and an unpacked `FalloutNV.exe` 1.4.0.525, as `nv-pure` does:
 
@@ -71,6 +73,15 @@ export NV_ORACLE_EXE=<path to the unpacked FalloutNV.exe>
 the columns of its file.
 
 Keep the outputs outside the repository, and never commit the executable or parts of it.
+
+## Tests
+
+They need no game files:
+
+```sh
+~/exe-worlds/venv/bin/python test_run.py
+cargo test --release --locked   # builds the engine, as step 1 does
+```
 
 ## To check a flagged function
 

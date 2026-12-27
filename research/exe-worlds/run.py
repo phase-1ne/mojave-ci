@@ -14,7 +14,8 @@ worlds came out how, and the first difference with the world it is from. The ver
 
   equal    every world that could be judged came out alike
   differs  at least one did not: something to read, most often no bug (README.md)
-  order    the same functions were called, in another order or another number of times
+  order    none differs, but in at least one the same functions were called in another order or
+           another number of times
   uninit   the original read memory that nobody had set, so that no world says anything
   stop     the original did not finish in any world
 
@@ -27,6 +28,7 @@ import collections
 import functools
 import gzip
 import itertools
+import math
 import multiprocessing
 import os
 import re
@@ -779,11 +781,12 @@ class Emulator:
 
 def near(a, b):
     """Two words that are floats a few steps apart."""
-    return not (a ^ b) >> 31 and 0x00800000 < a & 0x7FFFFFFF < 0x7F800000 and abs(a - b) <= 4
+    finite = all(0x00800000 < x & 0x7FFFFFFF < 0x7F800000 for x in (a, b))
+    return finite and not (a ^ b) >> 31 and abs(a - b) <= 4
 
 
 def is_nan(a):
-    return a & 0x7FFFFFFF > 0x7F7FFFFF
+    return a & 0x7FFFFFFF > 0x7F800000
 
 
 def same(exe, ours, world, weak):
@@ -906,7 +909,8 @@ def compare_answer(emulator, world, weak):
         exe, ours = struct.unpack("<d", emulator.uc.mem_read(ST0, 8))[0], world.st0
         if exe == ours or exe != exe and ours != ours:
             return None
-        if abs(exe - ours) <= 1e-6 * max(abs(exe), abs(ours)):
+        finite = math.isfinite(exe) and math.isfinite(ours)
+        if finite and abs(exe - ours) <= 1e-6 * max(abs(exe), abs(ours)):
             weak.add("ulp")
             return None
         return "return", f"exe {exe!r} ours {ours!r}"
@@ -987,10 +991,12 @@ def judge_function(emulator, function, worlds):
     bad = [k for k in kinds if k not in (*ALIKE, *UNJUDGED, "order")]
     if bad:
         verdict, shown = "differs", max(bad, key=kinds.get)
+    elif kinds["order"]:
+        verdict = shown = "order"
     elif alike:
         verdict, shown = "equal", "weak"
     else:
-        verdict = shown = next((k for k in ("order", "uninit") if kinds[k]), "stop")
+        verdict = shown = "uninit" if kinds["uninit"] else "stop"
     judged = len(worlds) - sum(kinds[k] for k in UNJUDGED)
     counts = " ".join(f"{k}:{n}" for k, n in kinds.most_common())
     line = f"{function:08x}\t{verdict}\t{alike}/{judged}\t{counts}\t{first.get(shown, '')}"
@@ -1038,14 +1044,26 @@ def compare_function(job):
     return result.line
 
 
+class Repeated(Exception):
+    """A function has worlds in two places, so that one of them would not be compared."""
+
+
+def check_once(paths):
+    seen = set()
+    for path in paths:
+        for function, _ in itertools.groupby(read_worlds(path), key=lambda w: w.function):
+            if function in seen:
+                raise Repeated(f"{path}: {function:08x} has worlds in two places; keep one of them")
+            seen.add(function)
+
+
 def jobs(paths, only, most, done, room):
     """The functions of the worlds files with their worlds, but those of `done`. Each waits for
     `room`: the pool would otherwise read the files to their end at once."""
-    done = set(done)
+    check_once(paths)
     for path in paths:
         for function, worlds in itertools.groupby(read_worlds(path), key=lambda w: w.function):
             if function not in done and (not only or function in only):
-                done.add(function)
                 room.acquire()
                 yield function, list(itertools.islice(worlds, most))
 
@@ -1079,10 +1097,13 @@ def main():
     with open(options.out, "a" if done else "w", encoding="utf-8") as out, pool:
         room = threading.Semaphore(4 * options.jobs)
         todo = jobs(options.worlds, only, options.most, done, room)
-        for line in pool.imap_unordered(compare_function, todo):
-            room.release()
-            print(line, file=out, flush=True)
-            verdicts[line.split("\t")[1]] += 1
+        try:
+            for line in pool.imap_unordered(compare_function, todo):
+                room.release()
+                print(line, file=out, flush=True)
+                verdicts[line.split("\t")[1]] += 1
+        except Repeated as why:
+            sys.exit(str(why))
     print(", ".join(f"{n} {verdict}" for verdict, n in verdicts.most_common()) or "nothing to run")
 
 
