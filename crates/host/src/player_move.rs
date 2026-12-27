@@ -9,9 +9,8 @@
 //! phantom's linear casts, the collision agents and shapes. When that run
 //! reaches an address nobody has translated yet (or memory nobody made),
 //! the miss is recorded once per address with its count and the nearest
-//! caller entered by address ([`Miss`]), and the viewer moves the player
-//! with its own `crates/physics` step for that frame, so the game stays
-//! playable. [`PlayerMovement::missing_tsv`] is the list of those
+//! caller entered by address ([`Miss`]), and a failed step returns
+//! `None`. [`PlayerMovement::missing_tsv`] is the list of those
 //! addresses, for the translators.
 //!
 //! The game state the move needs is made in the game's memory by the
@@ -69,7 +68,7 @@
 //!   frame), the player is put where the viewer has it (vtable +0x2A8, the
 //!   game's `SetPosition`), so the two paths start each frame together.
 //! - Jumping is not connected (the jump control's path, player vtable
-//!   +0x254, isn't wired): a frame with a jump goes to `crates/physics`.
+//!   +0x254, isn't wired): a jump returns no movement result.
 
 use crate::game_file::GameFile;
 use engine::{Engine, Ret};
@@ -1107,7 +1106,7 @@ impl PlayerMovement {
     }
 
     /// The frame's move through the game's code; `None` when it couldn't run
-    /// (the misses are recorded) and the viewer moves the player itself.
+    /// (the misses are recorded).
     pub fn step(
         &mut self,
         e: &mut Engine,
@@ -1172,8 +1171,8 @@ impl PlayerMovement {
     /// loaded reference's root node where it is now, or `None` when the
     /// threads or the cell aren't made or the frame stopped (the misses are
     /// recorded under `world`, those of the game threads with their own
-    /// callers; a stopped frame isn't tried again in the cell) and the viewer
-    /// steps its own bodies.
+    /// callers; a stopped frame isn't tried again in the cell). In these
+    /// cases there is no world result.
     ///
     /// Stand-in for the frame timer (`Main::OnIdle_UpdateTimer`, `0086f260`):
     /// the viewer's seconds instead of the game's timer, given to
@@ -1487,7 +1486,7 @@ impl PlayerMovement {
             );
         }
         let mut line = format!(
-            "Game's movement: {} frames moved by the game's code, {} by crates/physics; \
+            "Game's movement: {} frames moved by the game's code, {} without a movement result; \
              Main {}; renderer {}; scene graph {}; TES {}; player {}; AI threads {}; cell {cell}; \
              controller {}; {} untranslated addresses reached{caught}.",
             self.engine_frames,
@@ -1504,8 +1503,8 @@ impl PlayerMovement {
         if self.world_frames + self.world_fallback_frames > 0 {
             let _ = write!(
                 line,
-                " Game's physics: {} world steps by the game's code (AI thread 2), {} by \
-                 crates/physics{}.",
+                " Game's physics: {} world steps by the game's code (AI thread 2), {} without \
+                 a world result{}.",
                 self.world_frames,
                 self.world_fallback_frames,
                 match &self.world_failed {
@@ -1664,7 +1663,7 @@ impl crate::Host {
     }
 
     /// The frame's move of the player through the game's code
-    /// ([`PlayerMovement::step`]); `None`: the caller moves the player itself.
+    /// ([`PlayerMovement::step`]). `None` means no movement result.
     pub fn move_player(
         &mut self,
         order: &LoadOrder,
@@ -1780,7 +1779,7 @@ impl crate::Host {
 
     /// The frame's AI linear task threads, with the Havok world step on
     /// thread 2, through the game's code ([`PlayerMovement::run_ai_threads`]);
-    /// `None`: the caller steps its own bodies.
+    /// `None` means no world result.
     pub fn run_ai_threads(&mut self, seconds: f32) -> Option<Vec<BodyPose>> {
         if self.movement.stages_touch_engine() {
             self.join();
@@ -2034,7 +2033,7 @@ mod tests {
     }
 
     /// Without the threads and cell stages the AI threads don't run and the
-    /// frame is counted as the viewer's.
+    /// frame has no world result.
     #[test]
     fn the_ai_threads_wait_for_their_stages() {
         let mut e = Engine::new();
@@ -2043,7 +2042,7 @@ mod tests {
         assert_eq!((m.world_frames, m.world_fallback_frames), (0, 1));
         assert!(m
             .summary()
-            .contains("0 world steps by the game's code (AI thread 2), 1 by crates/physics"));
+            .contains("0 world steps by the game's code (AI thread 2), 1 without a world result"));
     }
 
     /// Start-up: `Main::Main` with the window and the module handle into `011dea0c`, the

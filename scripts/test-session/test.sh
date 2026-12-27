@@ -7,6 +7,31 @@ trap 'rm -rf "$t"' EXIT
 fail() { echo "FAIL: $1"; cat "$t/out"; exit 1; }
 has() { grep -qF -- "$1" "$t/out" || fail "missing: $1"; }
 
+# With no times.tsv, the summary takes frame, us and screen from the frame log.
+# Extra stage columns follow the base columns. A hitch gives the place from its frame on.
+mkdir "$t/fallback"
+cat > "$t/fallback/game.log" <<'LOG'
+hitch: 64.0 ms big (typical 11.9) frame 1 at 0.1 s, interior Doc Mitchell's House (0x00104c1c); stages ms: update 40.1, before draw 0.2, culling and set-up 3.1, world draw 6.0, after world 1.2, present 2.3, after present 11.0; work: main's memory blocks 0 allocated, 22,093 freed; likely cause: freed 22,093 memory blocks
+hitch: 52.3 ms big (typical 8.1) frame 2 at 0.2 s, first frame after a load, interior Doc Mitchell's House (0x00104c1c)
+LOG
+python3 - "$t/fallback/frames.tsv" <<'PY'
+import sys
+with open(sys.argv[1], "w") as f:
+    f.write("frame\tus\tm_fdelta\thk_count\thk_time\tpx\tpy\tpz\tscreen\tqpc\tpoll_qpc\tpresent\t"
+            "shown\tshown_qpc\tinput_to_present_us\tstage\n")
+    for n in range(31):
+        f.write(f"{n}\t{n * 40000}\t0\t0\t0\t0\t0\t0\tplay\t0\t0\t0\t0\t0\t0\t0\n")
+PY
+python3 -I "$here/session-summary.py" "$t/fallback" > "$t/out"
+has "in rooms: 0:01 min, typical frame 40 ms (25 fps)"
+has "Where: interior Doc Mitchell's House 0:01 min"
+has "Likely causes: 1x freed"
+# Change the screen field in one row. The 30-frame sample must no longer qualify.
+sed '3s/play/menu/' "$t/fallback/frames.tsv" > "$t/changed"
+mv "$t/changed" "$t/fallback/frames.tsv"
+python3 -I "$here/session-summary.py" "$t/fallback" > "$t/out"
+if grep -qF 'typical frame 40 ms' "$t/out"; then fail "changed screen counted as play"; fi
+
 # A session of 100 frames in a room and 100 outdoors. Recording 1 ended, recording 2 was cut off by
 # a crash.
 s=$t/session
@@ -26,6 +51,7 @@ open(s + "/input.tsv", "w").write("mci-input 1\nt 7\n" + "".join(marks.get(i, ""
 wav = array.array("f", [0.3] * 48000 * 2 * 4 + [0.0] * 48000 * 2 * 12)
 open(s + "/sound.wav", "wb").write(b"RIFF" + bytes(18) + (2).to_bytes(2, "little") + (48000).to_bytes(4, "little") + bytes(16) + wav.tobytes())
 PY
+python3 -I "$here/check-headers.py" "$t"
 printf 'other games in between: yes\nstatus: 0\nwords: --mods\n' > "$s/session.txt"
 printf 'from: 10\nto: 90\n' > "$s/recordings/01/recording.txt"
 cp "$s/input.tsv" "$s/recordings/01/"
@@ -99,6 +125,20 @@ python3 -I "$here/session-replay.py" plan "$s/recordings/01" > "$t/out"
 has "NV_TEST_REPLAY_TO=90"
 has "NV_SHOT_LIST=15,25,35,45,55,65,75,85,94"
 
+# A crash just after the start marker leaves only the setup frames.
+printf 'r 2 0\nr 3 1\n' >> "$s/input.tsv"
+python3 -I "$here/session-replay.py" pack "$s" > "$t/out"
+has "Recording 03 has no frames"
+[ ! -e "$s/recordings/03/replay.sh" ] || fail "empty recording got a replay"
+[ -s "$s/recordings/02/replay.sh" ] || fail "lost earlier recording"
+
+for action in plan compare; do
+  if python3 -I "$here/session-replay.py" "$action" "$s/recordings/03" > "$t/out" 2>&1; then
+    fail "$action accepted setup frames alone"
+  fi
+  has "Recording has no frames"
+done
+
 # Three replays: the second equal to the first, the third another save and another way from
 # frame 50 on.
 for r in 1 2 3; do
@@ -119,13 +159,23 @@ echo save > "$d/state/after/Saves/replayend.fos"
 if python3 -I "$here/session-replay.py" compare "$s/recordings/01" > "$t/out"; then fail "another way passed"; fi
 # A replay can run past the recording to save. Missing or repeated frames never prove equality.
 r=$s/recordings/01
-for change in empty header gap duplicate truncated; do
+# The reader skips the header and names differences by position. Change each field alone.
+column=1
+for label in clock "game calls" "clock calls" "pictures drawn" screen cell x y z heading; do
+  column=$((column + 1))
+  awk -F '\t' -v OFS='\t' -v c="$column" 'NR == 2 { $c = "changed" } { print }' \
+    "$r/track.tsv" > "$d/track.tsv"
+  if python3 -I "$here/session-replay.py" compare "$r" > "$t/out"; then fail "$label passed"; fi
+  has "equal up to frame 0 of 90, then different ($label)"
+done
+for change in empty header gap duplicate truncated extra; do
   case $change in
     empty) : > "$d/track.tsv" ;;
     header) head -1 "$r/track.tsv" > "$d/track.tsv" ;;
     gap) sed '15d' "$r/track.tsv" > "$d/track.tsv" ;;
     duplicate) sed '15p' "$r/track.tsv" > "$d/track.tsv" ;;
     truncated) sed '$d' "$r/track.tsv" > "$d/track.tsv" ;;
+    extra) awk 'NR == 2 { $0 = $0 "\textra" } { print }' "$r/track.tsv" > "$d/track.tsv" ;;
   esac
   if python3 -I "$here/session-replay.py" compare "$r" > "$t/out"; then fail "$change passed"; fi
   has "incomplete"

@@ -16,12 +16,12 @@ const NAVMESH_RADIUS: u32 = 0x0102_226c;
 /// The point arithmetic (all `thiscall` on a point): difference
 /// (`00439ef0(result, other)`), normalise (`004a0c10`), scale
 /// (`0045bb20(result, float)`), sum (`00439e90(result, other)`) and the
-/// copy `004390c0(other)`.
+/// equality test `004390c0(other)`.
 const POINT_SUBTRACT: u32 = 0x0043_9ef0;
 const POINT_NORMALIZE: u32 = 0x004a_0c10;
 const POINT_SCALE: u32 = 0x0045_bb20;
 const POINT_ADD: u32 = 0x0043_9e90;
-const POINT_ASSIGN: u32 = 0x0043_90c0;
+const POINT_EQUAL: u32 = 0x0043_90c0;
 /// The actor's cell (`008d6f30`), `TESObjectREFR::GetWorldSpace` (engine
 /// map; `00575d70`) and `Pathing::FindPointOnNavMesh` (engine map;
 /// `006d7110`, `cdecl(worldspace, cell, point, radius, out)`).
@@ -74,9 +74,9 @@ fn copy_point(e: &mut Engine, from: u32, to: u32) {
 /// `at(k)` is the game's `EBP - k`): the zero point, or, with both an
 /// `actor` and a `reference`, the point 300 units from the actor away from
 /// the reference (their slot 0x1F4 positions), moved onto the navmesh near
-/// it (`FindPointOnNavMesh`, radius 200); `assign` adds the final
+/// it (`FindPointOnNavMesh`, radius 200); `compare` adds the final
 /// `004390c0`.
-fn back_up_point(e: &mut Engine, out: u32, actor: u32, reference: u32, assign: bool) -> u32 {
+fn back_up_point(e: &mut Engine, out: u32, actor: u32, reference: u32, compare: bool) -> u32 {
     e.with_stack(0x50, |e, frame| {
         let at = |k: u32| frame.addr() + 0x50 - k;
         copy_point(e, ZERO_POINT, at(0xc));
@@ -104,8 +104,8 @@ fn back_up_point(e: &mut Engine, out: u32, actor: u32, reference: u32, assign: b
                 FIND_POINT_ON_NAVMESH,
                 &args![world, cell, at(0x1c), radius, at(0xc)],
             );
-            if assign {
-                e.call(POINT_ASSIGN, &args![at(0xc), at(0x1c)]);
+            if compare {
+                e.call(POINT_EQUAL, &args![at(0xc), at(0x1c)]);
             }
         }
         copy_point(e, at(0xc), out);
@@ -205,7 +205,7 @@ pub fn fn_009ed380(e: &mut Engine, out: u32, actor: u32, reference: u32) -> u32 
 
 // Translated from 009ed4b0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map (`cdecl(out, actor, reference)`): as
-/// [`fn_009ed380`], with `004390c0` from the moved point into the result
+/// [`fn_009ed380`], comparing the moved point with the result (`004390c0`)
 /// after the navmesh search.
 pub fn fn_009ed4b0(e: &mut Engine, out: u32, actor: u32, reference: u32) -> u32 {
     back_up_point(e, out, actor, reference, true)
@@ -294,11 +294,6 @@ mod tests {
             put(e, a[1], [p[0] + q[0], p[1] + q[1], p[2] + q[2]]);
             a[1].into_ret()
         });
-        e.register(POINT_ASSIGN, |e, a| {
-            let p = three(e, a[1]);
-            put(e, a[0], [p[0], p[1], p[2] + 1.0]);
-            Ret::default()
-        });
         e.register(ACTOR_CELL, |_, _| 0x7700u32.into_ret());
         e.register(GET_WORLD_SPACE, |_, _| 0x7800u32.into_ret());
         e.register(FIND_POINT_ON_NAVMESH, |_, _| Ret::default());
@@ -317,10 +312,11 @@ mod tests {
         let search = calls(&e, FIND_POINT_ON_NAVMESH);
         assert_eq!(search[0][..2], [0x7800, 0x7700]);
         assert_eq!(search[0][3], 200.0f32.to_bits());
-        assert!(calls(&e, POINT_ASSIGN).is_empty());
-        // 009ed4b0 adds the final copy (here: z + 1).
+        assert!(calls(&e, POINT_EQUAL).is_empty());
+        // 009ed4b0 compares the points and ignores the answer.
         e.call(0x009e_d4b0, &args![out, actor, other]);
-        assert_eq!(point(&e, out), [400.0, 0.0, 1.0]);
+        assert_eq!(point(&e, out), [400.0, 0.0, 0.0]);
+        assert_eq!(calls(&e, POINT_EQUAL).len(), 1);
         // Without a reference: the zero point.
         e.mem.set_f32(ZERO_POINT, 7.0);
         e.call(0x009e_d380, &args![out, actor, 0u32]);
@@ -383,7 +379,7 @@ mod tests {
         e.call_log = Some(vec![]);
         e.call(0x009e_d0d0, &args![this, actor, cell, other]);
         assert_eq!(calls(&e, SET_LOC_REFERENCE)[0][1], other);
-        assert_eq!(point(&e, this + BACK_UP_POINT), [400.0, 0.0, 1.0]);
+        assert_eq!(point(&e, this + BACK_UP_POINT), [400.0, 0.0, 0.0]);
         // A cell alone with 00425fd0 true: the location is on the cell and
         // the point comes from 009ed380 (zero, there is no reference).
         e.mem.set_u8(cell, 1);
@@ -391,6 +387,6 @@ mod tests {
         e.call(0x009e_d0d0, &args![this, actor, cell, 0u32]);
         assert_eq!(calls(&e, SET_LOC_CELL)[0][1], cell);
         assert_eq!(point(&e, this + BACK_UP_POINT), [0.0, 0.0, 0.0]);
-        assert!(calls(&e, POINT_ASSIGN).is_empty());
+        assert!(calls(&e, POINT_EQUAL).is_empty());
     }
 }

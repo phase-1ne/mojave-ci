@@ -120,7 +120,7 @@ pub fn fn_0067fec0(e: &mut Engine, this: Ptr) {
 }
 
 // Translated from 0067ff10 (decompiled, FalloutNV.exe 1.4.0.525)
-/// Clears three parts (`thiscall`, no stack words): `00401080` (`cdecl`)
+/// Byte-swaps three words (`thiscall`, no stack words): `00401080` (`cdecl`)
 /// with a zero byte on +4, +8 and +0xC.
 pub fn fn_0067ff10(e: &mut Engine, this: Ptr) {
     for offset in [4, 8, 0xc] {
@@ -285,13 +285,13 @@ mod tests_n042 {
     }
 
     #[test]
-    fn clears_three_parts() {
+    fn calls_the_swap_at_three_offsets() {
         let mut e = Engine::new();
         e.register(0x0040_1080, |_, _| Ret::default());
         e.call_log = Some(vec![]);
         e.call(0x0067_ff10, &args![0x5000u32]);
         let log = e.call_log.take().unwrap();
-        let cleared: Vec<u32> = log[1..].iter().map(|c| c.1[0]).collect();
-        assert_eq!(cleared, vec![0x5004, 0x5008, 0x500c]);
+        let offsets: Vec<u32> = log[1..].iter().map(|c| c.1[0]).collect();
+        assert_eq!(offsets, vec![0x5004, 0x5008, 0x500c]);
     }
 }

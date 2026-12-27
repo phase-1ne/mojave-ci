@@ -3629,9 +3629,8 @@ pub fn fn_008abc40(e: &mut Engine, this: Ptr<Actor>, buffer: u32) {
 }
 
 // Translated from 008abfa0 (decompiled, FalloutNV.exe 1.4.0.525)
-/// Adds one to the counter at `this + 0xd68` and appends the address of the
-/// argument (the stack word holding `value`) to the list at `this + 0x5fc`
-/// (`005ae3d0`).
+/// Adds one to the counter at `this + 0xd68` and prepends the value read
+/// through the argument's address to the list at `this + 0x5fc` (`005ae3d0`).
 pub fn fn_008abfa0(e: &mut Engine, this: Ptr, value: u32) {
     let counter = e.mem.u32(this.addr() + 0xd68);
     e.mem.set_u32(this.addr() + 0xd68, counter.wrapping_add(1));
@@ -11437,7 +11436,7 @@ mod tests {
     }
 
     #[test]
-    fn list_registration_counts_and_appends_the_argument_address() {
+    fn list_registration_counts_and_passes_the_argument_by_address() {
         let mut e = engine2();
         let owner = Ptr::<()>::new(e.mem.alloc(0xe00));
         e.register_double(0x005a_e3d0, {

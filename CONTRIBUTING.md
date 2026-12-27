@@ -31,6 +31,14 @@ orders files. The [viewer](viewer/src/main.rs) starts the game and the
 graphics, audio and input. Test [save output](crates/host/src/save_out.rs)
 with disposable copies.
 
+Some source comments cite files that are no longer here: documents in
+`docs/` (`ADR-0014` is `docs/adr/0014-*.md`) and tools such as
+`research/ghidra`, `research/initgen` and `scripts/ledger`. Commit
+`8d4ae250e` removed them. In a full clone,
+`git ls-tree -r --name-only 8d4ae250e^ docs scripts research` lists what
+was there and `git show 8d4ae250e^:docs/ENGINE_CRATE.md` prints one.
+Files under `measure/` and `build43-scratch/` were never in the repository.
+
 ## Submit a change
 
 1. **Agree on the work.** Link the issue or original nv-rs submission.
@@ -260,12 +268,17 @@ alone writes saves to disk but doesn’t change where the game looks for them.
 
 ## Checks
 
+The [test suite](test-suite/README.md) has its own workspace. Run its
+formatting check and tests from the repository root with the other checks.
+
 ```sh
 scripts/check
 scripts/check-format   # cargo fmt --all -- --check, on every core
 cargo clippy --locked -p game-folders -p mod-archive -p mod-install --all-targets -- -D warnings
 cargo test --locked -p game-folders -p mod-archive -p mod-install
 cargo test --locked -p nvinspect
+cargo fmt --manifest-path test-suite/Cargo.toml -- --check
+cargo test --locked --manifest-path test-suite/Cargo.toml
 sh scripts/test-package-licences.sh
 sh scripts/test-check.sh
 sh scripts/test-check-format.sh

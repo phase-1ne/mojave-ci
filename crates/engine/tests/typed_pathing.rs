@@ -13,6 +13,8 @@
 
 #[path = "support/answers.rs"]
 mod answers;
+#[path = "typed_pathing/door_search.rs"]
+mod door_search;
 #[path = "typed_pathing/location.rs"]
 mod location_tests;
 #[path = "typed_pathing/obstacle.rs"]
@@ -586,11 +588,8 @@ fn world(e: &mut Engine) -> World {
     }
 }
 
-/// Functions whose translations compute in plain `f64` (the other threads' rounding), so they differ from
-/// the exe under the main thread's 24-bit word: compared under the other threads' word only, and checked
-/// on the main thread against hand-worked bits (`*_main_thread` tests). The typed versions round as the
-/// exe does under both. Translation bugs, each checkable in the exe's x87 code, which rounds every
-/// step to the thread's precision:
+/// Tests restricted to the other threads' precision. The following translations use plain
+/// `f64` for operations the exe rounds to the thread's precision at each step.
 /// - the crossing test `006b9e90`: the side tests' FSUB/FMULP/FSUBP and FSTP float (006b9e9e..006b9ec8,
 ///   006b9ed3..006b9efd, 006b9f1f..006b9f49), the sum FADD/FSUB (006b9f4f, 006b9f52) and the fraction
 ///   FSUB/FDIVR (006b9fbf, 006b9fc2), where the translation takes each in `f64` and rounds once;
@@ -602,9 +601,9 @@ fn world(e: &mut Engine) -> World {
 ///   (006a7a62) before the FCOMPP (006a7a68);
 /// - the crossed edge `00698320`: the side tests' FSUB/FMULP/FSUBP and FSTP float (00698409..00698440,
 ///   00698450..00698487), found by `crossed_edge_rounding`;
-/// - the circumcenters `00697290` and `00697440` and the random point's disc draw `00697c10` (batch 25):
-///   their translations take the circumcenter's and the radius-square chains in plain `f64`, which
-///   parts from the exe's 24-bit main-thread word on extreme sweep values.
+/// - the random point's disc draw `00697c10` uses plain `f64` for the radius-square chain.
+/// The two direct circumcenter sweeps also keep the other threads' word for extreme inputs.
+/// Generated mesh tests cover 00697290 under both words. The flat case has a separate check.
 const MAIN_WORD_DIFFERS: &[u32] = &[
     0x006b_9e90,
     0x0069_8060,
@@ -4365,24 +4364,22 @@ fn arc_contains() {
 
 #[test]
 fn sphere_new() {
-    for base in BY_THREAD {
-        Diff::new(entry!(
-            0x006a_04b0,
-            pov::sphere_new(Ptr<_>, Ptr<_>, f32) -> Ptr<_>
-        ))
-        .common()
-        .by(base)
-        .plain(0x006a_04b0)
-        .inputs(&[Input::F32, Input::F32])
-        .setup(|e, case| {
-            stand_ins(e);
-            let s = e.mem.alloc(0x10);
-            let c = point(e, [bits(case, 1), ONE, TWO]);
-            vec![s, c, bits(case, 0)]
-        })
-        .run()
-        .assert_same();
-    }
+    Diff::new(entry!(
+        0x006a_04b0,
+        pov::sphere_new(Ptr<_>, Ptr<_>, f32) -> Ptr<_>
+    ))
+    .common()
+    .plain(0x006a_04b0)
+    .inputs(&[Input::F32, Input::F32])
+    .setup(|e, case| {
+        stand_ins(e);
+        let s = e.mem.alloc(0x10);
+        // Preserve signalling NaNs. Only the radius passes through the x87 stack.
+        let c = point(e, [case.f32(1).to_bits(), ONE, TWO]);
+        vec![s, c, case.f32(0).to_bits()]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -7294,21 +7291,14 @@ fn los_request_set_search_center() {
     ))
     .family(&pathing::PATHING)
     .family(&leaf::LEAVES)
-    .inputs(&[
-        Input::Word,
-        Input::Word,
-        Input::Word,
-        Input::Word,
-        Input::F32,
-    ])
+    .inputs(&[Input::Word, Input::Word, Input::Word, Input::F32])
     .setup(|e, case| {
         req_stand_ins(e);
         req_base_stubs(e);
         los_request_external_stubs(e);
         let t = los_request(e, 0, 0);
         let mut words = vec![t];
-        words.extend(case.words()[..4].iter().copied());
-        words.extend(case.words()[4..].iter().copied());
+        words.extend(case.words());
         words
     })
     .run()
@@ -7400,7 +7390,6 @@ fn cover_set_max_cover_distance() {
         cover_request::set_max_cover_distance(Ptr<_>, f32)
     ))
     .family(&pathing::PATHING)
-    .allow_nan_payloads()
     .inputs(&[Input::F32])
     .setup(|e, case| {
         let t = cover_request(e);
@@ -7418,7 +7407,6 @@ fn cover_set_max_height_change() {
         cover_request::set_max_height_change(Ptr<_>, f32)
     ))
     .family(&pathing::PATHING)
-    .allow_nan_payloads()
     .inputs(&[Input::F32])
     .setup(|e, case| {
         let t = cover_request(e);
@@ -22623,6 +22611,26 @@ fn geo_distance_to_line() {
     }
 }
 
+#[test]
+fn geo_dot_2d_nan_sign() {
+    // GOG 006b99e0_7. The equal NaN significands have opposite signs.
+    for word in [MAIN_THREAD, OTHER_THREADS] {
+        for (this, other, expected) in [
+            ([3, 0xffff_ffff], [0x8000_0000, 0x7fff_ffff], 0x7fff_ffff),
+            // FMUL reads `other` from memory: the loaded quiet NaN wins over its signalling one.
+            ([0x7fc0_0000; 2], [0x7f80_0001; 2], 0x7fc0_0000),
+        ] {
+            let mut e = Engine::new_untyped_for_test();
+            let a = point(&mut e, [this[0], this[1], 0]);
+            let b = point(&mut e, [other[0], other[1], 0]);
+            engine_core::units::crt::set_x87_control_word(&mut e, word);
+            let result = geometry::dot_2d(&mut e, Ptr::new(a), Ptr::new(b));
+            engine_core::units::crt::set_x87_control_word(&mut e, OTHER_THREADS);
+            assert_eq!(result.to_bits(), expected, "{word:#06x} {this:08x?}");
+        }
+    }
+}
+
 /// The 2D dot product, stored to a float.
 #[test]
 fn geo_dot_2d() {
@@ -24362,7 +24370,7 @@ fn sol_segment(
 ) -> u32 {
     let s = e.mem.alloc(0x44);
     for (i, w) in weights.iter().enumerate() {
-        e.mem.set_u32(s + 4 * i as u32, *w);
+        e.mem.set_u32(s + 4 + 4 * i as u32, *w);
     }
     point_at(e, s + 0x14, start.0);
     point_at(e, s + 0x20, start.1);
@@ -24635,6 +24643,43 @@ fn sol_set_parameter() {
         })
         .run()
         .assert_same();
+}
+
+#[test]
+fn sol_set_weights_nan_sign() {
+    // GOG 006e7c40_58 and _48. FCHS flips both the input NaN and the
+    // indefinite result from adding opposite infinities.
+    for word in [MAIN_THREAD, OTHER_THREADS] {
+        for expected in [
+            [
+                0x7fc1_2345,
+                0xffc1_2345,
+                0x7fc1_2345,
+                0x7fc1_2345,
+                0x7fc1_2345,
+            ],
+            [
+                0x7149_f2ca,
+                0x7fc0_0000,
+                0xffc0_0000,
+                0xffc0_0000,
+                0xffc0_0000,
+            ],
+        ] {
+            let mut e = Engine::new_untyped_for_test();
+            stand_ins(&mut e);
+            sol_globals(&mut e);
+            let seg = e.mem.alloc(0x44);
+            engine_core::units::crt::set_x87_control_word(&mut e, word);
+            solution::set_weights(&mut e, Ptr::new(seg), f32::from_bits(expected[0]));
+            engine_core::units::crt::set_x87_control_word(&mut e, OTHER_THREADS);
+            assert_eq!(
+                [0, 4, 8, 12, 16].map(|o| e.mem.u32(seg + o)),
+                expected,
+                "{word:#06x}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -25262,6 +25307,37 @@ fn sol_current_last() {
 }
 
 #[test]
+fn sol_curve_sum_nan_sign() {
+    // GOG 006e9000_8. FADDP selects the positive NaN on a significand tie.
+    for word in [MAIN_THREAD, OTHER_THREADS] {
+        for (weights, values, expected) in [
+            (
+                [0xffff_ffff, 0x8000_0000, 0x7fff_ffff, ONE],
+                [MINUS_ONE, 0x3fc0_0000, HALF, 0x7fc0_0000],
+                0x7fff_ffff,
+            ),
+            // FMUL reads each value from memory: the quiet weight wins over its signalling NaN.
+            ([0x7fc0_0000; 4], [0x7f80_0001; 4], 0x7fc0_0000),
+        ] {
+            let mut e = Engine::new_untyped_for_test();
+            let seg = e.mem.alloc(0x44);
+            for (i, weight) in (1u32..).zip(weights) {
+                e.mem.set_u32(seg + 4 * i, weight);
+            }
+            let [start, end, st, et] = values.map(|v| {
+                let a = e.mem.alloc(4);
+                e.mem.set_u32(a, v);
+                Ptr::new(a)
+            });
+            engine_core::units::crt::set_x87_control_word(&mut e, word);
+            let result = solution::curve_sum(&mut e, Ptr::new(seg), start, end, st, et);
+            engine_core::units::crt::set_x87_control_word(&mut e, OTHER_THREADS);
+            assert_eq!(result.to_bits(), expected, "{word:#06x} {weights:08x?}");
+        }
+    }
+}
+
+#[test]
 fn sol_curve_sum() {
     Diff::new(entry!(
         0x006e_9000,
@@ -25284,7 +25360,7 @@ fn sol_curve_sum() {
         stand_ins(e);
         let seg = e.mem.alloc(0x44);
         for i in 0..4 {
-            e.mem.set_u32(seg + 4 * i as u32, bits(case, i));
+            e.mem.set_u32(seg + 4 + 4 * i as u32, bits(case, i));
         }
         let mut values = [0u32; 4];
         for (i, v) in values.iter_mut().enumerate() {
@@ -44401,9 +44477,7 @@ fn util_query_circumcenter() {
         .common()
         .by(base)
         .plain(0x0069_7290)
-        // The translation computes in plain `f64`, so under the main thread's 24-bit word it parts
-        // from the exe by more than a ulp in the extreme cases (a `MAIN_WORD_DIFFERS` function):
-        // run under the other threads' word only.
+        // Keep this extreme-value sweep separate from the two-word generated mesh comparison.
         .control_words(&[OTHER_THREADS])
         .inputs(&inputs(&[&P3, &[Input::Of(TRIANGLES)]]))
         .max_cases(256)
@@ -44425,6 +44499,7 @@ fn util_query_circumcenter() {
 #[test]
 fn util_query_circumcenter_flat() {
     for base in BY_THREAD {
+        // A fixed mesh avoids the extreme vertex coordinates in the sweep below.
         Diff::new(entry!(
             0x0069_7440,
             pathing::navmesh_util_query::fn_00697440(Ptr<_>, u16, Ptr)
@@ -44432,7 +44507,24 @@ fn util_query_circumcenter_flat() {
         .common()
         .by(base)
         .plain(0x0069_7440)
-        // As `00697290`: the translation is plain `f64`, run under the other threads' word only.
+        .control_words(&[MAIN_THREAD])
+        .inputs(&[Input::Of(TRIANGLES)])
+        .setup(|e, case| {
+            let w = world(e);
+            util_query_data(e);
+            let out = e.mem.alloc(0xc);
+            vec![w.mesh, case.word(0), out]
+        })
+        .run()
+        .assert_same();
+        Diff::new(entry!(
+            0x0069_7440,
+            pathing::navmesh_util_query::fn_00697440(Ptr<_>, u16, Ptr)
+        ))
+        .common()
+        .by(base)
+        .plain(0x0069_7440)
+        // Keep the extreme-value sweep on the other threads’ word.
         .control_words(&[OTHER_THREADS])
         .inputs(&inputs(&[&P3, &[Input::Of(TRIANGLES)]]))
         .max_cases(256)
@@ -53366,15 +53458,17 @@ fn smoother_queue_push() {
         .inputs(&[Input::Of(&[
             0x3f00_0000,
             0x3f80_0000,
+            0x3fa0_0000,
             0x4000_0000,
             0x4120_0000,
         ])])
         .setup(|e, case| {
             stand_ins(e);
             let queue = e.mem.alloc(0x54);
-            e.mem.set_u32(queue, 0x4120_0000);
-            let a = search_node(e, 0x3f00_0000, 0, 0, 0, &[]);
-            let b = search_node(e, 0x4000_0000, 0, 0, 0, &[]);
+            // With a scale of 19, keys in [1, 2) share bucket 1.
+            e.mem.set_f32(queue, 19.0);
+            let a = search_node(e, ONE, 0, 0, 0, &[]);
+            let b = search_node(e, 1.5f32.to_bits(), 0, 0, 0, &[]);
             queue_chain(e, queue + 4 + 4, &[a, b]);
             let node = search_node(e, case.word(0), 0, 0, 0, &[]);
             vec![queue, node]
@@ -58523,7 +58617,8 @@ fn navmesh_search_constants(e: &mut Engine) {
     e.mem.set_f32(0x0101_e570, 4.0);
     e.mem.set_f32(0x0102_b3c8, std::f32::consts::PI);
     e.mem.set_f32(0x0106_b648, -std::f32::consts::PI);
-    e.mem.set_u64(0x0101_ff40, std::f64::consts::PI.to_bits());
+    // 006a77bd and 006a77c9 use the same widened single-precision value.
+    e.mem.set_f64(0x0101_ff40, f64::from(std::f32::consts::PI));
     e.mem.set_u64(0x0101_1588, 0.5f64.to_bits());
     e.mem.set_u64(0x0102_90b0, 0.25f64.to_bits());
     e.mem.set_u64(0x0101_2060, 0f64.to_bits());
@@ -58802,28 +58897,25 @@ fn navmesh_search_queue_add_node_keeps_the_bucket_sorted() {
         navmesh_search::queue_add_node(Ptr<_>, Ptr<_>)
     ))
     .common()
-    .inputs(&[
-        Input::Of(&[0, 1, 2, 3]),
-        Input::F32Swept(ONE),
-        Input::F32Swept(TWO),
-    ])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4]), Input::F32Swept(TWO)])
     .setup(|e, case| {
         stand_ins(e);
         let queue = e.mem.alloc(0x54);
         e.mem.set_f32(queue, 100.0);
-        // A list of two nodes in bucket 2 (fitness 10 and 20).
+        // A list of two nodes in bucket 2 (fitness 12 and 14).
         let low = e.mem.alloc(0x3c);
         let high = e.mem.alloc(0x3c);
-        e.mem.set_f32(low, 10.0);
-        e.mem.set_f32(high, 20.0);
+        e.mem.set_f32(low, 12.0);
+        e.mem.set_f32(high, 14.0);
         e.mem.set_u32(queue + 4 + 4 * 2, low);
         e.mem.set_u32(low + 0x30, high);
         e.mem.set_u32(high + 0x2c, low + 0x30);
         let node = e.mem.alloc(0x3c);
-        e.mem.set_f32(node, case.f32(1));
-        e.mem.set_f32(node + 4, case.f32(2));
-        // Bucket 2 when the fitness is 10 to 14.9: variants 0 and 1 land there.
-        if case.word(0) == 1 {
+        e.mem.set_f32(node + 4, case.f32(1));
+        // Variant 1 ties the high key. Variant 4 falls between the keys.
+        if case.word(0) == 4 {
+            e.mem.set_f32(node, 11.0);
+        } else if case.word(0) == 1 {
             e.mem.set_f32(node, 12.0);
         } else if case.word(0) == 0 {
             e.mem.set_f32(node, 14.0);
@@ -59355,10 +59447,20 @@ fn navmesh_search_get_node_connections_expands_edges() {
             e.mem.set_f32(a[0], value);
             Ret::default()
         });
-        e.register(0x004b_13c0, |_, _| ret_f(0.5));
-        e.register(0x0040_8860, |_, a| ret(a[0] & 0x7fff_ffff));
+        e.register(0x004b_13c0, |e, a| {
+            let x = e.mem.f32(a[0]);
+            let y = e.mem.f32(a[0] + 4);
+            ret_f(f64::from(x.atan2(y)))
+        });
+        e.register(0x0040_8860, |_, a| {
+            ret_f(f64::from(f32::from_bits(a[0]).abs()))
+        });
         let variant = case.word(0);
         let search = e.mem.alloc(0x20a4);
+        if variant == 15 {
+            point_at(e, search + 0x2064, [0, TEN, 0]);
+            point_at(e, search + 0x2078, [ONE, 0, 0]);
+        }
         let request = e.mem.alloc(0xb0);
         e.mem.set_u32(search + 0x2058, request);
         let node = e.mem.alloc(0x3c);
@@ -59609,3 +59711,42 @@ mod path_messages;
 mod unplaced_a_011;
 #[path = "typed_pathing/unplaced_a_012.rs"]
 mod unplaced_a_012;
+
+#[test]
+fn random_in_triangle_scratch_draws() {
+    let run = |rewrite: bool| {
+        let mut e = Engine::new_untyped_for_test();
+        stand_ins(&mut e);
+        circle_globals(&mut e);
+        let draws = [0.75, 0.75, 0.25, 0.5];
+        let at = Cell::new(0usize);
+        e.register_double(0x005c_5420, move |_, _| {
+            let v = draws[at.get()];
+            at.set(at.get() + 1);
+            ret_f(v)
+        });
+        let a = fixed_point3(&mut e, 0, 0, 0);
+        let b = fixed_point3(&mut e, ONE, 0, 0);
+        let c = fixed_point3(&mut e, 0, ONE, 0);
+        let out = e.mem.alloc(12);
+        let base = e.with_stack(0x44, |_, p| p.addr());
+        e.mem.store_log_begin(0, 0);
+        if rewrite {
+            circle::random_in_triangle(
+                &mut e,
+                Ptr::new(out),
+                Ptr::new(a),
+                Ptr::new(b),
+                Ptr::new(c),
+            );
+        } else {
+            e.call(0x006b_bad0, &[out, a, b, c]);
+        }
+        e.mem
+            .store_log_end()
+            .into_iter()
+            .filter(|(at, _)| *at == base + 0x40 || *at == base + 0x24)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(run(false), run(true));
+}

@@ -39,7 +39,7 @@ const DEALLOCATE: u32 = 0x0040_1030;
 /// getter `006815c0` (the node's own address), the next node `00726070`,
 /// the head removal `0063f7b0`, the value removal `00905330`
 /// (thiscall(&value)), the membership test `005f65d0` (thiscall(&value),
-/// bool), the append `005ae3d0` (thiscall(&value)), the item set
+/// bool), the prepend `005ae3d0` (thiscall(&value)), the item set
 /// `00726c60` (thiscall(&value)) and the count `005ae380`.
 #[cfg(test)]
 const LIST_IS_EMPTY: u32 = 0x0082_56d0;
@@ -50,7 +50,7 @@ const LIST_NEXT: u32 = 0x0072_6070;
 const LIST_REMOVE_HEAD: u32 = 0x0063_f7b0;
 const LIST_REMOVE_VALUE: u32 = 0x0090_5330;
 const LIST_CONTAINS: u32 = 0x005f_65d0;
-const LIST_APPEND: u32 = 0x005a_e3d0;
+const LIST_PREPEND: u32 = 0x005a_e3d0;
 const LIST_SET_ITEM: u32 = 0x0072_6c60;
 const LIST_COUNT: u32 = 0x005a_e380;
 /// `TESPackage`'s target (`00671d10`) and location (`0055b980`) getters;
@@ -343,7 +343,7 @@ pub fn flee_package_get_closest_avoided_ref(e: &mut Engine, this: Ptr, reference
 
 // Translated from 009f1310 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `FleePackage::AddAvoidedRef` (Xbox PDB; thiscall(`reference`), `RET 4`):
-/// appends the reference to the avoid list (`005ae3d0`) unless it is there
+/// prepends the reference to the avoid list (`005ae3d0`) unless it is there
 /// (`005f65d0`); both get the address of the stack argument.
 pub fn flee_package_add_avoided_ref(e: &mut Engine, this: Ptr, reference: u32) {
     e.with_stack(4, |e, slot| {
@@ -352,7 +352,7 @@ pub fn flee_package_add_avoided_ref(e: &mut Engine, this: Ptr, reference: u32) {
             .call(LIST_CONTAINS, &args![field(this, AVOID_LIST), slot])
             .bool()
         {
-            e.call(LIST_APPEND, &args![field(this, AVOID_LIST), slot]);
+            e.call(LIST_PREPEND, &args![field(this, AVOID_LIST), slot]);
         }
     });
 }
@@ -836,7 +836,7 @@ fn check_load_block(e: &mut Engine, start: u32, length: u16) {
 /// `FleePackage::LoadGame` (Xbox PDB; the old format; thiscall): the
 /// `TESPackage` part (`00679340`); with save-game blocks the header (a
 /// wrong one printed) and the block length; the avoided references' ids
-/// (a 16-bit count, each appended as read), the `pRefFleeTo` and
+/// (a 16-bit count, each prepended as read), the `pRefFleeTo` and
 /// `pTeleportDoor` ids, the fields [`fn_009f1b70`] writes (`busehorse`
 /// from version 0x71); with blocks the buffer position is checked.
 pub fn flee_package_load_game(e: &mut Engine, this: Ptr) {
@@ -892,7 +892,7 @@ pub fn flee_package_load_game(e: &mut Engine, this: Ptr) {
             let id = e.mem.u32(read);
             let slot = ebp - 0x3c;
             e.mem.set_u32(slot, id);
-            e.call(LIST_APPEND, &args![field(this, AVOID_LIST), slot]);
+            e.call(LIST_PREPEND, &args![field(this, AVOID_LIST), slot]);
             index += 1;
         }
         for (slot, offset) in [(ebp - 0x10, REF_FLEE_TO), (ebp - 0x14, TELEPORT_DOOR)] {
@@ -1015,7 +1015,7 @@ pub fn flee_package_save_game(e: &mut Engine, this: Ptr, buffer: Ptr) {
 /// what [`flee_package_save_game`] writes, in its order: the `TESPackage`
 /// part (`006798c0`), the fields (`00864980`), the door and flee-to ids
 /// (`008648e0`), and the avoided ids (`00864a60` of them, each read into a
-/// cleared stack word and appended).
+/// cleared stack word and prepended).
 pub fn flee_package_load_game_ov2(e: &mut Engine, this: Ptr, buffer: Ptr) {
     e.call(0x0067_98c0, &args![this, buffer]);
     for (offset, size) in [
@@ -1038,7 +1038,7 @@ pub fn flee_package_load_game_ov2(e: &mut Engine, this: Ptr, buffer: Ptr) {
         while index < count {
             e.mem.set_u32(slot.addr(), 0);
             e.call(0x0086_48e0, &args![buffer, slot]);
-            e.call(LIST_APPEND, &args![field(this, AVOID_LIST), slot]);
+            e.call(LIST_PREPEND, &args![field(this, AVOID_LIST), slot]);
             index += 1;
         }
     });
@@ -1125,7 +1125,7 @@ mod tests {
 
     /// `BSSimpleList` doubles over `{item, next}` nodes: empty when both
     /// words are 0; the head removal moves the next node into the head;
-    /// the append fills the first empty item or adds a node.
+    /// insertion moves the old head into a new node.
     fn lists(e: &mut Engine) {
         e.register(LIST_IS_EMPTY, |e, a| {
             u32::from(e.mem.u32(a[0]) == 0 && e.mem.u32(a[0] + 4) == 0).into_ret()
@@ -1143,18 +1143,18 @@ mod tests {
             e.mem.set_u32(a[0] + 4, after);
             Ret::default()
         });
-        e.register(LIST_APPEND, |e, a| {
-            let value = e.mem.u32(a[1]);
-            let mut node = a[0];
-            if e.mem.u32(node) != 0 {
-                while e.mem.u32(node + 4) != 0 {
-                    node = e.mem.u32(node + 4);
+        e.register(LIST_PREPEND, |e, a| {
+            let head = a[0];
+            let item = e.mem.u32(a[1]);
+            if item != 0 {
+                if e.mem.u32(head) != 0 {
+                    let node = e.mem.alloc(8);
+                    let old = e.mem.u64(head);
+                    e.mem.set_u64(node, old);
+                    e.mem.set_u32(head + 4, node);
                 }
-                let fresh = e.mem.alloc(8);
-                e.mem.set_u32(node + 4, fresh);
-                node = fresh;
+                e.mem.set_u32(head, item);
             }
-            e.mem.set_u32(node, value);
             Ret::default()
         });
         e.register(LIST_COUNT, |e, a| {
@@ -1170,10 +1170,10 @@ mod tests {
 
     fn package(e: &mut Engine, avoided: &[u32]) -> Ptr {
         let this: Ptr = Ptr::new(e.mem.alloc(0xb0));
-        for reference in avoided {
+        for reference in avoided.iter().rev() {
             e.with_stack(4, |e, slot| {
                 e.mem.set_u32(slot.addr(), *reference);
-                e.call(LIST_APPEND, &args![field(this, AVOID_LIST), slot]);
+                e.call(LIST_PREPEND, &args![field(this, AVOID_LIST), slot]);
             });
         }
         this
@@ -1295,17 +1295,10 @@ mod tests {
         e.call(0x009f_1310, &args![this, 0x11u32]);
         e.call(0x009f_1310, &args![this, 0x22u32]);
         e.call(0x009f_1310, &args![this, 0x11u32]);
-        assert_eq!(avoided(&e, this), vec![0x11, 0x22]);
+        assert_eq!(avoided(&e, this), vec![0x22, 0x11]);
 
         // Dropping the target's reference moves the target to the head.
-        quiet(
-            &mut e,
-            &[
-                LIST_REMOVE_VALUE,
-                SET_TARGET_REFERENCE,
-                SET_LOCATION_REFERENCE,
-            ],
-        );
+        quiet(&mut e, &[SET_TARGET_REFERENCE, SET_LOCATION_REFERENCE]);
         e.register(PACKAGE_TARGET, |_, _| word(0x0c00_0000));
         e.register(GET_TARGET_REFERENCE, |_, _| word(0x22));
         e.register(PACKAGE_LOCATION, |_, _| word(0x0c10_0000));
@@ -1625,7 +1618,7 @@ mod tests {
         e.call_log = Some(vec![]);
         e.call(0x009f_1e80, &args![this]);
         let log = e.call_log.take().unwrap();
-        assert_eq!(avoided(&e, this), vec![0x100, 0x101]);
+        assert_eq!(avoided(&e, this), vec![0x101, 0x100]);
         assert_eq!(e.mem.u32(field(this, REF_FLEE_TO)), 0x102);
         assert_eq!(e.mem.u32(field(this, TELEPORT_DOOR)), 0x103);
         let loaded: Vec<_> = calls(&log, LOAD_DATA_OLD)
@@ -1705,6 +1698,6 @@ mod tests {
         e.call(0x009f_24d0, &args![this, 0x0b00_0000u32]);
         assert_eq!(e.mem.u32(field(this, TELEPORT_DOOR)), 0x50);
         assert_eq!(e.mem.u32(field(this, REF_FLEE_TO)), 0x51);
-        assert_eq!(avoided(&e, this), vec![0x52, 0x53]);
+        assert_eq!(avoided(&e, this), vec![0x53, 0x52]);
     }
 }

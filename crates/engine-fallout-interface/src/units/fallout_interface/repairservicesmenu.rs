@@ -79,8 +79,8 @@ const LIST_BOX_FILL_00719EF0: u32 = 0x0071_9ef0;
 /// `ItemChange` methods (`thiscall`): `GetItemHealth` (`RET 4`, `ST0`), `GetWorn` (`RET 4`),
 /// `HasModEffectActive` (`RET 4`), `GetIconOne` (`RET 4`), `GetScript` (`004bde40`), the
 /// form (`0044ddc0`), the extra data lists (`00559450`), the list node's item slot
-/// (`006815c0`), `006317a0` (`RET 4`: a tile list's element), `005ae3d0` (`RET 4`: an
-/// append), `00905330` (`RET 4`: a removal).
+/// (`006815c0`), `006317a0` (`RET 4`: a tile list's element), `005ae3d0` (`RET 4`: a
+/// prepend), `00905330` (`RET 4`: a removal).
 const GET_ITEM_HEALTH: u32 = 0x004b_cdb0;
 const GET_WORN: u32 = 0x004b_ddd0;
 const HAS_MOD_EFFECT_ACTIVE: u32 = 0x004b_da70;
@@ -93,7 +93,7 @@ const WORD_AT_ZERO: u32 = 0x0055_9450;
 #[cfg(test)]
 const NODE_SELF: u32 = 0x0068_15c0;
 const LIST_ELEMENT_006317A0: u32 = 0x0063_17a0;
-const LIST_APPEND_005AE3D0: u32 = 0x005a_e3d0;
+const LIST_PREPEND_005AE3D0: u32 = 0x005a_e3d0;
 const LIST_REMOVE_00905330: u32 = 0x0090_5330;
 /// `ExtraDataList` methods (see `repairmenu.cpp`'s `RepairItem`).
 const EXTRA_LIST_CONSTRUCT: u32 = 0x0041_0360;
@@ -815,7 +815,7 @@ pub fn repair_services_menu_repair_item(e: &mut Engine, this: Ptr, item: u32) {
         if !stacked {
             if count > 1 {
                 let lists = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, entry));
-                e.call(LIST_APPEND_005AE3D0, &args![lists, new_slot]);
+                e.call(LIST_PREPEND_005AE3D0, &args![lists, new_slot]);
             } else {
                 let old = e.mem.u32(old_slot);
                 e.call(EXTRA_SET_HEALTH, &args![old, x87_quiet_bits(fraction)]);

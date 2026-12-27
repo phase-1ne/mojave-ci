@@ -117,29 +117,8 @@ pub fn run(mut command: Command, what: &str, on_line: fn(&str)) -> i32 {
     status
 }
 
-/// Sends what `pipe` gives to the window, a piece at a time as it comes, and each whole line to
-/// `on_line`.
-fn forward(mut pipe: Box<dyn Read + Send>, on_line: fn(&str)) {
-    let mut buffer = [0u8; 4096];
-    let mut line = Vec::new();
-    loop {
-        let n = match pipe.read(&mut buffer) {
-            Ok(0) | Err(_) => break,
-            Ok(n) => n,
-        };
-        session::send(Event::Output(
-            String::from_utf8_lossy(&buffer[..n]).into_owned(),
-        ));
-        for &b in &buffer[..n] {
-            if b == b'\n' {
-                on_line(&String::from_utf8_lossy(&line));
-                line.clear();
-            } else {
-                line.push(b);
-            }
-        }
-    }
-}
+mod output;
+use output::forward;
 
 #[cfg(test)]
 mod tests {

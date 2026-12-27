@@ -13,7 +13,7 @@
 use super::{keyframe, morph, FAMILY};
 use crate::native::{float_precision, Real};
 use engine_core::ptr::Ptr;
-use engine_core::x87::x87_step;
+use engine_core::x87::{x87_load32, x87_m32, x87_step};
 use engine_core::{args, typed_call, Engine};
 
 /// The node's `GetAnimationData` slot (+0x100) and its own function there (`006629f0`, typed in
@@ -370,16 +370,17 @@ fn modifier(e: &mut Engine, node: u32, index: i32) -> f32 {
 }
 
 // Typed from 00653d70
-/// `cdecl(a, b, below, above)`: `b - a` (the exe's `a * -1.0 + b`, exact as one subtraction)
-/// split: below zero (or a NaN) negated into `below` with 0 in `above`, else 0 in `below` and the
-/// difference in `above`.
+/// Split `b - a` into a magnitude below zero and one above. Both negations
+/// are x87 multiplies by -1, which preserve the sign of a NaN. The exe
+/// loads `a` with FLD but reads `b` directly from memory with FADD.
 pub fn split_pair(e: &mut Engine, a: f32, b: f32, below: u32, above: u32) {
-    let difference = b + -a;
+    let difference = (x87_step(x87_load32(a.to_bits())) * -1.0 + x87_m32(b.to_bits())).single();
     if difference >= 0.0 {
         e.mem.set_f32(below, 0.0);
         e.mem.set_f32(above, difference);
     } else {
-        e.mem.set_f32(below, -difference);
+        let magnitude = (x87_step(x87_load32(difference.to_bits())) * -1.0).single();
+        e.mem.set_f32(below, magnitude);
         e.mem.set_f32(above, 0.0);
     }
 }
@@ -858,7 +859,7 @@ pub fn morph_pass(e: &mut Engine, this: Ptr, force: u8) {
         let local = |offset: u32| frame.addr() + 0x70 - offset;
         let context = local(0x24);
         // The context's cursor constructed in place (`00534550` -> `00540720`: two words and a byte
-        // zeroed: no call, so no seam is lost; neither address is an extender hook).
+        // zeroed, with no call; neither address is in `overridable.tsv`).
         e.mem.set_u32(context + 4, 0);
         e.mem.set_u32(context + 8, 0);
         e.mem.set_u8(context + 0xc, 0);
@@ -1028,6 +1029,7 @@ pub fn morph_pass(e: &mut Engine, this: Ptr, force: u8) {
                     all_applied = true;
                 }
             }
+            let mut reset = false;
             let animation = animation_data(e, node);
             if e.vcall(animation, 0xd4, &[]).bool() {
                 if !all_applied && modifier(e, node, 0) > 0.0 {
@@ -1038,19 +1040,11 @@ pub fn morph_pass(e: &mut Engine, this: Ptr, force: u8) {
                 }
             } else if !base_applied {
                 let far = setting(e, at::FAR_SETTING);
-                let outside = if single {
+                reset = if single {
                     beyond::<f32>(distance, far, ten)
                 } else {
                     beyond::<f64>(distance, far, ten)
                 };
-                if outside {
-                    let animation = animation_data(e, node);
-                    e.vcall(
-                        animation,
-                        0xb4,
-                        &args![0.0f32, 1u32, 1u32, 1u32, 1u32, 0u32],
-                    );
-                }
             }
             if !sink.ops.is_empty() {
                 match mode {
@@ -1065,6 +1059,14 @@ pub fn morph_pass(e: &mut Engine, this: Ptr, force: u8) {
                     }
                     skip::Mode::Plain => {}
                 }
+            }
+            if reset {
+                let animation = animation_data(e, node);
+                e.vcall(
+                    animation,
+                    0xb4,
+                    &args![0.0f32, 1u32, 1u32, 1u32, 1u32, 0u32],
+                );
             }
             NOTES.with(|n| *n.borrow_mut() = std::mem::take(&mut sink.ops));
             let data = typed_call!(

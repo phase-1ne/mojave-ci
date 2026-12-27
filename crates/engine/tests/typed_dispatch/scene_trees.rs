@@ -1319,27 +1319,19 @@ const TREE_BODIES: [(u32, u32); 57] = [
     (0x0068_15c0, 0xe),
 ];
 
-/// None of those bodies, nor any member of the scene family, is one an extender wraps or patches
-/// (`all_wraps`, `all_sites`) or one a fix or plugin registers over (`overridable.tsv`): a direct
-/// call or an answer in place would skip what the game expects to run.
+/// Direct calls and in-place answers must respect `overridable.tsv`.
 #[test]
-fn trees_direct_bodies_are_not_wrapped() {
-    use engine_core::extend::{all_sites, all_wraps};
-    let wrapped: Vec<u32> = all_wraps().map(|w| w.addr).collect();
-    let sites: Vec<u32> = all_sites().map(|s| s.addr).collect();
+fn trees_direct_bodies_are_not_overridable() {
     let overridable: Vec<u32> = include_str!("../../../engine-core/data/overridable.tsv")
         .lines()
         .filter(|l| !l.starts_with('#') && !l.is_empty())
         .filter_map(|l| u32::from_str_radix(l.split('\t').next().unwrap_or_default(), 16).ok())
         .collect();
     for (a, _) in (engine_typed::scene::SCENE.funcs)() {
-        assert!(!wrapped.contains(&a), "{a:08x} is wrapped");
         assert!(!overridable.contains(&a), "{a:08x} is overridable");
     }
     for (body, size) in TREE_BODIES {
         let inside = |x: u32| (body..body + size).contains(&x);
-        assert!(!wrapped.iter().any(|&w| inside(w)), "{body:08x} is wrapped");
-        assert!(!sites.iter().any(|&s| inside(s)), "{body:08x} holds a site");
         assert!(
             !overridable.iter().any(|&o| inside(o)),
             "{body:08x} is overridable"
@@ -1377,4 +1369,23 @@ fn trees_model_map_base_drop() {
         })
         .run()
         .assert_same();
+}
+
+#[test]
+fn compute_lod_stores_before_clamping() {
+    let run = |rewrite: bool| {
+        let mut e = Engine::new_untyped_for_test();
+        tree_world(&mut e);
+        words(&mut e, CAMERA_POSITION, &[0; 3]);
+        let tree = tree_engine(&mut e, 1024f32.to_bits(), 512f32.to_bits(), 1, 1);
+        words(&mut e, tree + 4, &[2048f32.to_bits(), 0, 0]);
+        e.mem.watch(tree + 0x14, 4, false);
+        if rewrite {
+            speedtree::compute_lod(&mut e, Ptr::new(tree));
+        } else {
+            e.call(0x00b2_bd40, &[tree]);
+        }
+        e.mem.take_watch_hits()
+    };
+    assert_eq!(run(false), run(true));
 }

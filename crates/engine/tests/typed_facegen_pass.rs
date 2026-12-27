@@ -493,9 +493,39 @@ fn facegen_animation_modifier_weight() {
     .assert_same();
 }
 #[test]
+fn facegen_split_pair_nan_operands() {
+    // GOG 00653d70. A loaded signalling NaN is quiet before the sum,
+    // but a signalling memory operand loses to a quiet NaN.
+    use engine_core::typed::diff::{MAIN_THREAD, OTHER_THREADS};
+    for word in [MAIN_THREAD, OTHER_THREADS] {
+        let mut e = Engine::new_untyped_for_test();
+        let out = e.mem.alloc(8);
+        engine_core::units::crt::set_x87_control_word(&mut e, word);
+        for (a, b, expected) in [
+            (0x7fc0_0000, 0x3fc0_0000, 0x7fc0_0000),
+            (0xffc0_0000, 0x3fc0_0000, 0xffc0_0000),
+            (0x7f80_0123, 0xffc0_0000, 0x7fc0_0123),
+            (0xffc0_0000, 0x7f80_0123, 0xffc0_0000),
+            (0xffc0_0000, 0x7fc0_0000, 0x7fc0_0000),
+            (0x7f80_0000, 0x7f80_0000, 0xffc0_0000),
+        ] {
+            e.mem.set_u32(out + 4, u32::MAX);
+            apply::split_pair(&mut e, f32::from_bits(a), f32::from_bits(b), out, out + 4);
+            assert_eq!(
+                [e.mem.u32(out), e.mem.u32(out + 4)],
+                [expected, 0],
+                "{word:#06x} {a:08x} {b:08x}"
+            );
+        }
+        apply::split_pair(&mut e, 0.0, -0.0, out, out + 4);
+        assert_eq!([e.mem.u32(out), e.mem.u32(out + 4)], [0, 0x8000_0000]);
+        engine_core::units::crt::set_x87_control_word(&mut e, OTHER_THREADS);
+    }
+}
+
+#[test]
 fn facegen_split_pair() {
     Diff::new(entry!(0x0065_3d70, apply::split_pair(f32, f32, u32, u32)))
-        .common()
         .inputs(&[Input::F32, Input::F32])
         .float_sweep(256)
         .setup(|e, case: &Case| {
@@ -974,4 +1004,30 @@ fn facegen_skip_gives_the_same_vertices() {
         (Nothing, Some(One)),
     ];
     run(&past, listed.len() + 41);
+}
+
+#[test]
+fn morph_pass_forced_copy_precedes_reset() {
+    let run = |rewrite: bool| {
+        let mut e = if rewrite {
+            Engine::new()
+        } else {
+            Engine::new_untyped_for_test()
+        };
+        let (n, data, geometries) = head(&mut e);
+        e.mem.set_u32(CHILDREN, 1);
+        frame(&mut e, n, data, &geometries, Change::Nothing);
+        e.mem.set_f32(NODE_POSITION, 5000.0);
+        e.mem.set_u32(MARKS, 0);
+        e.mem.set_u32(RESETS, 0);
+        e.register(D_RESET, |e, _| {
+            e.mem.set_u32(RESETS, 1 + e.mem.u32(MARKS));
+            ret(0)
+        });
+        e.call(0x0066_3050, &[n, 1]);
+        e.mem.u32(RESETS)
+    };
+    let expected = run(false);
+    assert!(expected > 1);
+    assert_eq!(expected, run(true));
 }

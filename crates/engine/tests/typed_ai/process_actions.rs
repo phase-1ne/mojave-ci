@@ -651,6 +651,15 @@ fn high_process_can_set_default_head_track_target_paths() {
             Set8(Member(0, 0x415), Zero),
             Set8(Member(0, 0x414), Zero),
             Set8(Member(0, 0x413), Bits(1)),
+        ], &[
+            Arguments(&[At(0)]),
+            Region(0, 0x416),
+            Set32(Member(0, 0x410), Zero),
+            Set8(Member(0, 0x414), Zero),
+            Set8(Member(0, 0x415), Zero),
+            Slot(0, 0x264, &[Bits(0xbf80_0000)]),
+            Set32(Global(0x0101_2060), Zero),
+            Set32(Global(0x0101_2064), Zero),
         ]],
         true,
     )
@@ -701,7 +710,133 @@ fn high_process_get_current_head_track_type_string_paths() {
 
 #[test]
 fn middle_high_process_get_target_for_package_paths() {
-    Diff::new(entry!(0x0091_ab30, process_actions::middle_high_process_get_target_for_package(Ptr, u32, u32) -> u32)).family(&LEAVES).with_paths(&[&[Arguments(&[At(0), Zero, Zero]), Region(0,4), Slot(0,0x22c, &[Zero]), Answer(0x0041_ca90, &[Bits(1)]), Answer(0x0067_8ec0, &[Bits(1)]), Answer(0x0067_80e0, &[Sample(6)])], &[Arguments(&[At(0), Zero, Zero]), Region(0,4), Slot(0,0x22c, &[Zero]), Answer(0x0041_ca90, &[Bits(1)]), Answer(0x0067_8ec0, &[Zero])], &[Arguments(&[At(0), Zero, Zero]), Region(0,0x44), Set32(Member(0,0x40),Zero), Slot(0,0x22c, &[Zero]), Answer(0x0041_ca90, &[Bits(0xd)]), Answer(0x008d_0430, &[Zero]), Answer(0x009f_2d40, &[Sample(10)])], &[Arguments(&[At(0), Zero, Bits(4)]), Region(0,0x44), Set32(Member(0,0x40),Zero), Slot(0,0x22c, &[Zero]), Answer(0x0041_ca90, &[Bits(0xd)]), Answer(0x009f_2d40, &[Sample(10)])], &[Arguments(&[At(0), Zero, Zero]), Region(0,0x44), Set32(Member(0,0x40),Zero), Slot(0,0x22c, &[Zero]), Answer(0x0041_ca90, &[Bits(0xd)]), Answer(0x008d_0430, &[Bits(1)]), Answer(0x009f_3390, &[Sample(8)]), Answer(0x009f_2d40, &[Sample(10)])], &[Arguments(&[At(0), Zero, Zero]), Region(0,0x44), Set32(Member(0,0x40),Bits(1)), Slot(0,0x22c, &[Zero]), Answer(0x0041_ca90, &[Bits(0xd)]), Answer(0x008d_0430, &[Bits(1)]), Answer(0x009f_3390, &[Sample(8)])], &[Arguments(&[At(0), Zero, At(2)]), Region(0,4), Region(2,0x34), Slot(0,0x22c, &[Zero]), Answer(0x0041_ca90, &[Bits(0xf)]), Answer(0x0068_0020, &[Zero])], &[Arguments(&[At(0), Zero, At(2)]), Region(0,4), Region(2,0x34), Slot(0,0x22c, &[Zero]), Answer(0x0041_ca90, &[Bits(0xf)]), Answer(0x0068_0020, &[Bits(0x0200_0000)]), Answer(0x0091_ae00, &[Sample(13)])], &[Arguments(&[At(0), Zero, Bits(0x3432_0000)]), Region(0,4), Slot(0,0x22c, &[Zero]), Answer(0x0041_ca90, &[Bits(0x1c)]), Answer(0x008d_80e0, &[Sample(14)])], &[Arguments(&[At(0), Zero, At(2)]), Region(0,4), Region(2,0x34), Slot(0,0x22c, &[Zero]), Answer(0x0041_ca90, &[Bits(0x8000_001c)]), Answer(0x0091_ae00, &[Sample(15)])]], false).run().assert_same();
+    Diff::new(entry!(
+        0x0091_ab30,
+        process_actions::middle_high_process_get_target_for_package(Ptr, u32, u32) -> u32
+    ))
+    .family(&LEAVES)
+    .with_paths(
+        &[
+            &[
+                Arguments(&[At(0), Zero, Zero]),
+                Region(0, 4),
+                Slot(0, 0x22c, &[Zero]),
+                Answer(0x0041_ca90, &[Bits(1)]),
+                Answer(0x0067_8ec0, &[Bits(1)]),
+                Answer(0x0067_80e0, &[Sample(6)]),
+            ],
+            &[
+                Arguments(&[At(0), Zero, Zero]),
+                Region(0, 4),
+                Slot(0, 0x22c, &[Zero]),
+                Answer(0x0041_ca90, &[Bits(1)]),
+                Answer(0x0067_8ec0, &[Zero]),
+            ],
+            &[
+                Arguments(&[At(0), Zero, Zero]),
+                Region(0, 0x44),
+                Set32(Member(0, 0x40), Zero),
+                Slot(0, 0x22c, &[Zero]),
+                Answer(0x0041_ca90, &[Bits(0xd)]),
+                Answer(0x008d_0430, &[Zero]),
+                Answer(0x009f_2d40, &[Sample(10)]),
+            ],
+            &[
+                Arguments(&[At(0), Zero, Bits(4)]),
+                Region(0, 0x44),
+                Set32(Member(0, 0x40), Zero),
+                Slot(0, 0x22c, &[Zero]),
+                Answer(0x0041_ca90, &[Bits(0xd)]),
+                Answer(0x009f_2d40, &[Sample(10)]),
+            ],
+            &[
+                Arguments(&[At(0), Zero, Zero]),
+                Region(0, 0x44),
+                Set32(Member(0, 0x40), Zero),
+                Slot(0, 0x22c, &[Zero]),
+                Answer(0x0041_ca90, &[Bits(0xd)]),
+                Answer(0x008d_0430, &[Bits(1)]),
+                Answer(0x009f_3390, &[Sample(8)]),
+                Answer(0x009f_2d40, &[Sample(10)]),
+            ],
+            &[
+                Arguments(&[At(0), Zero, Zero]),
+                Region(0, 0x44),
+                Set32(Member(0, 0x40), Bits(1)),
+                Slot(0, 0x22c, &[Zero]),
+                Answer(0x0041_ca90, &[Bits(0xd)]),
+                Answer(0x008d_0430, &[Bits(1)]),
+                Answer(0x009f_3390, &[Sample(8)]),
+            ],
+            &[
+                Arguments(&[At(0), Zero, At(2)]),
+                Region(0, 4),
+                Region(2, 0x34),
+                Slot(0, 0x22c, &[Zero]),
+                Answer(0x0041_ca90, &[Bits(0xf)]),
+                Answer(0x0068_0020, &[Zero]),
+            ],
+            &[
+                Arguments(&[At(0), Bits(0x2000), At(2)]),
+                Region(0, 4),
+                Region(2, 0x34),
+                Slot(0, 0x22c, &[Zero]),
+                Answer(0x0041_ca90, &[Bits(0xf)]),
+                Answer(0x0068_0020, &[Bits(0x2000)]),
+            ],
+            &[
+                Arguments(&[At(0), Zero, At(2)]),
+                Region(0, 4),
+                Region(2, 0x34),
+                Slot(0, 0x22c, &[Zero]),
+                Answer(0x0041_ca90, &[Bits(0xf)]),
+                Answer(0x0068_0020, &[Bits(0x0200_0000)]),
+                Answer(0x0091_ae00, &[Sample(13)]),
+            ],
+            &[
+                Arguments(&[At(0), Zero, Bits(0x3432_0000)]),
+                Region(0, 4),
+                Slot(0, 0x22c, &[Zero]),
+                Answer(0x0041_ca90, &[Bits(0x1c)]),
+                Answer(0x008d_80e0, &[Sample(14)]),
+            ],
+            &[
+                Arguments(&[At(0), Zero, At(2)]),
+                Region(0, 4),
+                Region(2, 0x34),
+                Slot(0, 0x22c, &[Zero]),
+                Answer(0x0041_ca90, &[Bits(0x8000_001c)]),
+                Answer(0x0091_ae00, &[Sample(15)]),
+            ],
+            &[
+                Arguments(&[At(0), Zero, At(2)]),
+                Region(0, 4),
+                Region(2, 0x34),
+                Slot(0, 0x22c, &[Zero]),
+                Answer(0x0041_ca90, &[Zero]),
+                Answer(0x0091_ae00, &[Sample(15)]),
+            ],
+            &[
+                Arguments(&[At(0), Zero, Zero]),
+                Region(0, 4),
+                Slot(0, 0x22c, &[Zero]),
+                Answer(0x0041_ca90, &[Bits(2)]),
+                Answer(0x0067_8ec0, &[Bits(1)]),
+                Answer(0x0067_80e0, &[Sample(6)]),
+            ],
+            &[
+                Arguments(&[At(0), Zero, Zero]),
+                Region(0, 4),
+                Slot(0, 0x22c, &[Zero]),
+                Answer(0x0041_ca90, &[Bits(7)]),
+                Answer(0x0067_8ec0, &[Bits(1)]),
+                Answer(0x0067_80e0, &[Sample(6)]),
+            ],
+        ],
+        false,
+    )
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -2256,8 +2391,6 @@ fn combat_action_get_movement_cost_paths() {
             Set32(Global(0x0108_cb00), Sample(6)),
             Set32(Global(0x0101_3ea4), Sample(8)),
             Answer(0x0052_7a40, &[Sample(3)]),
-            Answer(0x0040_ebd0, &[Sample(7)]),
-            Answer(0x0040_4010, &[Sample(9)]),
         ]],
         true,
     )

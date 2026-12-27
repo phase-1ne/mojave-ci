@@ -185,7 +185,7 @@ const COMBAT_STYLE_DODGE_FORWARD_NOT_ATTACKING_MULT: u32 = 0x0088_5bd0;
 const ZERO_DOUBLE: u32 = 0x0101_2060;
 /// `1.0` as a `double`.
 const ONE_DOUBLE: u32 = 0x0101_2070;
-/// `0.5`, `2.0`, `3.0`, `10.0`, `100.0`, `1000.0`, `10000.0`, `1.5`, `0.75`, `48.0` as `double`s.
+/// `0.5`, `2.0`, `3.0`, `10.0`, `100.0`, `1000.0`, `10000.0`, `1.5`, `0.75`, `49.0` as `double`s.
 const HALF_DOUBLE: u32 = 0x0101_1588;
 const TWO_DOUBLE: u32 = 0x0101_1590;
 const THREE_DOUBLE: u32 = 0x0102_1928;
@@ -195,7 +195,7 @@ const THOUSAND_DOUBLE: u32 = 0x0101_7b70;
 const TEN_THOUSAND_DOUBLE: u32 = 0x0102_f078;
 const ONE_AND_A_HALF_DOUBLE: u32 = 0x0101_6ff0;
 const THREE_QUARTERS_DOUBLE: u32 = 0x0101_de30;
-const FORTY_EIGHT_DOUBLE: u32 = 0x0103_57a0;
+const FORTY_NINE_DOUBLE: u32 = 0x0103_57a0;
 /// `0.01f`, `0.05f`, `0.68f`, pi, pi/180 (as `float`s widened to `double`) and `1.3` as `double`s.
 const ONE_HUNDREDTH_DOUBLE: u32 = 0x0101_6408;
 const FIVE_HUNDREDTHS_DOUBLE: u32 = 0x0103_c7c8;
@@ -749,7 +749,7 @@ pub fn fn_00644a50(e: &mut Engine, this: Ptr) -> f32 {
 /// for the second and `fAIDodgeFavorLeftRightMult` (when `flag_1c`, else 1) for the third.
 /// `mask_24` bit 1 or `flag_20` zeroes the first score and bit 0 the second. Scores 2 and 1 are
 /// answered when the scores and `value_14` / `value_18` order accordingly; otherwise two
-/// `rand() % 100` rolls against `cDodgeLeftRightChance` and 48 pick 4 or 8, unless `mask_24`
+/// `rand() % 100` rolls against `cDodgeLeftRightChance` and 49 pick 4 or 8, unless `mask_24`
 /// bit 2 / bit 3 forbids it. The meanings of the flags and of the result are not confirmed.
 #[allow(clippy::too_many_arguments)]
 pub fn fn_00644a70(
@@ -841,8 +841,8 @@ pub fn fn_00644a70(
         return result;
     }
     let roll_b = (random(e) % 100) as f64 as f32;
-    let forty_eight: f64 = e.global(FORTY_EIGHT_DOUBLE);
-    if !parity_even(x87_compare(roll_b as f64, forty_eight) & 0x41) {
+    let forty_nine: f64 = e.global(FORTY_NINE_DOUBLE);
+    if !parity_even(x87_compare(roll_b as f64, forty_nine) & 0x41) {
         if mask_24 & 4 == 0 {
             result = 4;
         }
@@ -2588,7 +2588,7 @@ mod tests {
         e.set_global(TEN_THOUSAND_DOUBLE, 10000.0f64);
         e.set_global(ONE_AND_A_HALF_DOUBLE, 1.5f64);
         e.set_global(THREE_QUARTERS_DOUBLE, 0.75f64);
-        e.set_global(FORTY_EIGHT_DOUBLE, 48.0f64);
+        e.set_global(FORTY_NINE_DOUBLE, 49.0f64);
         e.set_global(ONE_HUNDREDTH_DOUBLE, 0.01f32 as f64);
         e.set_global(FIVE_HUNDREDTHS_DOUBLE, 0.05f32 as f64);
         e.set_global(CONDITION_CURVE_SCALE_DOUBLE, 0.68f32 as f64);
@@ -2973,10 +2973,10 @@ mod tests {
     fn dodge_decision_rolls_for_a_side_when_the_scores_tie() {
         let (mut e, style) = dodge_world();
         // scores 1, 5, 5: the third does not stay under the second -> random section;
-        // first roll 10 <= 50, second roll 30 <= 48 -> 4
-        assert_eq!(dodge(&mut e, style, &[0, 4, 4, 10, 30], (10.0, 4.0), 0), 4);
-        // second roll above 48 -> 8
-        assert_eq!(dodge(&mut e, style, &[0, 4, 4, 10, 60], (10.0, 4.0), 0), 8);
+        // first roll 10 <= 50, second roll 49 <= 49 -> 4
+        assert_eq!(dodge(&mut e, style, &[0, 4, 4, 10, 49], (10.0, 4.0), 0), 4);
+        // second roll above 49 -> 8
+        assert_eq!(dodge(&mut e, style, &[0, 4, 4, 10, 50], (10.0, 4.0), 0), 8);
         // first roll above the style's chance -> 0
         assert_eq!(dodge(&mut e, style, &[0, 4, 4, 90], (10.0, 4.0), 0), 0);
         // the mask forbids 4 / 8

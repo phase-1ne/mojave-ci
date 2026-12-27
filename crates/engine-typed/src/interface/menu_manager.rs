@@ -6,9 +6,10 @@
 //! that the compiler emitted here (tutorial, stats, text edit, surgery, VATS, S.P.E.C.I.A.L. book,
 //! love tester and quantity menus).
 //!
-//! **Native.** The exe's order of work: its calls by address of functions no family types (the
-//! lists' destructors and clears, the smart pointer assignment, the timers, the other menus'
-//! creators), its virtual calls (a menu's deleting destructor and class, whatever menu it is).
+//! **Native.** The exe's order of work: its calls by address (the array constructor and
+//! destructor, the smart pointer assignment, the allocator and its free, the dynamic cast, the
+//! other units' menu constructors, the HUD's and the start menu's creators, the debug message),
+//! its virtual calls (a menu's deleting destructor and class, whatever menu it is).
 //! What it calls that is plain stores or reads is done here with no call
 //! ([`IN_PLACE`] and the interface unit's [`in_place::ADDRESSES`]): the `Menu` base's, the
 //! 8-byte list's and the text edit menu's editor's constructors, `memset` of a menu's tile
@@ -118,7 +119,7 @@ const CONTAINER_MENU_TYPE: u32 = 0x0119_f758;
 const BOOK_MENU_TYPE: u32 = 0x0119_f400;
 const BOUND_OBJECT_TYPE: u32 = 0x0118_3108;
 const BOOK_TYPE: u32 = 0x0118_a650;
-/// The menus' creators `ReloadMenu` calls that no family types.
+/// The menus' creators `ReloadMenu` calls by address (both are the wrapped family's).
 const HUD_MAIN_MENU_CREATE: u32 = 0x0076_bfe0;
 const START_MENU_CREATE: u32 = 0x007c_b7d0;
 /// The start menu's class (`0070ede0` answers it) and the map menu's (`00720df0`).
@@ -1399,34 +1400,41 @@ pub fn menu_manager_get_frontmost_menu(e: &mut Engine, _this: Ptr) -> u32 {
 /// (vtable slot +0x34) is `class`: true when that menu's tile has the enabled trait (`0xfa3`,
 /// `Tile::IsTrue`) and its state is not 2. False when no menu matches.
 pub fn menu_manager_is_menu_open(e: &mut Engine, _this: Ptr, class: u32) -> bool {
-    let mut node = first_menu_node(e);
-    while node != 0 {
-        let item = node.wrapping_add(8);
-        node = e.mem.u32(node);
-        let tile = e.mem.u32(item);
-        if tile == 0 {
-            continue;
+    let first = first_menu_node(e);
+    e.with_stack(4, |e, cursor| {
+        e.mem.set_u32(cursor.addr(), first);
+        while e.mem.u32(cursor.addr()) != 0 {
+            let list = menus_root(e, manager(e)).wrapping_add(4);
+            let item = typed_call!(
+                crate::scene::FAMILY,
+                0x0057_cbe0,
+                crate::scene::frame::list_step(e, Ptr::new(list), cursor)
+            );
+            let tile = e.mem.u32(item);
+            if tile == 0 {
+                continue;
+            }
+            let menu = engine_core::typed_call!(
+                crate::dispatch::FAMILY,
+                0x00a0_3c90,
+                crate::dispatch::tile_graph::get_menu(e, crate::word_as(tile))
+            )
+            .addr();
+            if menu == 0
+                || e.mem.u32(menu.wrapping_add(MENU_TILE)) == 0
+                || e.vcall(menu, 0x34, &args![]).u32() != class
+            {
+                continue;
+            }
+            let menu_tile = e.mem.u32(menu.wrapping_add(MENU_TILE));
+            return typed_call!(
+                dispatch::FAMILY,
+                0x00a0_1230,
+                dispatch::tile::is_true(e, Ptr::new(menu_tile), TRAIT_ENABLED)
+            ) && e.mem.u32(menu.wrapping_add(MENU_STATE)) != 2;
         }
-        let menu = engine_core::typed_call!(
-            crate::dispatch::FAMILY,
-            0x00a0_3c90,
-            crate::dispatch::tile_graph::get_menu(e, crate::word_as(tile))
-        )
-        .addr();
-        if menu == 0
-            || e.mem.u32(menu.wrapping_add(MENU_TILE)) == 0
-            || e.vcall(menu, 0x34, &args![]).u32() != class
-        {
-            continue;
-        }
-        let menu_tile = e.mem.u32(menu.wrapping_add(MENU_TILE));
-        return typed_call!(
-            dispatch::FAMILY,
-            0x00a0_1230,
-            dispatch::tile::is_true(e, Ptr::new(menu_tile), TRAIT_ENABLED)
-        ) && e.mem.u32(menu.wrapping_add(MENU_STATE)) != 2;
-    }
-    false
+        false
+    })
 }
 
 /// This file's functions, by exe address.

@@ -127,14 +127,22 @@ fn bad_files_are_refused() {
 
 #[test]
 fn an_empty_frame_leaves_the_planes_alone() {
-    let mut d = Decoder::new(64, 48, b'i', 0);
-    // Only the 32-bit size word, then nothing: the luma plane starts but
-    // every bundle reads a count of zero, so every block takes type 0
-    // (skip) from the zeroed bundle and copies the black previous frame.
-    let r = d.decode(&[0u8; 4]);
-    assert!(r.is_err() || r.is_ok());
+    let mut d = Decoder::new(64, 48, b'k', 0);
+    // Fill luma in the first frame so skipping a block must copy it from the previous frame.
+    let mut frame = BitWriter::new();
+    frame.put(4, 32);
+    frame.put(1, 1);
+    frame.put(90, 8);
+    d.decode(&frame.finish()).unwrap();
+    let mut before = Vec::new();
+    d.to_yv12(&mut before);
+    assert!(before[..64 * 48].iter().all(|&y| y == 90));
+
+    // Only the size word remains. The zeroed block types select skip throughout luma.
+    let _ = d.decode(&[0u8; 4]);
     let mut out = Vec::new();
     d.to_yv12(&mut out);
+    assert_eq!(out, before);
     assert_eq!(out.len(), 64 * 48 + 2 * 32 * 24);
 }
 
@@ -230,6 +238,7 @@ fn a_constant_first_coefficient_gives_a_constant_level() {
     packet2.extend_from_slice(&block);
     let mut out2 = Vec::new();
     d.decode_packet(&packet2, &mut out2).unwrap();
+    assert_eq!(out2.len(), 1920);
     assert!(out2.iter().all(|&s| s == 32));
 }
 

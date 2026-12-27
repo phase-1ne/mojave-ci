@@ -197,8 +197,10 @@ fn reports_save_sizes(e: &mut Engine) -> bool {
 }
 
 /// Whether a save/load buffer's change flags have the name's flag.
-fn buffer_has_name(e: &mut Engine, buffer: u32) -> bool {
-    e.mem.u32(at(buffer, BUFFER_CHANGE_FLAGS)) & CHANGE_NAME != 0
+fn buffer_has_name(e: &mut Engine, buffer: u32, slot: u32) -> bool {
+    let flags = e.mem.u32(at(buffer, BUFFER_CHANGE_FLAGS));
+    e.mem.set_u32(slot, flags);
+    e.mem.u32(slot) & CHANGE_NAME != 0
 }
 
 /// Whether the save uses blocks (`TESSaveLoadGame::UseSaveGameBlocks`).
@@ -682,6 +684,10 @@ pub fn should_run_init_default_worn(e: &mut Engine, _this: u32, reference: u32) 
     } else {
         return true;
     };
+    let flags = e.with_stack(4, |e, slot| {
+        e.mem.set_u32(slot.addr(), flags);
+        e.mem.u32(slot.addr())
+    });
     let save_load = e.mem.u32(BGS_SAVE_LOAD_GAME);
     !typed_call!(
         crate::save::FAMILY,
@@ -725,7 +731,7 @@ pub fn save_to_buffer(e: &mut Engine, this: u32, buffer: u32) {
         0x0047_f940,
         ai_form::save_to_buffer(e, at(this, AI_FORM), buffer)
     );
-    if buffer_has_name(e, buffer) {
+    if e.with_stack(4, |e, slot| buffer_has_name(e, buffer, slot.addr())) {
         let text = name_text(e, this);
         typed_call!(
             crate::save::FAMILY,
@@ -1157,7 +1163,7 @@ pub fn load_from_buffer(e: &mut Engine, this: u32, buffer: u32) {
     );
     // The exe's frame: the name buffer at its offset from `EBP`.
     e.with_stack(0x118, |e, frame| {
-        if buffer_has_name(e, buffer) {
+        if buffer_has_name(e, buffer, frame.addr() + 4) {
             let name = frame.addr() + 8;
             typed_call!(
                 crate::save::FAMILY,
@@ -1179,12 +1185,6 @@ pub fn load_from_buffer(e: &mut Engine, this: u32, buffer: u32) {
             );
         }
     });
-}
-
-/// A `Reset3DMobIterator` built at `this`: the base's empty word at +4, its vtable.
-fn construct_iterator(e: &mut Engine, this: u32) {
-    e.mem.set_u32(at(this, 4), 0);
-    e.mem.set_u32(this, RESET_3D_ITERATOR_VTABLE);
 }
 
 /// `value` passed to the process of a reference whose base object is `base` (slot 0x468), when
@@ -1209,7 +1209,11 @@ pub fn reset_3d(e: &mut Engine, this: u32, value: u8) {
     }
     e.with_stack(0x10, |e, iterator| {
         let iterator = iterator.addr();
-        construct_iterator(e, iterator);
+        typed_call!(
+            FAMILY,
+            0x005f_2150,
+            construct_reset_3d_iterator(e, iterator)
+        );
         e.mem.set_u32(at(iterator, 8), this);
         e.mem.set_u8(at(iterator, 0xc), value);
         for pass in [0u32, 1] {
@@ -1224,7 +1228,12 @@ pub fn reset_3d(e: &mut Engine, this: u32, value: u8) {
 // Typed from 005f2150
 /// The `Reset3DMobIterator` constructor (its vtable's slot 0 is `005f2170`). Returns `this`.
 pub fn construct_reset_3d_iterator(e: &mut Engine, this: u32) -> u32 {
-    construct_iterator(e, this);
+    typed_call!(
+        crate::scripts::FAMILY,
+        0x005d_8b10,
+        crate::scripts::lifecycle::tesscriptfunctions_construct(e, Ptr::new(this))
+    );
+    e.mem.set_u32(this, RESET_3D_ITERATOR_VTABLE);
     this
 }
 

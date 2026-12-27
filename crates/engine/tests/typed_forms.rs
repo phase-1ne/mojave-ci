@@ -1680,6 +1680,7 @@ fn load_numeric_id() {
 fn write_flags() {
     Diff::new(entry!(0x0048_4d60, tesform::write_flags(u32, u32)))
         .forms()
+        .compare_calls(&[0x0042_8110, 0x0042_80f0])
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, case| {
             world(e);
@@ -1695,6 +1696,7 @@ fn write_flags() {
 fn read_flags() {
     Diff::new(entry!(0x0048_4da0, tesform::read_flags(u32, u32)))
         .forms()
+        .compare_calls(&[0x0042_8110, 0x0042_80f0])
         .inputs(&[
             Input::Of(&[0, 1, 2]),
             Input::Flag,
@@ -4354,7 +4356,6 @@ const AB_IN_PLACE: &[u32] = &[
     0x004f_d3e0, // its current save entry
     0x004f_d3c0, // and load entry
     0x008d_f040, // its version byte
-    0x005d_8b10, // and its base's
     0x009d_2510, // the attributes' size
     0x0066_ec10, // ToActorValue
     0x0040_2d30, // the base component's constructor
@@ -5216,7 +5217,6 @@ fn ab_load_game() {
 fn ab_reset_3d() {
     Diff::new(entry!(0x005f_20a0, actor_base::reset_3d(u32, u8)))
         .ab()
-        .ignore_calls(&[0x005f_2150])
         .inputs(&[Input::Of(&[0, 1, 0x80]), Input::Flag, Input::Flag])
         .setup(|e, case| {
             ab_world(e);
@@ -7939,7 +7939,7 @@ fn ob_model_path_slot() {
 }
 
 #[test]
-fn ob_register_model() {
+fn ob_release_model() {
     Diff::new(entry!(0x0050_f600, object::release_model(u32, u32) -> bool))
         .ob()
         .inputs(&[Input::Of(WORDS), Input::Of(&[0, 0x0101_2345])])
@@ -8059,7 +8059,7 @@ fn ob_bound_anim_object_destruct() {
 }
 
 #[test]
-fn ob_register_model_again() {
+fn ob_release_model_again() {
     Diff::new(entry!(0x0050_f760, object::register_model_again(u32, u32) -> bool))
         .ob()
         .inputs(&[Input::Of(WORDS)])
@@ -8260,7 +8260,7 @@ fn ob_zero() {
 }
 
 #[test]
-fn ob_register_form_model() {
+fn ob_release_form_model() {
     Diff::new(entry!(0x0050_fbf0, object::release_form_model(u32, u32)))
         .ob()
         .inputs(&[
@@ -11538,7 +11538,7 @@ fn pf_set_is_created() {
 #[test]
 fn pf_type_9_data_construct() {
     Diff::new(entry!(0x0067_acf0, package::type_9_data_construct(u32) -> u32))
-        .pf_caller()
+        .pf_reads(&[0x0067_ad20])
         .setup(|e, _| {
             world(e);
             vec![ob_garbage(e, 8)]
@@ -18082,6 +18082,8 @@ mod inventory_stacks;
 mod inventory_updates;
 #[path = "typed_forms/plugin_loading.rs"]
 mod plugin_loading;
+#[path = "typed_forms/quest_objectives.rs"]
+mod quest_objectives;
 #[path = "typed_forms/record_streams.rs"]
 mod record_streams;
 #[path = "typed_forms/record_values.rs"]
@@ -18236,3 +18238,8 @@ mod unplaced_a_001;
 mod unplaced_a_006;
 #[path = "typed_forms/unplaced_a_009.rs"]
 mod unplaced_a_009;
+
+#[path = "common/guest_writes.rs"]
+mod guest_writes;
+#[path = "typed_forms/stores.rs"]
+mod stores;

@@ -37,7 +37,6 @@ const LENGTH_VALUE: u32 = SCRATCH + 0x10;
 const RADIUS_VALUE: u32 = SCRATCH + 0x14;
 const TARGET_ANSWER: u32 = SCRATCH + 0x18;
 const ATTACK_ANSWER: u32 = SCRATCH + 0x1c;
-const ACTOR_NODE: u32 = SCRATCH + 0x24;
 const ENTRIES_WORD: u32 = SCRATCH + 0x28;
 const TIME_SCALE: u32 = SCRATCH + 0x2c;
 const CALENDAR_VALUE: u32 = SCRATCH + 0x30;
@@ -302,7 +301,6 @@ const CALLEES: &[u32] = &[
     0x005a_1e50,
     0x005a_03f0,
     0x005a_4320,
-    0x005a_e3d0,
     0x005c_0880,
     0x005c_1ae0,
     0x005c_c7a0,
@@ -377,7 +375,8 @@ fn stand_ins(e: &mut Engine) {
     macro_rules! float_slots {
         ($($s:literal)*) => { $( e.register(VT_FN + $s, float_slot::<$s>); )* };
     }
-    slots!(0x0 0x4 0x1f4 0x22c 0x27c 0x28 0x94 0x210 0x2f4 0x370 0x3a4 0x3b0 0x3fc 0x428 0x434 0x448 0x540 0x644);
+    slots!(0x0 0x4 0x148 0x1f4 0x22c 0x27c 0x28 0x94 0x210
+           0x1f4 0x22c 0x27c 0x28 0x94 0x210 0x2f4 0x370 0x3a4 0x3b0 0x3fc 0x428 0x434 0x448 0x540 0x644);
     float_slots!(0xc 0x75c 0x764 0x76c);
 
     // The small accessors whose result the code uses, as the game's do.
@@ -481,20 +480,6 @@ fn stand_ins(e: &mut Engine) {
     });
     e.register(0x0084_54f0, |e: &mut Engine, a| {
         e.mem.set_u32(a[0] + 8, 0);
-        ret(0)
-    });
-    e.register(0x005a_e3d0, |e: &mut Engine, a| {
-        let item = e.mem.u32(a[1]);
-        let mut at = a[0];
-        if e.mem.u32(at) != 0 {
-            while e.mem.u32(at + 4) != 0 {
-                at = e.mem.u32(at + 4);
-            }
-            let created = e.mem.alloc(8);
-            e.mem.set_u32(at + 4, created);
-            at = created;
-        }
-        e.mem.set_u32(at, item);
         ret(0)
     });
     e.register(0x0076_b610, |e: &mut Engine, a| {
@@ -1020,7 +1005,7 @@ fn pc_p4_usability_test() {
         let player = new_player(e);
         let seed = case.word(0);
         let kind = case.word(1) as u8;
-        // A process whose 0x148 slot answers an ItemChange of the entry's form.
+        // Slot 0x148 returns the equipped weapon entry, separate from the candidate ammo.
         let process = new_process(e);
         e.mem.set_u32(player + 0x68, process);
         let form = object(e, 0x20);
@@ -1028,7 +1013,8 @@ fn pc_p4_usability_test() {
         e.mem.set_u32(form + 0x10, seed % 4);
         answer(e, form, 0x94, seed & 1);
         let weapon_entry = e.mem.alloc(0xc);
-        e.mem.set_u32(weapon_entry + 8, form);
+        let weapon = object(e, 0xac);
+        e.mem.set_u32(weapon_entry + 8, weapon);
         answer(
             e,
             process,
@@ -1069,9 +1055,10 @@ fn pc_p4_usability_test() {
         e.mem.set_u32(FORM_TEST_A, seed & 1);
         e.mem.set_u32(FORM_TEST_B, (seed >> 1) & 1);
         // The weapon's two forms at +0xa4.
-        e.mem.set_u32(form + 0xa4, form);
+        e.mem
+            .set_u32(weapon + 0xa4, if seed & 4 == 0 { form } else { 0 });
         let second = if seed & 0x10 != 0 { object(e, 0x20) } else { 0 };
-        e.mem.set_u32(form + 0xa8, second);
+        e.mem.set_u32(weapon + 0xa8, second);
         e.register(0x0047_4a00, |e: &mut Engine, a| ret(e.mem.u32(a[0])));
         e.register(0x0047_4a40, |e: &mut Engine, a| ret(e.mem.u32(a[0] + 4)));
         e.mem
@@ -1381,19 +1368,21 @@ fn pc_p4_combat_clean_up() {
         // A newly constructed group copies the search origin.
         e.map(0x011f_4000, 0x1000);
         e.mem.set_f32(0x0108_d540, f32::MAX);
+        // Buffered package evaluation records the calendar hour minus one on the process.
+        e.map(0x0101_8000, 0x1000);
+        e.mem.set_f32(0x0101_8f7c, 12.0);
+        e.mem.set_f64(0x0101_2070, 1.0);
         // The actors whose packages are evaluated.
-        let actor2 = e.mem.alloc(0x40);
-        let package = e.mem.alloc(0x40);
+        let actor2 = object(e, 0x148);
+        let package = e.mem.alloc(0xac);
         e.mem
             .set_u8(package + 0x20, [0x18u8, 0x16, 0x0a, 5][(seed % 4) as usize]);
         let actor2_process = new_process(e);
         answer(e, actor2_process, 0x27c, package);
         e.mem.set_u32(actor2 + 0x68, actor2_process);
-        let actors = list(e, &[actor2]);
-        e.mem.set_u32(ACTOR_NODE, actors);
-        // `0096e290` runs for real now: the alive actor list is embedded at ProcessLists+0x80.
-        e.mem.set_u32(0x011e_0f00, e.mem.u32(ACTOR_NODE));
-        e.mem.set_u32(0x011e_0f04, e.mem.u32(ACTOR_NODE + 4));
+        // 0096e290 returns the embedded list at ProcessLists+0x80.
+        e.mem.set_u32(0x011e_0f00, actor2);
+        e.mem.set_u32(0x011e_0f04, 0);
         vec![player]
     })
     .run()

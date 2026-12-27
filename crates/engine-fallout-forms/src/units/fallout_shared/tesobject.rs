@@ -983,7 +983,7 @@ pub fn fn_0050f5d0(e: &mut Engine, this: Ptr<TESBoundObject>) -> u32 {
 }
 
 // Translated from 0050f600 (decompiled, FalloutNV.exe 1.4.0.525)
-/// Registers the form's model path with the model loader (`0045a5e0`), loads
+/// Releases the form's model through the loader (`0045a5e0`), loads
 /// the scene node through the virtual at +0x174 (argument 0), runs `a5a040`
 /// on it and sets its local translation (`a59c60`) to the point (0, 0, 0)
 /// built by `43d410`. Always true; its one argument is not read.
@@ -1259,14 +1259,14 @@ pub fn fn_0050fbe0(_e: &mut Engine, _this: Ptr, _unused_1: u32, _unused_2: u32) 
 
 // Translated from 0050fbf0 (decompiled, FalloutNV.exe 1.4.0.525)
 // Translation incomplete: 0050fbf0 - the exception-unwinding frame (FS:[0]) and the security-cookie check (00ec408c) are not translated.
-/// Registers the form's model with the model loader. The reference is
+/// Releases the form's model through the model loader. The reference is
 /// dropped for the two special forms; the model path comes from
 /// `0050fd90`. A non-empty path with a reference whose scale (`00567400`)
-/// is not 1.0 registers the scaled file name (`0050fdf0`) instead: it is
-/// registered with the loader (`0045a5e0`), looked up (`004472a0`), and
+/// is not 1.0 uses the scaled file name (`0050fdf0`) instead: it is
+/// released through the loader (`0045a5e0`), looked up (`004472a0`), and
 /// depending on the found model's reference count (`0044ddc0`) either the
-/// plain path is registered too and counter A decremented, or counter B is
-/// decremented. Otherwise the path is registered. A form of type 0x2a then
+/// plain path is released too and counter A decremented, or counter B is
+/// decremented. Otherwise the path is released. A form of type 0x2a then
 /// runs `00603bb0`. The exception-unwinding frame and the cookie check are
 /// not translated.
 pub fn fn_0050fbf0(e: &mut Engine, this: Ptr, reference: Ptr) {
@@ -2492,7 +2492,7 @@ mod tests {
     }
 
     #[test]
-    fn clone_with_a_scale_looks_up_and_registers_the_scaled_model() {
+    fn clone_with_a_scale_looks_up_the_scaled_model_and_increments_counter_a() {
         let mut e = clone_engine();
         let (first, second) = (e.mem.alloc(0x30), e.mem.alloc(0x30));
         e.register(0x7000_0174, |_, _| ret(0x3000));
@@ -2699,7 +2699,7 @@ mod tests {
     }
 
     #[test]
-    fn model_registration_sets_the_node_origin() {
+    fn model_release_sets_the_node_origin() {
         let mut e = engine();
         let node = e.mem.alloc(0x40);
         e.set_global(MODEL_LOADER_POINTER, 0x1234u32);
@@ -2990,7 +2990,7 @@ mod tests {
     }
 
     #[test]
-    fn model_registration_by_scale() {
+    fn model_release_by_scale() {
         let mut e = engine();
         let path = c_string(&mut e, b"a.nif");
         e.set_global(MODEL_LOADER_POINTER, 0x1234u32);
@@ -3012,7 +3012,7 @@ mod tests {
         e.set_global(COUNTER_B, 20u32);
         let form = 0x3000;
 
-        // Scale 1.0 registers the plain path, and type 0x2a runs its hook.
+        // Scale 1.0 releases the plain path, and type 0x2a runs its hook.
         e.set_global(SCRATCH_COUNT, 1.0f32);
         start_log(&mut e);
         e.call(0x0050fbf0, &[form, 0x4000]);
@@ -3020,7 +3020,7 @@ mod tests {
         assert!(log.contains(&(0x0045_a5e0, vec![0x1234, path])));
         assert_eq!(log.last().unwrap(), &(0x0060_3bb0, vec![form]));
 
-        // Another scale registers the scaled name; a found model that is
+        // Another scale releases the scaled name; a found model that is
         // still referenced decrements counter B.
         e.set_global(SCRATCH_COUNT, 2.0f32);
         e.set_global(SCRATCH_LENGTH, 1u32);
@@ -3042,7 +3042,7 @@ mod tests {
         e.call(0x0050fbf0, &[form, 0x4000]);
         assert_eq!(e.global::<u32>(COUNTER_A), 8);
 
-        // An empty path registers nothing; the special forms ignore the reference.
+        // An empty path releases nothing; the special forms ignore the reference.
         let empty = c_string(&mut e, b"");
         e.register_double(0x0057_15d0, move |_, _| ret(empty));
         start_log(&mut e);

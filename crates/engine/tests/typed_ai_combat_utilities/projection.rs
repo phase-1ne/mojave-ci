@@ -1279,3 +1279,58 @@ fn ranged_diagnostics() {
     .run()
     .assert_same();
 }
+
+#[test]
+fn get_back_projected_attacker_firing_location_scratch() {
+    super::compare_scratch(
+        entry!(0x009a_82b0, projection::get_back_projected_attacker_firing_location(Ptr, Ptr) -> Ptr),
+        0x74,
+        &[0x44, 0x18, 0x38],
+        |e| {
+            base_world(e);
+            let actor = new_ref(e, true, [1.0, 2.0, 1.0], 100f32.to_bits(), 0);
+            e.mem.set_f32(actor + 0x24, 0.25);
+            let node = new_node(e, [10.0, 20.0, 3.0]);
+            e.mem.set_u32(actor + 0x18, node);
+            vec![e.mem.alloc(12), actor]
+        },
+    );
+}
+
+#[test]
+fn get_angle_to_projected_point_from_origin_scratch() {
+    super::compare_scratch(
+        entry!(0x009a_8970, projection::get_angle_to_projected_point_from_origin(Ptr, PointArg, PointArg, u32, PointArg) -> Ptr),
+        0x48,
+        &[0x20, 0x1c],
+        |e| {
+            base_world(e);
+            vec![
+                e.mem.alloc(12),
+                1f32.to_bits(),
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                100f32.to_bits(),
+                0,
+            ]
+        },
+    );
+}
+
+#[test]
+fn get_angle_to_projected_point_ov2_scratch() {
+    super::compare_scratch(
+        entry!(0x009a_8af0, projection::get_angle_to_projected_point_ov2(Ptr, PointArg, PointArg) -> Ptr),
+        0x40,
+        &[0xc, 8, 0, 4, 0x24, 0x10],
+        |e| {
+            base_world(e);
+            vec![e.mem.alloc(12), 0, 0, 0, 3f32.to_bits(), 0, 4f32.to_bits()]
+        },
+    );
+}

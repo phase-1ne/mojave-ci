@@ -323,6 +323,7 @@ pub fn get_back_projected_attacker_firing_location(
                 super::super::movement::looking(e, attacker)
             );
             let looking_bits = x87_store32(looking);
+            e.mem.set_u32(local(0x30), looking_bits);
             let sin_look = local(0x40);
             let cos_look = local(0x18);
             e.mem.set_u32(sin_look, 0);
@@ -357,10 +358,12 @@ pub fn get_back_projected_attacker_firing_location(
                 pathing::point::length_2d(e, Ptr::new(moved))
             );
             let dist_bits = distance.to_bits();
+            e.mem.set_u32(local(0x5c), dist_bits);
             let rise_bits = x87_store32(x87_div(
                 x87_mul(x87_load32(dist_bits), x87_m32(e.mem.u32(sin_look))),
                 x87_m32(e.mem.u32(cos_look)),
             ));
+            e.mem.set_u32(local(0x3c), rise_bits);
             let back_x = x87_quiet_bits(e.mem.u32(back));
             e.mem.set_u32(location, back_x);
             let back_y = x87_quiet_bits(e.mem.u32(back + 4));
@@ -661,6 +664,7 @@ pub fn get_angle_to_projected_point_from_origin(
             0x004a_7290,
             pathing::point::length_squared(e, Ptr::new(offset))
         );
+        e.mem.set_f32(local(0x10), squared);
         let squared_bits = x87_quiet_bits(squared.to_bits());
         let zero = e.mem.f64(DOUBLE_ZERO);
         if parity_even(fcom(x87_load32(squared_bits), zero), 0x44) {
@@ -672,6 +676,7 @@ pub fn get_angle_to_projected_point_from_origin(
                     0x0045_79e0,
                     pathing::point::root_of(e, f32::from_bits(squared_bits))
                 );
+                e.mem.set_f32(local(0x14), length);
                 let length_bits = x87_quiet_bits(length.to_bits());
                 let factor = f32::from_bits(x87_store32(x87_div(
                     x87_load32(e.mem.u32(MIN_PROJECTION_DISTANCE)),
@@ -713,28 +718,42 @@ pub fn get_angle_to_projected_point_ov2(
             pathing::point::subtract(e, Ptr::new(to_arg), Ptr::new(direction), Ptr::new(from_arg))
         );
         let dir_z_bits = x87_quiet_bits(e.mem.u32(direction + 8));
+        e.mem.set_u32(local(0x1c), dir_z_bits);
         let length = typed_call!(
             crate::cell_refs::FAMILY,
             0x0045_7910,
             crate::cell_refs::tes::ni_point3_unitize_get_length(e, crate::word_as(direction))
         );
+        e.mem.set_f32(local(0x20), length);
         let length_bits = x87_quiet_bits(length.to_bits());
         let sine = f32::from_bits(x87_store32(x87_div(
             x87_load32(dir_z_bits),
             x87_m32(length_bits),
         )));
+        e.mem.set_f32(local(0x28), sine);
         let pitch = crate::native::to_float(engine_core::typed_call!(
             crate::forms::FAMILY,
             0x004b_54c0,
             crate::forms::inventory_updates::ni_a_sin(e, crate::word_as(sine))
         ));
+        e.mem.set_f32(local(0x24), pitch);
         let neg_pitch_bits = x87_store32(-x87_load32(pitch.to_bits()));
         let pitch_addr = local(0x8);
-        e.mem.set_u32(pitch_addr, wrap_angle(e, neg_pitch_bits));
+        e.mem.set_u32(pitch_addr, neg_pitch_bits);
+        let wrapped_pitch = wrap_angle(e, neg_pitch_bits);
+        if wrapped_pitch != neg_pitch_bits {
+            e.mem.set_u32(pitch_addr, wrapped_pitch);
+        }
         let yaw = e
             .call(GET_UNCLAMPED_Z_ANGLE_FROM_VECTOR, &args![direction])
             .f32();
-        let wrapped_yaw = wrap_angle(e, x87_quiet_bits(yaw.to_bits()));
+        e.mem.set_f32(local(0x4), yaw);
+        let yaw_bits = x87_quiet_bits(yaw.to_bits());
+        e.mem.set_u32(local(0x18), yaw_bits);
+        let wrapped_yaw = wrap_angle(e, yaw_bits);
+        if wrapped_yaw != yaw_bits {
+            e.mem.set_u32(local(0x18), wrapped_yaw);
+        }
         let pitch_out = f32::from_bits(x87_quiet_bits(e.mem.u32(pitch_addr)));
         let yaw_out = f32::from_bits(x87_quiet_bits(wrapped_yaw));
         typed_call!(

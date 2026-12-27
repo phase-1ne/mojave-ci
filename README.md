@@ -58,7 +58,7 @@ includes the game or its add-ons.
 
 ## Roadmap
 
-Updated 2026-12-24
+Updated 2026-12-26
 
 ### Project Purity: MCI 1.0
 
@@ -75,9 +75,9 @@ milestones from Foundations through Release lead to MCI 1.0.
 | --- | --- | --- | --- |
 | Foundations | Complete | 1 of 1 | Agree on what to preserve, how the engine fits together and how people can contribute. |
 | Baseline | In progress | 12 of 16 | Bring in the nv-rs code, map its limits and dependencies, and set up repeatable comparisons with the original game. |
-| Engine review | In progress | 9 of 52 | Review the converted code and split it into readable modules. Remove the script extender, its three plugins and unnecessary dependencies. Move game data beyond the 32-bit memory limit. |
-| Game testing | Planned | 0 of 31 | Play through the game, load old saves, try mods that need no script extender, and check for stutter on the same hardware. |
-| Release | Planned | 0 of 9 | Test installation and recovery, check credits and licenses, then verify the MCI 1.0 downloads against the build we tested. |
+| Engine review | In progress | 11 of 52 | Review the converted code and split it into readable modules. Remove the script extender, its three plugins and unnecessary dependencies. Move game data beyond the 32-bit memory limit. |
+| Game testing | Planned | 0 of 33 | Play through the game, load old saves, try mods that need no script extender, and check for stutter on the same hardware. |
+| Release | In progress | 1 of 9 | Test installation and recovery, check credits and licenses, then verify the MCI 1.0 downloads against the build we tested. |
 | After the first release | Planned | 0 of 6 | Add dedicated mod and NVSE support. How it will work is still open. Explore engine modules that players can install separately. |
 
 ### After MCI 1.0: mods and NVSE
@@ -139,26 +139,26 @@ Updated 2026-12-26. The original is the game's own program,
 on Linux under Proton. Nothing here is compared with nv-rs or another
 port. MCI ran on the same x86-64 Linux machine with its fixes off
 (`NV_PRESET=vanilla`). A normal start turns most of them on. Some of
-them change what a player sees, such as how soon far objects appear, and
-none of them is compared here. None of this runs automatically. A person
+them change what a player sees, and none of them is compared here.
+None of this runs automatically. A person
 with a copy of the game runs each comparison, and CI only checks that a
 record of the run is committed.
 
 **Before a change to the engine lands.** We run 5,637 of the game's
 47,770 functions on their own. These functions only compute a result
-from their inputs. Each runs in the original program and in MCI with the
-same 241,792 inputs, and we compare the results bit for bit. With the
-code translated from the original by machine alone, 108 inputs of 4
-functions differ. With the hand-written parts that are on by default,
-565 inputs of 49 functions differ, 459 of them only with those parts
-on. At the lower floating-point precision the game itself runs at, 112
-inputs of 5 functions and 488 inputs of 41 functions differ. Of the
-488, 378 differ only with those parts on. About 900 inputs give no
-comparison because the original calls Windows or doesn't finish in
-time, both fail, or MCI stops at memory outside the game's program that
-the original may have read. For 1,508 of the functions, the
-original gave the same result for every input or only failed, so they
-show little. We list the differences in
+from their inputs. Together they get 241,792 inputs. Each function gets
+the same ones in the original program and in MCI, and we compare the
+results bit for bit. With the code translated from the original by
+machine alone, 93 inputs of 2 functions differ. With the hand-written
+parts that are on by default, 151 inputs of 17 functions differ, 58
+of them only with those parts on. At the lower floating-point precision
+the game itself runs at, 93 inputs of 2 functions and 121 inputs of 12
+functions differ. Of the 121, 28 differ only with those parts on. About
+900 inputs give no comparison because the original calls Windows or
+doesn't finish in time, both fail, or MCI stops at memory outside the
+game's program that the original may have read. For 1,508 of the
+functions, the original gave the same result for every input or only
+failed, so they show little. We list the differences in
 [pure-default.tsv](research/original-check/pure-default.tsv), and a
 change to the engine
 [mustn't add to them](CONTRIBUTING.md#changes-to-the-games-behavior).
@@ -184,9 +184,9 @@ Goodsprings and the same key presses in both games.
   guarantee equal positions. We compare arguments, and we compare
   pointers only as null or not null. Eight more functions make the same
   calls in other frames. The other 18 differ in how often they run or
-  with which values. MCI creates 508 sound buffers where the original
-  creates 330, and the clock of each particle effect is off by its own
-  constant. Some of that we can't explain yet.
+  with which values. MCI prepares a sound 508 times where the original
+  does so 330 times, and the clock of each particle effect is off by its
+  own constant. Some of that we can't explain yet.
 - **The start of a fight.** In three runs, the first attack came within
   two frames of a run of the original. Two runs of the original can be
   40 frames apart, so the start is as close as the original is to

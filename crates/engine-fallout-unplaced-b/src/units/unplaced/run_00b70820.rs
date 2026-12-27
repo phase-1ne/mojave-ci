@@ -27,14 +27,14 @@ const BRIGHTNESS_OFFSET: u32 = 0x0101_ffa0;
 const ONE: u32 = 0x0101_2070;
 /// The globals `00b70820` fills: the ambient colour (`011fa0c0`, 4 words),
 /// the per-light colours (`011fa0d0`, 16 bytes each), the per-light
-/// directions (`011fa1f0`, 16 bytes each), the per-light kinds
+/// radius rows (`011fa1f0`, 16 bytes each), the per-light kinds
 /// (`011fa070`, a word each) and the last light's flag byte (`011f91a6`).
 const AMBIENT_COLOR: u32 = 0x011f_a0c0;
 const LIGHT_COLORS: u32 = 0x011f_a0d0;
-const LIGHT_DIRECTIONS: u32 = 0x011f_a1f0;
+const POINT_LIGHT_RADII: u32 = 0x011f_a1f0;
 const LIGHT_KINDS: u32 = 0x011f_a070;
 const LAST_LIGHT_FLAG: u32 = 0x011f_91a6;
-/// The colour a directional light gets below full strength (3 words,
+/// The colour a point light gets below full strength (3 words,
 /// `011f4998`).
 const DIMMED_COLOR: u32 = 0x011f_4998;
 /// The callees: the point's unitize (`004a0c10`, `thiscall`), the
@@ -126,21 +126,21 @@ fn capped_strength(e: &Engine, data: u32) -> f64 {
 /// Sets lighting-shader light `index` (below 8; the engine map has no
 /// name; `cdecl (index, light, scale)`). Without a light the light's
 /// colour slot gets the zero colour. With one (its data at +0xF8, its
-/// flags at +0xF4 and +0xF5): a directional light (flag +0xF4) with data
-/// sets constant `index + 0xB` to its colour (+0x8C, w 1.0); otherwise
+/// flags at +0xF4 and +0xF5): a point light (flag +0xF4) with data
+/// sets constant `index + 0xB` to its position (+0x8C, w 1.0); otherwise
 /// data sets constant `index + 0x13` to its unitized direction (+0xF0, w
 /// the shader object's vtable +0x10C or 1.0) and, unless the byte at
 /// `011f91de` is set while the flag +0xF5 is clear, the ambient colour
 /// `011fa0c0` to the data's +0xC8 colour times its strength (`0040ebd0`
 /// against 1.0 unless the lighting flag), brightened (see `brighten`) and
 /// times `scale` (w 1.0). Then the light's colour (+0xD4 times the capped
-/// strength, times `scale`, times the light's +0xD0; a directional light
+/// strength, times `scale`, times the light's +0xD0; a point light
 /// below full `scale` takes `011f4998`, else with the lighting flag and
 /// not `011f9427` it is scaled by `011f9190`; in passes 0x154 to 0x177 the
 /// shader object's vtable +0x10C scales it too) goes to its slot at
-/// `011fa0d0` with the light's +0xD4 as w; a directional light's slot at
-/// `011fa1f0` gets (+0xE0, 0, 0, 1). The flag byte `011f91a6` and the
-/// kind word at `011fa070` (2 directional, else 1) are set.
+/// `011fa0d0` with the light's +0xD4 as w; a point light's slot at
+/// `011fa1f0` gets (radius at +0xE0, 0, 0, 1). The flag byte `011f91a6` and the
+/// kind word at `011fa070` (2 for point lights, else 1) are set.
 pub fn fn_00b70820(e: &mut Engine, index: u32, light: Ptr, scale: f32) {
     if index >= 8 {
         return;
@@ -156,10 +156,10 @@ pub fn fn_00b70820(e: &mut Engine, index: u32, light: Ptr, scale: f32) {
     }
     let ambient_allowed = e.mem.u8(light + 0xf5);
     let data = e.mem.u32(light + 0xf8);
-    let directional = e.mem.u8(light + 0xf4);
+    let point_light = e.mem.u8(light + 0xf4);
     let object = shader_object(e);
     let scale_value = x87_load32(scale.to_bits());
-    if directional != 0 {
+    if point_light != 0 {
         if data != 0 {
             let color: [u32; 3] =
                 std::array::from_fn(|i| x87_quiet_bits(e.mem.u32(data + 0x8c + 4 * i as u32)));
@@ -248,7 +248,7 @@ pub fn fn_00b70820(e: &mut Engine, index: u32, light: Ptr, scale: f32) {
         for (i, value) in products.iter().enumerate() {
             e.mem.set_u32(point + 4 * i as u32, *value);
         }
-        if directional != 0 {
+        if point_light != 0 {
             if scale_value < 1.0 {
                 for i in 0..3 {
                     let value = e.mem.u32(DIMMED_COLOR + 4 * i);
@@ -271,21 +271,21 @@ pub fn fn_00b70820(e: &mut Engine, index: u32, light: Ptr, scale: f32) {
         }
         e.set_global(slot + 0xc, alpha);
     });
-    if directional != 0 {
-        let direction = LIGHT_DIRECTIONS.wrapping_add(index << 4);
+    if point_light != 0 {
+        let radius_row = POINT_LIGHT_RADII.wrapping_add(index << 4);
         let first = x87_quiet_bits(e.mem.u32(data.wrapping_add(0xe0)));
         // The exe also reads +0xE4 and +0xE8 and overwrites them with 0.0.
         let _ = (
             e.mem.u32(data.wrapping_add(0xe4)),
             e.mem.u32(data.wrapping_add(0xe8)),
         );
-        e.set_global(direction, first);
-        e.set_global(direction + 4, 0.0f32);
-        e.set_global(direction + 8, 0.0f32);
-        e.set_global(direction + 0xc, 1.0f32);
+        e.set_global(radius_row, first);
+        e.set_global(radius_row + 4, 0.0f32);
+        e.set_global(radius_row + 8, 0.0f32);
+        e.set_global(radius_row + 0xc, 1.0f32);
     }
-    e.set_global(LAST_LIGHT_FLAG, directional);
-    e.set_global(LIGHT_KINDS + 4 * index, u32::from(directional != 0) + 1);
+    e.set_global(LAST_LIGHT_FLAG, point_light);
+    e.set_global(LIGHT_KINDS + 4 * index, u32::from(point_light != 0) + 1);
 }
 
 /// The four words of the zero colour.
@@ -305,9 +305,9 @@ fn scaled_color(e: &Engine, at: u32, strength: f64) -> [u32; 3] {
 }
 
 // Translated from 00b70de0 (decompiled, FalloutNV.exe 1.4.0.525)
-/// Sets point light `index` of the lighting shader (the engine map has no
+/// Sets non-point light `index` of the lighting shader (the engine map has no
 /// name; `cdecl (index, light, scale)`): without a light, `00bb95b0` with
-/// the zero colour. Otherwise the data's position (+0xF0, w the shader
+/// the zero colour. Otherwise the data's direction (+0xF0, w the shader
 /// object's vtable +0x10C or 1.0) and the light's colour go to
 /// `00bb95e0`: the colour is the data's +0xD4 times its strength (capped at
 /// 1.0 unless the lighting flag), times `scale`, times the light's +0xD0
@@ -325,7 +325,7 @@ pub fn fn_00b70de0(e: &mut Engine, index: u32, light: Ptr, scale: f32) {
     }
     let object = shader_object(e);
     let data = e.mem.u32(light + 0xf8);
-    let position: [u32; 3] =
+    let direction: [u32; 3] =
         std::array::from_fn(|i| x87_quiet_bits(e.mem.u32(data.wrapping_add(0xf0 + 4 * i as u32))));
     let w = if object != 0 {
         e.vcall(object, 0x10c, &args![]).f64()
@@ -368,9 +368,9 @@ pub fn fn_00b70de0(e: &mut Engine, index: u32, light: Ptr, scale: f32) {
         SET_LIGHT_COLORS,
         &args![
             index,
-            position[0],
-            position[1],
-            position[2],
+            direction[0],
+            direction[1],
+            direction[2],
             w,
             color[0],
             color[1],
@@ -462,8 +462,8 @@ mod tests {
     /// An engine with the lighting globals mapped (zero colour (0, 0, 0,
     /// 1), weights 0.34 and 0.33, offset 0.1, threshold `threshold`), the
     /// callees doubled (the minimum answers the smaller argument), and a
-    /// light whose data holds: strength 0.5 (+0xC4), colours (1, 2, 3)
-    /// (+0x8C), (2, 4, 6) (+0xC8), (1, 1, 1) (+0xD4), position (7, 8, 9)
+    /// light whose data holds: strength 0.5 (+0xC4), position (1, 2, 3)
+    /// (+0x8C), colours (2, 4, 6) (+0xC8), (1, 1, 1) (+0xD4), direction (7, 8, 9)
     /// (+0xF0) and +0xE0 = 5; the light's +0xD0 is 3 and +0xD4 is 0.75.
     fn shader_engine(threshold: f32) -> (Engine, u32) {
         let mut e = Engine::new();
@@ -482,7 +482,7 @@ mod tests {
             (ONE, 8),
             (AMBIENT_COLOR, 0x10),
             (LIGHT_COLORS, 0x80),
-            (LIGHT_DIRECTIONS, 0x80),
+            (POINT_LIGHT_RADII, 0x80),
             (LIGHT_KINDS, 0x20),
             (LAST_LIGHT_FLAG, 1),
             (DIMMED_COLOR, 0xc),
@@ -552,7 +552,7 @@ mod tests {
     }
 
     #[test]
-    fn point_light_sets_direction_ambient_and_colour() {
+    fn directional_light_sets_direction_ambient_and_colour() {
         let (mut e, light) = shader_engine(0.0);
         e.call(0x00b7_0820, &args![1u32, light, 2.0f32]);
         assert_eq!(
@@ -602,7 +602,7 @@ mod tests {
     }
 
     #[test]
-    fn directional_light_sets_its_colour_constant_and_direction() {
+    fn point_light_sets_position_colour_and_radius() {
         let (mut e, light) = shader_engine(0.0);
         e.mem.set_u8(light + 0xf4, 1);
         for i in 0..3 {
@@ -619,7 +619,7 @@ mod tests {
             vec![0x100, 0x101, 0x102, 0.75f32.to_bits()]
         );
         assert_eq!(
-            global_words(&e, LIGHT_DIRECTIONS + 0x30),
+            global_words(&e, POINT_LIGHT_RADII + 0x30),
             bits([5.0, 0.0, 0.0, 1.0])
         );
         assert_eq!(e.global::<u32>(LIGHT_KINDS + 0xc), 2);
@@ -627,7 +627,7 @@ mod tests {
     }
 
     #[test]
-    fn point_light_colours_go_to_the_shader() {
+    fn non_point_light_colours_go_to_the_shader() {
         let (mut e, light) = shader_engine(0.0);
         e.call(0x00b7_0de0, &args![4u32, 0u32, 1.0f32]);
         assert_eq!(

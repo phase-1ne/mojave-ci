@@ -1,22 +1,20 @@
 <#
-The engine's integration suites (crates/engine/tests, one test binary each) split over CI's parallel Windows
-jobs (.github/workflows/ci.yml): together they took more than the 6 hours GitHub gives one job (main's runs were
-cancelled from 2026-11-27 on). ci.yml's plan job works the split out once (-Plan) and hands each job its list:
-the "engine tests" jobs take shards 1 and up, and the workspace job shard 0, a smaller share after its own work.
+Split the engine's integration suites (crates/engine/tests) into shards with -Plan and -Shards.
 Nothing is left out: the suites come from cargo's own list of the engine's test targets, each one goes to
 exactly one shard, and a suite the table below doesn't name (a new one) is given to a shard too, with a warning.
-A shard runs its suites as the single job did: the same `test` profile (debug assertions and overflow checks on)
+Shard 0 reserves time for workspace checks. -Shards counts the additional shards.
+Each shard uses the `test` profile (debug assertions and overflow checks on)
 and `--workspace`, so the dependencies' features are the whole workspace's (engine-core's `test-support`,
 which other crates' tests turn on, among them).
 
-  ./scripts/ci-engine-tests.ps1 -Plan -Shards 4                # the split (and, on CI, the plan job's outputs)
+  ./scripts/ci-engine-tests.ps1 -Plan -Shards 4                # the split
   ./scripts/ci-engine-tests.ps1 -Suites 'typed_fade par_tasks'  # runs those suites as a shard does
 
 How the suites are split: the longest first, each to the shard with the least time so far (the times below,
 seconds on a windows-latest runner; a suite not listed counts as $Unknown seconds), ties in ordinal order of the
 names. A fixed rule on fixed numbers: the same commit always gives the same shards. When a shard nears the
 jobs' limit, update the times from a run's log (`Running tests\<suite>.rs` ... `finished in <s>s`) or add a
-shard in ci.yml's plan job (the one place that number is written).
+shard by increasing -Shards.
 #>
 param(
     [switch]$Plan,
@@ -65,9 +63,8 @@ $Seconds = @{
     scrap_heap_publication = 1; typed_archives = 1; typed_facegen_sizes = 1; water_clip_plane = 1; xinput_pad = 1
 }
 $Unknown = 300
-# Shard 0 is the workspace job's share: it builds and tests every other crate and runs the lints first, about
-# $WorkspaceOwn seconds more than an engine tests job spends before its first suite (run 47663586522: 29 minutes
-# against 5.5), so it starts that far behind.
+# Shard 0 allows for building and testing other crates and running lints first. In run 47663586522
+# this took 29 minutes against 5.5 for the other shards, a difference of about $WorkspaceOwn seconds.
 $WorkspaceOwn = 1400
 
 # Cargo's own list of the workspace's test targets (tests/*.rs and any a Cargo.toml declares), by package.
@@ -101,7 +98,7 @@ foreach ($name in $suites) {
 }
 
 # Longest first, ties in the names' ordinal order; each to the shard with the least time so far (ties: the lower
-# shard); shard 0, the workspace job, starts $WorkspaceOwn seconds in.
+# shard). Shard 0 starts $WorkspaceOwn seconds in.
 $rank = @{}
 for ($i = 0; $i -lt $suites.Count; $i++) { $rank[$suites[$i]] = $i }
 $cost = { param($s) if ($Seconds.ContainsKey($s)) { $Seconds[$s] } else { $Unknown } }
@@ -135,7 +132,7 @@ if ($given.Count -ne $suites.Count -or $missing.Count -ne 0 -or $twice.Count -ne
 }
 Write-Output "all $($suites.Count) suites of the engine, each in one shard"
 
-# On CI, the plan job's outputs: the number of engine tests jobs, their matrix and each shard's suites.
+# With GITHUB_OUTPUT set, export the shard count, matrix and suite assignments.
 if ($env:GITHUB_OUTPUT) {
     $matrix = '[' + ((1..$Shards) -join ',') + ']'
     $json = $split | ConvertTo-Json -Compress

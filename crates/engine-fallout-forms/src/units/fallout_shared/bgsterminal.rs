@@ -828,8 +828,8 @@ const ADD_CHUNK_ARRAY: u32 = 0x0048_56f0;
 const ADD_CHUNK_DATA: u32 = 0x0048_5990;
 /// Whether the data written needs byte swapping (`00401500`, no arguments).
 const SAVE_SWAPS: u32 = 0x0040_1500;
-/// Byte-swaps the 4-byte `DNAM` block (`00483710`, `this` only).
-const SWAP_DNAM: u32 = 0x0048_3710;
+/// `00483710` takes only `this` and does nothing on PC.
+const SAVE_NOOP_00483710: u32 = 0x0048_3710;
 /// The password getter (`004fd400`, the word at +0xA0).
 const GET_PASSWORD: u32 = 0x004f_d400;
 /// The menu item list's first node (`00461150`, `this` = terminal).
@@ -1021,7 +1021,7 @@ fn play_popup_sound(e: &mut Engine) {
 /// the model (`MODL`/`MODT`/`MODS`), the script, the destructible data and
 /// the description; `SNAM` with the form id of the sound at +0x74 and
 /// `PNAM` with the password's (read through its getter twice) when set;
-/// the 4-byte `DNAM` at +0xA4 (swapped before and after when `00401500`
+/// the 4-byte `DNAM` at +0xA4 (PC no-op `00483710` before and after when `00401500`
 /// says so); then per menu item: `ITXT` and `RNAM` (the response and result
 /// texts with their zero, or a zero word when empty), `ANAM` (the flags
 /// byte), `INAM` and `TNAM` (the display note's and submenu's form ids when
@@ -1048,11 +1048,11 @@ pub fn bgs_terminal_save(e: &mut Engine, this: Ptr<BGSTerminal>) {
         e.call(ADD_CHUNK_WORD, &args![SIG_PNAM_WORD, id]);
     }
     if e.call(SAVE_SWAPS, &args![]).bool() {
-        e.call(SWAP_DNAM, &args![base + 0xa4]);
+        e.call(SAVE_NOOP_00483710, &args![base + 0xa4]);
     }
     e.call(ADD_CHUNK_DATA, &args![SIG_DNAM, base + 0xa4, 4u32]);
     if e.call(SAVE_SWAPS, &args![]).bool() {
-        e.call(SWAP_DNAM, &args![base + 0xa4]);
+        e.call(SAVE_NOOP_00483710, &args![base + 0xa4]);
     }
     let mut node = e.call(MENU_ITEMS, &args![this]).u32();
     while node != 0 && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node)) {
@@ -2150,7 +2150,7 @@ mod n037_tests {
             ADD_CHUNK_BYTE,
             ADD_CHUNK_ARRAY,
             ADD_CHUNK_DATA,
-            SWAP_DNAM,
+            SAVE_NOOP_00483710,
             STRING_COPY,
             RESULT_SCRIPT_COPY,
             CONDITIONS_COPY,
@@ -2284,11 +2284,11 @@ mod n037_tests {
         assert_eq!(calls_to(&e, DESCRIPTION_SAVE), vec![vec![this + 0x90]]);
         assert_eq!(calls_to(&e, RESULT_SCRIPT_SAVE), vec![vec![first + 0x10]]);
         assert_eq!(calls_to(&e, CONDITION_SAVE), vec![vec![first + 0x64]]);
-        assert!(calls_to(&e, SWAP_DNAM).is_empty());
+        assert!(calls_to(&e, SAVE_NOOP_00483710).is_empty());
         e.register(SAVE_SWAPS, |_, _| ret(1));
         e.call_log = Some(vec![]);
         e.call(0x0050_0a40, &[this]);
-        assert_eq!(calls_to(&e, SWAP_DNAM), vec![vec![this + 0xa4]; 2]);
+        assert_eq!(calls_to(&e, SAVE_NOOP_00483710), vec![vec![this + 0xa4]; 2]);
     }
 
     #[test]

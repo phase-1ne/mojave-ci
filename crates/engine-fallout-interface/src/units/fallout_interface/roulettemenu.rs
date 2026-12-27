@@ -139,12 +139,12 @@ const SCENE_00450B80: u32 = 0x0045_0b80;
 const SCENE_00B5D180: u32 = 0x00b5_d180;
 const NODE_00572160: u32 = 0x0057_2160;
 /// List helpers: empty (`008256d0`), free the nodes (`00470470`), the list's deleting
-/// destructor (`004702f0`, `RET 4`), append the pointed-to word (`005ae3d0`, `RET 4`).
+/// destructor (`004702f0`, `RET 4`), prepend the pointed-to word (`005ae3d0`, `RET 4`).
 #[cfg(test)]
 const LIST_IS_EMPTY: u32 = 0x0082_56d0;
 const LIST_FREE_NODES: u32 = 0x0047_0470;
 const LIST_DELETE: u32 = 0x0047_02f0;
-const LIST_APPEND: u32 = 0x005a_e3d0;
+const LIST_PREPEND: u32 = 0x005a_e3d0;
 /// The list constructor (`0096a2d0`) and `006815c0` (`thiscall`, returns `this`).
 const LIST_CONSTRUCT: u32 = 0x0096_a2d0;
 #[cfg(test)]
@@ -646,12 +646,12 @@ pub fn roulette_menu_prepare_3d_elements(e: &mut Engine, this: Ptr<RouletteMenu>
     e.call(0x007b_9c40, &engine_core::args![this]);
 }
 
-/// Appends a number to a bet tile record's list (`005ae3d0` given the address of a local
+/// Prepends a number to a bet tile record's list (`005ae3d0` given the address of a local
 /// holding it).
 fn add_number(e: &mut Engine, record: u32, number: u32) {
     e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), number);
-        e.call(LIST_APPEND, &args![record, slot]);
+        e.call(LIST_PREPEND, &args![record, slot]);
     });
 }
 
@@ -1846,7 +1846,7 @@ pub fn roulette_menu_create(
             if list == 0 || typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, list)) {
                 e.call(LIST_SET_FIRST_00726C60, &args![list, local]);
             } else {
-                e.call(LIST_APPEND, &args![list, local]);
+                e.call(LIST_PREPEND, &args![list, local]);
             }
             let data = e.mem.u32(local.addr());
             e.set_global(CASINO_DATA_011DA87C, data);
@@ -2956,7 +2956,7 @@ fn idle_betting(e: &mut Engine, this: Ptr<RouletteMenu>, x: u32, y: u32) {
 /// bets, an index outside 0 to 0x9e, no current bet or a bet already on that index.
 /// Otherwise (a point and the record's position copied into unused locals) a 0xc-byte bet
 /// (zeroed with `memset`) holds the current bet, the index and the next model index and is
-/// added to the bet list (`00726c60` when the list is missing or empty, else appended);
+/// added to the bet list (`00726c60` when the list is missing or empty, else prepended);
 /// the chip is set, the counts and total advance, the bet sound plays; the next model
 /// index wraps from 0xd to 3 and moves on past chips still on the table (`007bf530`) while
 /// fewer than ten bets are set. Under ten bets and the maximum total the next chip and
@@ -3008,7 +3008,7 @@ pub fn roulette_menu_set_bet(e: &mut Engine, this: Ptr<RouletteMenu>, index: u32
             e.call(LIST_SET_FIRST_00726C60, &args![list, bet_slot]);
         } else {
             let list = e.get(this, RouletteMenu::pBetList);
-            e.call(LIST_APPEND, &args![list, bet_slot]);
+            e.call(LIST_PREPEND, &args![list, bet_slot]);
         }
     });
     e.call(0x007b_f840, &engine_core::args![this]);
@@ -3363,7 +3363,7 @@ mod n058_tests {
             LIST_IS_EMPTY,
             LIST_FREE_NODES,
             LIST_DELETE,
-            LIST_APPEND,
+            LIST_PREPEND,
             LIST_CONSTRUCT,
             VECTOR_DESTRUCT,
             MENU_DESTRUCT,
@@ -3574,7 +3574,7 @@ mod n058_tests {
 
     /// The bet tile doubles: the record names written by the name format, a new node for
     /// every name looked up (node `n` at (n, 2n, 0)), its world bound the node, the numbers
-    /// appended logged, the copy done, the distance 10.0.
+    /// prepended logged, the copy done, the distance 10.0.
     fn bet_tile_doubles(e: &mut Engine) -> Log {
         let nodes = e.mem.alloc(0xb0 * 0x10);
         for index in 0..0xb0u32 {
@@ -3590,9 +3590,9 @@ mod n058_tests {
         });
         e.register(GET_WORLD_BOUND, |_, a| a[0].into_ret());
         let log: Log = Rc::new(RefCell::new(vec![]));
-        let appended = log.clone();
-        e.register_double(LIST_APPEND, move |e, a| {
-            appended.borrow_mut().push((a[0], e.mem.u32(a[1])));
+        let prepended = log.clone();
+        e.register_double(LIST_PREPEND, move |e, a| {
+            prepended.borrow_mut().push((a[0], e.mem.u32(a[1])));
             Ret::default()
         });
         e.register(COPY_00401460, |e, a| {

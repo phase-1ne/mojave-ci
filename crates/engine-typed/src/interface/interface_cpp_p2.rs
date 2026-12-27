@@ -552,14 +552,17 @@ pub fn interface_close_all_support_menus(e: &mut Engine, _unused_0: u32) {
     e.mem.set_u8(CLOSING_SUPPORT_MENUS, 1);
     let current = manager(e);
     let list = in_place::menus_root(e, current).wrapping_add(4);
-    let mut node = e.mem.u32(list);
-    // The current tile is a word of the game's stack (the removal takes its address); the walk's
-    // step (`0057cbe0`) is done here: the item is the node's `+8`, the next the node's first word.
-    e.with_stack(4, |e, tile_slot| {
-        let tile_slot = tile_slot.addr();
-        while node != 0 {
-            let item = node.wrapping_add(8);
-            node = e.mem.u32(node);
+    let first = e.mem.u32(list);
+    e.with_stack(8, |e, slots| {
+        let tile_slot = slots.addr();
+        let cursor = Ptr::new(tile_slot + 4);
+        e.mem.set_u32(cursor.addr(), first);
+        while e.mem.u32(cursor.addr()) != 0 {
+            let item = typed_call!(
+                crate::scene::FAMILY,
+                0x0057_cbe0,
+                crate::scene::frame::list_step(e, Ptr::new(list), cursor)
+            );
             let tile = e.mem.u32(item);
             e.mem.set_u32(tile_slot, tile);
             if tile == 0
@@ -2816,11 +2819,13 @@ fn populate_item_stats(e: &mut Engine, frame: u32, item: u32, display: u32) {
     let first_node = e.mem.u32(list.wrapping_add(4));
     let mut cells = [0u32; 13];
     let mut filled = 0usize;
-    // The walk's step (`00683520`): the item is the node's `+8`, the next its `+4`.
-    let mut node = first_node;
-    while node != 0 && filled < 13 {
-        let slot = node.wrapping_add(8);
-        node = e.mem.u32(node.wrapping_add(4));
+    e.mem.set_u32(frame, first_node);
+    while e.mem.u32(frame) != 0 && filled < 13 {
+        let slot = typed_call!(
+            crate::magic::FAMILY,
+            0x0068_3520,
+            crate::magic::methods::bstempeffectdebris_get_step(e, Ptr::new(list), Ptr::new(frame))
+        );
         cells[filled] = e.mem.u32(slot);
         filled += 1;
     }

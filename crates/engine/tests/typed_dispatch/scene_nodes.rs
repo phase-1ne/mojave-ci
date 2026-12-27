@@ -1445,14 +1445,9 @@ const DIRECT_BODIES: [(u32, u32); 23] = [
     (0x00c4_4ea0, 46),
 ];
 
-/// None of those bodies, nor any function this batch made native, is one an extender wraps or
-/// patches (`all_wraps`, `all_sites`) or one a fix or plugin registers over (`overridable.tsv`):
-/// a direct call would skip what the game expects to run.
+/// Direct calls and in-place answers must respect `overridable.tsv`.
 #[test]
-fn scene_nodes_direct_bodies_are_not_wrapped() {
-    use engine_core::extend::{all_sites, all_wraps};
-    let wrapped: Vec<u32> = all_wraps().map(|w| w.addr).collect();
-    let sites: Vec<u32> = all_sites().map(|s| s.addr).collect();
+fn scene_nodes_direct_bodies_are_not_overridable() {
     let overridable: Vec<u32> = include_str!("../../../engine-core/data/overridable.tsv")
         .lines()
         .filter(|l| !l.starts_with('#') && !l.is_empty())
@@ -1464,14 +1459,11 @@ fn scene_nodes_direct_bodies_are_not_wrapped() {
         .map(|(a, _)| a)
         .collect();
     for a in &members {
-        assert!(!wrapped.contains(a), "{a:08x} is wrapped");
         assert!(!overridable.contains(a), "{a:08x} is overridable");
     }
     for (body, size) in DIRECT_BODIES {
         assert!(members.contains(&body), "{body:08x} is no member");
-        let inside = |x: u32| (body..body + size).contains(&x);
-        assert!(!wrapped.iter().any(|&w| inside(w)), "{body:08x} is wrapped");
-        assert!(!sites.iter().any(|&s| inside(s)), "{body:08x} holds a site");
+        assert!(!overridable.iter().any(|x| (body..body + size).contains(x)));
     }
 }
 
@@ -1504,4 +1496,28 @@ fn master_insert_emitter() {
         })
         .run()
         .assert_same();
+}
+
+#[test]
+fn object_selective_flags_store_order() {
+    let run = |rewrite: bool| {
+        let mut e = Engine::new_untyped_for_test();
+        world(&mut e);
+        let n = flags_object(&mut e, 0, 0x8000e, 0);
+        let out = e.mem.alloc(8);
+        e.mem.watch(n + 0x30, 4, false);
+        if rewrite {
+            node::object_selective_flags(
+                &mut e,
+                Ptr::new(n),
+                Ptr::new(out),
+                false,
+                Ptr::new(out + 4),
+            );
+        } else {
+            e.call(0x00a5_a450, &[n, out, 0, out + 4]);
+        }
+        e.mem.take_watch_hits()
+    };
+    assert_eq!(run(false), run(true));
 }

@@ -53,9 +53,8 @@ const TES_PATROL_PACKAGE_DATA_TYPE: u32 = 0x0119_beb0;
 const FILL_BYTES: u32 = 0x0040_3d30;
 /// `00401500` (no parameters): whether saved data is byte-swapped (`AL`).
 const NEEDS_SWAP: u32 = 0x0040_1500;
-/// `00483710` (`thiscall`, no stack word): byte-swaps the 16-bit value at
-/// `this`.
-const SWAP_16: u32 = 0x0048_3710;
+/// `00483710` takes only `this` and does nothing on PC.
+const SAVE_NOOP_00483710: u32 = 0x0048_3710;
 /// `TESForm::__AddChunkData` (engine map, `00485990`, `cdecl`: type, data,
 /// size).
 const ADD_CHUNK_DATA: u32 = 0x0048_5990;
@@ -116,7 +115,7 @@ pub fn tes_patrol_package_data_compare(e: &mut Engine, this: Ptr, other: Ptr) ->
 // Translated from 0067c570 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `TESPatrolPackageData::Save` (Xbox PDB name in the engine map; no stack
 /// word): a two-byte `PKPT` chunk (`00485990`) holding the byte at +4 and a
-/// 0 (a stack word cleared by `00403d30`), byte-swapped before and after
+/// 0 (a stack word cleared by `00403d30`), with the PC no-op before and after
 /// (`00483710`) when `00401500` says so.
 pub fn tes_patrol_package_data_save(e: &mut Engine, this: Ptr) {
     e.with_stack(4, |e, buffer| {
@@ -124,11 +123,11 @@ pub fn tes_patrol_package_data_save(e: &mut Engine, this: Ptr) {
         let value = e.mem.u8(this.addr() + 4);
         e.mem.set_u8(buffer.addr(), value);
         if e.call(NEEDS_SWAP, &args![]).bool() {
-            e.call(SWAP_16, &args![buffer]);
+            e.call(SAVE_NOOP_00483710, &args![buffer]);
         }
         e.call(ADD_CHUNK_DATA, &args![0x5450_4b50u32, buffer, 2u32]);
         if e.call(NEEDS_SWAP, &args![]).bool() {
-            e.call(SWAP_16, &args![buffer]);
+            e.call(SAVE_NOOP_00483710, &args![buffer]);
         }
     });
 }
@@ -286,7 +285,7 @@ mod n038_tests {
         });
         for addr in [
             FILL_BYTES,
-            SWAP_16,
+            SAVE_NOOP_00483710,
             SAVE_WRITE,
             LOAD_READ,
             ACTION_ASSIGN,
@@ -340,10 +339,10 @@ mod n038_tests {
         let buffer = log[0].1[0];
         assert_eq!(log[0], (FILL_BYTES, vec![buffer, 0, 2]));
         assert!(log.contains(&(ADD_CHUNK_DATA, vec![0x5450_4b50, buffer, 2])));
-        assert!(!log.iter().any(|c| c.0 == SWAP_16));
+        assert!(!log.iter().any(|c| c.0 == SAVE_NOOP_00483710));
         e.mem.set_u32(SCRATCH + 4, 1);
         let (_, log) = run(&mut e, 0x0067_c570, &[this]);
-        assert_eq!(log.iter().filter(|c| c.0 == SWAP_16).count(), 2);
+        assert_eq!(log.iter().filter(|c| c.0 == SAVE_NOOP_00483710).count(), 2);
     }
 
     #[test]

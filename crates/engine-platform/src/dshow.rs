@@ -613,7 +613,7 @@ fn sound_from(e: &mut Engine, at: u32, position: i64) {
     } else {
         let g = graph(e, at);
         let (samples, channels, rate) = (g.samples.clone(), g.channels, g.sample_rate);
-        super::dsound::play_stream_fed(e, at, samples, channels, rate, frame);
+        super::dsound::play_stream_fed(e, at, samples, channels, rate, frame, volume);
     }
     super::dsound::stream_volume(e, at, volume);
     let not_yet = if decoded { "" } else { " (not decoded yet)" };

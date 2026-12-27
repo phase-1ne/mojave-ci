@@ -20,7 +20,7 @@ pub const FAMILY: FamilyId = FamilyId::new(62);
 pub static BS_AUDIO: Family = Family {
     name: "bs_audio",
     id: FAMILY,
-    // Wrapped addresses and extension seams still require translated dispatch by default.
+    // Some members are listed in `overridable.tsv`. Dispatch defaults to the translations.
     past_gate: false,
     threads: Threads::Both,
     stage2: false,

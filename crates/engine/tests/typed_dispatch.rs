@@ -715,21 +715,19 @@ fn rotate() {
     .setup(rotate_words)
     .run()
     .assert_same();
-    // Under the main thread's, in 2^-4 to 4 ([`unit`]): each component a sum of three products the
-    // exe rounds at each step, at most 4 * 2^-24 of the products' sizes (below 48) from the native
-    // sum. Within 4 ulps, or 2^-16 in value.
+    // The dot products round at each operation. Compare fractional inputs bit for bit
+    // under both thread settings and all three directed rounding modes.
     let report = Diff::new(entry!(
         0x004b_4500,
         math::rotate(Ptr<_>, Ptr<_>, Ptr<_>) -> Ptr<_>
     ))
     .common(0x004b_4500)
-    .main_thread(4)
-    .float_abs(2f32.powi(-16))
+    .control_words(&[MAIN_THREAD, OTHER_THREADS, 0x047f, 0x087f, 0x0c7f])
     .inputs(&inputs(&[&P3, &P3]))
     .max_cases(128)
     .setup(|e, case| rotate_words(e, &folded(case, unit)))
     .run();
-    println!("rotate on the main thread: {report}");
+    println!("rotate across control words: {report}");
     report.assert_same();
 }
 
@@ -1095,7 +1093,6 @@ fn point2_new() {
         math::point2_new(Ptr<_>, f32, f32) -> Ptr<_>
     ))
     .common(0x0045_2dc0)
-    .allow_nan_payloads()
     .inputs(&[Input::F32, Input::F32])
     .setup(|e, case| vec![e.mem.alloc(8), bits(case, 0), bits(case, 1)])
     .run()
@@ -2201,7 +2198,6 @@ fn compute_last_time_processed() {
 fn set_hour() {
     Diff::new(entry!(0x0069_3d50, refs::set_hour(Ptr<_>, f32)))
         .common(0x0069_3d50)
-        .allow_nan_payloads()
         .inputs(&[Input::F32])
         .setup(|e, case| vec![e.mem.alloc(0x28), bits(case, 0)])
         .run()
@@ -5535,3 +5531,8 @@ mod unplaced_a_011;
 
 #[path = "gamebryo/configure.rs"]
 mod configure;
+
+#[path = "common/guest_writes.rs"]
+mod guest_writes;
+#[path = "typed_dispatch/stores.rs"]
+mod stores;

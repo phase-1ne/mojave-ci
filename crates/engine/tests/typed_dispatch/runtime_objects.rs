@@ -544,8 +544,8 @@ fn swap_strings_paths() {
 }
 
 #[test]
-fn get_offset_paths() {
-    Diff::new(entry!(0x00b4_3db0, runtime_objects::get_offset(u32) -> i32))
+fn reset_stream_state_paths() {
+    Diff::new(entry!(0x00b4_3db0, runtime_objects::reset_stream_state(u32) -> i32))
         .family(&DISPATCH)
         .with_paths(
             &[

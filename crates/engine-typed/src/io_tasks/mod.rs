@@ -9,7 +9,7 @@ pub const FAMILY: FamilyId = FamilyId::new(60);
 pub static IO_TASKS: Family = Family {
     name: "io_tasks",
     id: FAMILY,
-    // Wrapped addresses and extension seams still require translated dispatch by default.
+    // One member is listed in `overridable.tsv`. Dispatch defaults to the translations.
     past_gate: false,
     threads: Threads::Both,
     stage2: false,

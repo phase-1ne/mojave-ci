@@ -403,7 +403,7 @@ const BUFFER_SAVE_VARIABLE_SIZED_VALUE_OV2: u32 = 0x0086_5ff0;
 const BUFFER_SAVE_VARIABLE_SIZED_VALUE: u32 = 0x0086_5f60;
 /// The table, indexed by extra data type, of the masks of save kinds that
 /// save the type (0 for a type that is not saved); bit `0x40000000` marks a
-/// type that is saved only when the buffer's reference is a file form.
+/// type that is saved only when the buffer's reference is a created form.
 const SAVE_KIND_TABLE: u32 = 0x0118_3d30;
 /// Type `0x89`, saved only when the buffer's second virtual says so.
 const EXTRA_TYPE_CONDITIONAL: u8 = 0x89;
@@ -575,9 +575,9 @@ const SAVING_FORM_HEADER: u32 = 0x004f_d3e0;
 /// `Error(format, ...)` (Xbox PDB, cdecl).
 #[cfg(test)]
 const ERROR_LOG: u32 = 0x0040_fbe0;
-/// `00469860(id)` on the data handler: true when the form id is below
-/// `0xFF000000` (a form of a data file, not one created in play).
-const FORM_ID_IS_FILE_FORM: u32 = 0x0046_9860;
+/// `00469860(id)` on the data handler: true when the form id is at or above
+/// `0xFF000000` (created in play).
+const FORM_ID_IS_CREATED: u32 = 0x0046_9860;
 /// The name of the source file the messages quote.
 const SOURCE_FILE_NAME: u32 = 0x0101_52d0;
 /// `TESForm::GetEditorID`-like name slot of a form (`+0x130`).
@@ -1544,7 +1544,7 @@ fn extra_cast(e: &mut Engine, extra: Ptr<BSExtraData>, target: u32) -> u32 {
 /// The arms (jump table at `004234c8`, indexed by `00423550`): type `0x0C`
 /// (persistent cell) 4 when `reference` is an actor (virtual `+0x100`);
 /// `0x18` (package start location) `4 + 12 + 4`; `0x19` (package) 14, and from
-/// save version `0x40` on, for a form id below `0xFF000000`, 1 plus the
+/// save version `0x40` on, for a form id at or above `0xFF000000`, 1 plus the
 /// package's own size (virtual `+0x14C` of the package at +0x0C); `0x1B` (run
 /// once packages) 2 + 5 per item; `0x1D` (follower) 2 + 4 per item; `0x2A`
 /// (lock) 6 with change flag `0x1000`; `0x2B` (teleport) the teleport data's
@@ -1588,7 +1588,7 @@ pub fn fn_00422c40(e: &mut Engine, this: Ptr<ExtraDataList>, flags: u32, referen
                     let form = e.mem.u32(package + 0x0c);
                     let id = form_id(e, form);
                     let handler = e.global::<u32>(DATA_HANDLER);
-                    if e.call(FORM_ID_IS_FILE_FORM, &args![handler, id]).bool() {
+                    if e.call(FORM_ID_IS_CREATED, &args![handler, id]).bool() {
                         size = size.wrapping_add(1);
                         let own = e.vcall(form, 0x14c, &args![]).u16();
                         size = size.wrapping_add(own);
@@ -1763,7 +1763,7 @@ fn log_save_size(e: &mut Engine, written: u32, format: u32, short_format: u32, l
 /// message when there is none, using the reference's name), 12 bytes at
 /// +0x10 and 4 at +0x1C; `0x19` (package) the package id, 4 bytes at +0x10,
 /// the id of the word at +0x14, bytes +0x18 and +0x19 and, from save version
-/// `0x40` for a form id below `0xFF000000`, the package's type byte and its
+/// `0x40` for a form id at or above `0xFF000000`, the package's type byte and its
 /// own data (virtual `+0x150`); `0x1B` (run once packages) the count and a
 /// pair id and byte per item; `0x1D` (follower) the count and an id per
 /// item; `0x1F` the type byte; `0x2A` (lock, change flag `0x1000`) the lock
@@ -1850,7 +1850,7 @@ pub fn extra_data_list_save_game(
                 let version = e.call(SAVE_VERSION, &args![save_load]).u8();
                 if version >= 0x40 {
                     let handler = e.global::<u32>(DATA_HANDLER);
-                    if e.call(FORM_ID_IS_FILE_FORM, &args![handler, id]).bool() {
+                    if e.call(FORM_ID_IS_CREATED, &args![handler, id]).bool() {
                         let package_type = e.call(PACKAGE_GET_TYPE, &args![form]).u8();
                         save_local(e, package_type as u32, 1);
                         e.vcall(form, 0x150, &args![]);
@@ -2196,7 +2196,7 @@ pub fn extra_data_list_load_game(
                 let mut package = 0;
                 if save_version(e) >= 0x40 {
                     let handler = e.global::<u32>(DATA_HANDLER);
-                    if e.call(FORM_ID_IS_FILE_FORM, &args![handler, id]).bool() {
+                    if e.call(FORM_ID_IS_CREATED, &args![handler, id]).bool() {
                         let package_type = load_local(e, 1);
                         let save_load = e.global::<u32>(SAVE_LOAD_GAME);
                         package = e
@@ -2517,7 +2517,7 @@ pub fn fn_00428130(e: &mut Engine, this: Ptr, value: u32) {
 /// `+8`) for a flag; the table at `01183d30` gives for each type the mask of
 /// save kinds that save it (read through `00428110`/`004280f0` from the
 /// buffer's word at +0x17), a type with bit `0x40000000` is saved only when
-/// the reference is a file form (`00469860` of its id), and type `0x89` only
+/// the reference is a created form (`00469860` of its id), and type `0x89` only
 /// when the flag is set. Each arm saves the fields of its type with the
 /// buffer's methods (see the constants), a type outside the table gets a
 /// warning. The count of the extra data saved is the size of the value
@@ -2529,12 +2529,12 @@ pub fn extra_data_list_save_game_ov2(e: &mut Engine, this: Ptr<ExtraDataList>, b
         .u32();
     let reference = e.vcall(buffer, 4, &args![]).u32();
     let flag = e.vcall(buffer, 8, &args![]).u32();
-    let file_form = if reference == 0 {
+    let created_form = if reference == 0 {
         false
     } else {
         let id = form_id(e, reference);
         let handler = e.global::<u32>(DATA_HANDLER);
-        e.call(FORM_ID_IS_FILE_FORM, &args![handler, id]).bool()
+        e.call(FORM_ID_IS_CREATED, &args![handler, id]).bool()
     };
     let mut current: Ptr<BSExtraData> = e.get(this, ExtraDataList::pHead).cast();
     while !current.is_null() {
@@ -2547,7 +2547,7 @@ pub fn extra_data_list_save_game_ov2(e: &mut Engine, this: Ptr<ExtraDataList>, b
                 saved = e.call(0x0042_80f0, &args![out_value, kinds]).bool();
             });
         }
-        if !file_form && saved && kinds & 0x4000_0000 != 0 {
+        if !created_form && saved && kinds & 0x4000_0000 != 0 {
             saved = false;
         }
         if flag == 0 && extra_type == EXTRA_TYPE_CONDITIONAL {
@@ -3913,7 +3913,7 @@ fn load_leveled_creature(
         let actor_base = e.call(0x0041_81e0, &args![owner]).u32();
         let id = form_id(e, actor_base);
         let handler = e.global::<u32>(DATA_HANDLER);
-        if e.call(FORM_ID_IS_FILE_FORM, &args![handler, id]).bool() && actor_base != 0 {
+        if e.call(FORM_ID_IS_CREATED, &args![handler, id]).bool() && actor_base != 0 {
             e.vcall(actor_base, 0x10, &args![1u32]);
         }
         e.call(OWNER_SET_BASE, &args![owner, creature]);
@@ -4065,8 +4065,8 @@ const SCRIPT_LOCALS_FINISH_LOAD: u32 = 0x005a_a090;
 #[cfg(test)]
 const FORM_WORD_0C: u32 = 0x0084_e3a0;
 /// The object at `011c3f2c` (read as a word) whose `00469860(value)`
-/// ([`FORM_ID_IS_FILE_FORM`]) is true when the value is below `0xFF000000`.
-const FILE_FORM_TESTER: u32 = 0x011c_3f2c;
+/// ([`FORM_ID_IS_CREATED`]) is true when the value is at or above `0xFF000000`.
+const CREATED_FORM_TESTER: u32 = 0x011c_3f2c;
 /// `00936a20(handle, flag)` (cdecl): the Xbox PDB names it
 /// `MobileObject::SayToCallBack`.
 const MOBILE_OBJECT_SAY_TO_CALL_BACK: u32 = 0x0093_6a20;
@@ -4779,8 +4779,8 @@ pub fn extra_data_list_finish_load_game(e: &mut Engine, this: Ptr<ExtraDataList>
 /// mask has a bit of the buffer's word at +0x2C is removed from the list,
 /// except the types `0x0D`, `0x2C`, `0x2E`, `0x49`, `0x54`, `0x5F`, `0x90` and
 /// `0x91` (the arms of the compiler's switch) and those whose mask has bit
-/// `0x40000000` when the reference is no file form (`00469860` on its word at
-/// +0x0C; false without a reference).
+/// `0x40000000` when the reference is not a created form (`00469860` on its
+/// word at +0x0C). A missing reference also counts as not created.
 pub fn fn_0042dae0(e: &mut Engine, this: Ptr<ExtraDataList>, buffer: u32) {
     let reference = e.vcall(buffer, 8, &args![]).u32();
     if reference != 0 {
@@ -4814,12 +4814,12 @@ pub fn fn_0042dae0(e: &mut Engine, this: Ptr<ExtraDataList>, buffer: u32) {
             e.call(SCRIPT_LOCALS_FINISH_LOAD, &args![locals, buffer]);
         }
     }
-    let is_file_form = if reference == 0 {
+    let is_created_form = if reference == 0 {
         false
     } else {
         let handle = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, reference));
-        let tester = e.global::<u32>(FILE_FORM_TESTER);
-        e.call(FORM_ID_IS_FILE_FORM, &args![tester, handle]).u8() != 0
+        let tester = e.global::<u32>(CREATED_FORM_TESTER);
+        e.call(FORM_ID_IS_CREATED, &args![tester, handle]).u8() != 0
     };
     for extra_type in 0..0x93u32 {
         let mask = e.mem.u32(SAVE_KIND_TABLE + extra_type * 4);
@@ -4830,7 +4830,7 @@ pub fn fn_0042dae0(e: &mut Engine, this: Ptr<ExtraDataList>, buffer: u32) {
                 e.call(0x0042_80f0, &args![word, mask]).bool()
             });
         }
-        if !is_file_form && remove && mask & 0x4000_0000 != 0 {
+        if !is_created_form && remove && mask & 0x4000_0000 != 0 {
             remove = false;
         }
         if remove
@@ -6336,15 +6336,15 @@ mod tests {
         assert_eq!(save_size(&mut e, 0x19, package, 0, 0), 2 + 15);
         e.register(SAVE_VERSION, |_, _| returns(0x40));
         e.set_global::<u32>(DATA_HANDLER, 0x0300_0000);
-        e.register(FORM_ID_IS_FILE_FORM, |_, _| returns(0));
+        e.register(FORM_ID_IS_CREATED, |_, _| returns(0));
         assert_eq!(save_size(&mut e, 0x19, package, 0, 0), 2 + 15);
         let log = logged(&mut e, |e| {
-            e.register(FORM_ID_IS_FILE_FORM, |_, _| returns(1));
+            e.register(FORM_ID_IS_CREATED, |_, _| returns(1));
             // 14, 1, the package's 5, and the id byte.
             assert_eq!(save_size(e, 0x19, package, 0, 0), 2 + 14 + 1 + 5 + 1);
         });
         assert_eq!(
-            calls_to(&log, FORM_ID_IS_FILE_FORM),
+            calls_to(&log, FORM_ID_IS_CREATED),
             vec![vec![0x0300_0000, package]]
         );
     }
@@ -6648,7 +6648,7 @@ mod tests {
     }
 
     #[test]
-    fn save_game_package_writes_the_type_byte_and_data_for_file_forms() {
+    fn save_game_package_writes_the_type_byte_and_data_for_created_forms() {
         let mut e = stream_engine();
         e.register(PACKAGE_GET_TYPE, |_, _| returns(0x0a));
         e.register_double(0x0200_2400, |e, a| {
@@ -6674,10 +6674,10 @@ mod tests {
         // Before save version 0x40: nothing more.
         assert_eq!(save_list(&mut e, list, 0, 0), expected);
         e.register(SAVE_VERSION, |_, _| returns(0x40));
-        e.register(FORM_ID_IS_FILE_FORM, |_, _| returns(0));
+        e.register(FORM_ID_IS_CREATED, |_, _| returns(0));
         assert_eq!(save_list(&mut e, list, 0, 0), expected);
-        // For a file form: the package's type byte and its own data.
-        e.register(FORM_ID_IS_FILE_FORM, |_, _| returns(1));
+        // For a created form: the package's type byte and its own data.
+        e.register(FORM_ID_IS_CREATED, |_, _| returns(1));
         expected.extend([0x0a, 0xee]);
         assert_eq!(save_list(&mut e, list, 0, 0), expected);
         // No second form: its id is 0.
@@ -7069,10 +7069,12 @@ mod tests {
             *set.borrow(),
             vec![vec![list.addr(), 0x41, 0x0d0c_0b0a, 0x42, 7, 8, 0]]
         );
-        // From version 0x40, for a file form: a type byte follows, the package
+        // From version 0x40, for a created form: a type byte follows, the package
         // is built by the save-load object and loaded (virtual +0x154).
         e.register(SAVE_VERSION, |_, _| returns(0x40));
-        e.register(FORM_ID_IS_FILE_FORM, |_, _| returns(1));
+        e.register(FORM_ID_IS_CREATED, |_, a| {
+            returns((a[1] >= 0xff00_0000) as u32)
+        });
         e.set_global::<u32>(DATA_HANDLER, 0x0300_0000);
         e.register_double(0x0200_3000, |e, a| {
             e.mem.set_u32(a[0] + 0x10, 0xbeef);
@@ -7080,10 +7082,11 @@ mod tests {
         });
         let package = object_with_slot(&mut e, 0x154, 0x0200_3000);
         e.register_double(LOAD_PACKAGE_BY_ID, move |_, a| {
-            assert_eq!(a[1..], [0x41, 0x0c]);
+            assert_eq!(a[1..], [0xff00_0041, 0x0c]);
             returns(package)
         });
         let mut with_type = item.clone();
+        with_type[1..5].copy_from_slice(&0xff00_0041u32.to_le_bytes());
         with_type.push(0x0c);
         load_game(&mut e, list, 0, 0, &extra_stream(&[&with_type]));
         assert_eq!(set.borrow()[1][1], package);
@@ -7460,7 +7463,7 @@ mod tests {
     #[test]
     fn save_game_ov2_saves_the_types_the_buffer_kind_allows() {
         let (mut e, events, buffer) = buffer_engine();
-        // 0x4e saved; 0x4a has no mask; 0x26 needs a file form; 0x89 needs
+        // 0x4e saved; 0x4a has no mask; 0x26 needs a created form; 0x89 needs
         // the buffer's flag.
         e.mem.set_u32(SAVE_KIND_TABLE + 0x26 * 4, 0x4000_0002);
         e.mem.set_u32(SAVE_KIND_TABLE + 0x4a * 4, 0);
@@ -7481,11 +7484,11 @@ mod tests {
                 ("end", vec![1, 0x5000])
             ]
         );
-        // With the flag, the type 0x89 is saved too; with a file form
+        // With the flag, the type 0x89 is saved too; with a created form
         // reference, the type 0x26 as well.
         e.mem.set_u32(buffer + 0x34, 1);
         e.mem.set_u32(buffer + 0x30, 0x77);
-        e.register(FORM_ID_IS_FILE_FORM, |_, _| returns(1));
+        e.register(FORM_ID_IS_CREATED, |_, _| returns(1));
         events.borrow_mut().clear();
         e.call(0x0042_6a30, &args![list, buffer]);
         assert_eq!(
@@ -8872,7 +8875,7 @@ mod tests {
         e.register(FORM_ID, |e, a| {
             returns(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x0c) })
         });
-        e.register(FORM_ID_IS_FILE_FORM, |_, _| returns(0));
+        e.register(FORM_ID_IS_CREATED, |_, _| returns(0));
         stub(&mut e, OWNER_SET_BASE);
         e.register(BUFFER_FIELD_COPY_42CE30, |e, a| {
             e.mem.set_u32(a[1], 0xc0de);
@@ -9313,14 +9316,14 @@ mod tests {
         stub(&mut e, SET_ACTIVATE_CHILDREN_TIMER);
         e.register(GET_SCRIPT_LOCALS, |_, _| returns(0x7000));
         stub(&mut e, SCRIPT_LOCALS_FINISH_LOAD);
-        e.register(FORM_WORD_0C, |_, _| returns(0x0abc));
-        e.register(FORM_ID_IS_FILE_FORM, |_, a| {
-            returns((a[1] < 0xff00_0000) as u32)
+        e.register(FORM_WORD_0C, |_, _| returns(0xff00_0010));
+        e.register(FORM_ID_IS_CREATED, |_, a| {
+            returns((a[1] >= 0xff00_0000) as u32)
         });
         e.mem.set_u32(buffer + 0x38, 0);
         // The 0x56 extra data is there, so the self damage is reset; the
         // types: 0x05 (buffer kind in its mask), 0x0D (kept by the switch),
-        // 0x10 (file forms only), 0x20 (mask outside the buffer's flags).
+        // 0x10 (created forms only), 0x20 (mask outside the buffer's flags).
         extra_with_words(&mut e, list, 0x56, &[]);
         for (extra_type, mask) in [
             (0x05u8, 0x0400_0000u32),
@@ -9349,14 +9352,14 @@ mod tests {
             calls_to(&log, SCRIPT_LOCALS_FINISH_LOAD),
             vec![vec![0x7000, buffer]]
         );
-        // A file form: the type 0x10 extra data goes too; the 0x0D one stays.
+        // A created form: the type 0x10 extra data goes too; the 0x0D one stays.
         let mut types = sorted_types(&e, list);
         types.sort();
         assert_eq!(types, vec![0x0d, 0x20, 0x56]);
     }
 
     #[test]
-    fn clean_up_keeps_the_file_form_only_types_of_a_runtime_reference() {
+    fn clean_up_keeps_created_only_types_on_a_file_reference() {
         let (mut e, buffer, list) = fixup_engine(0x5000, 0, 0);
         let reference = object_with_slots(&mut e, &[(0xfc, 0x0200_7000)]);
         e.mem.set_u32(buffer + 0x30, reference);
@@ -9366,10 +9369,10 @@ mod tests {
         e.register(GET_MAP_MARKER, |_, _| returns(0));
         e.register(GET_SCRIPT_LOCALS, |_, _| returns(0));
         stub(&mut e, SET_ACTIVATE_CHILDREN_TIMER);
-        // The word of a runtime reference is 0xFF000010: not a file form.
-        e.register(FORM_WORD_0C, |_, _| returns(0xff00_0010));
-        e.register(FORM_ID_IS_FILE_FORM, |_, a| {
-            returns((a[1] < 0xff00_0000) as u32)
+        // A file reference falls below the created-form range.
+        e.register(FORM_WORD_0C, |_, _| returns(0x0abc));
+        e.register(FORM_ID_IS_CREATED, |_, a| {
+            returns((a[1] >= 0xff00_0000) as u32)
         });
         allow(&mut e, 0x10, 0x4400_0000);
         allow(&mut e, 0x11, 0x0000_0004);
@@ -9728,7 +9731,7 @@ mod tests {
         let mode = e.mem.alloc(0x10);
         e.mem.set_u8(mode + 0x0c, 0);
         e.set_global::<u32>(0x011d_e134, mode);
-        e.register_double(FORM_ID_IS_FILE_FORM, |_, _| returns(0));
+        e.register_double(FORM_ID_IS_CREATED, |_, _| returns(0));
         e.register_double(SAVE_GAME_WARNING, |_, a| -> Ret {
             panic!("a save-load warning: {a:x?}")
         });

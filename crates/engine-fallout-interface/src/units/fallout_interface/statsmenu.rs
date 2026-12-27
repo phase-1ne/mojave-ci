@@ -71,11 +71,11 @@ const LIST_CONSTRUCT: u32 = 0x0096_a2d0;
 const LIST_DESTRUCT: u32 = 0x0046_ffb0;
 /// `00403d30` (`cdecl`, three words: `memset`).
 const FILL_00403D30: u32 = 0x0040_3d30;
-/// List helpers: `005ae3d0` (append the pointed-to word, `RET 4`), `006815c0` (a node's
+/// List helpers: `005ae3d0` (prepend the pointed-to word, `RET 4`), `006815c0` (a node's
 /// item slot), `00726070` (the word at +4: a node's next, a menu's tile), `008256d0` (the
 /// list is empty, `AL`), `0063f7b0` (removes the first node), `00470470` (frees the
 /// nodes).
-const LIST_APPEND: u32 = 0x005a_e3d0;
+const LIST_PREPEND: u32 = 0x005a_e3d0;
 #[cfg(test)]
 const NODE_SELF: u32 = 0x0068_15c0;
 #[cfg(test)]
@@ -292,7 +292,7 @@ pub fn fn_007db1c0(e: &mut Engine) -> u32 {
 }
 
 // Translated from 007db250 (decompiled, FalloutNV.exe 1.4.0.525)
-/// Unnamed (`thiscall` on the fade object, `RET 8`: a group and a tile): appends the tile
+/// Unnamed (`thiscall` on the fade object, `RET 8`: a group and a tile): prepends the tile
 /// to the group's list (`005ae3d0` on `this + 4 + group * 8`, given the address of the
 /// tile's argument slot).
 pub fn fn_007db250(e: &mut Engine, this: Ptr, group: u32, tile: u32) {
@@ -302,7 +302,7 @@ pub fn fn_007db250(e: &mut Engine, this: Ptr, group: u32, tile: u32) {
             .addr()
             .wrapping_add(group.wrapping_mul(8))
             .wrapping_add(4);
-        e.call(LIST_APPEND, &args![list, slot]);
+        e.call(LIST_PREPEND, &args![list, slot]);
     });
 }
 
@@ -1340,7 +1340,7 @@ pub fn fn_007e09b0(e: &mut Engine, this: Ptr) {
 /// with the effect's key (`00403ea0`, at entry +0x10; `007e0ce0`) gains its magnitude;
 /// otherwise a new 0x14-byte entry (`00403ba0`) takes the key and the magnitude (negated
 /// when the effect setting has flag 4), the duration unless the setting has flag 2, and is
-/// appended to the list (+4).
+/// prepended to the list (+4).
 pub fn stats_menu_status_data_list_register(e: &mut Engine, this: Ptr, effect: u32) {
     if effect == 0 {
         return;
@@ -1375,7 +1375,7 @@ pub fn stats_menu_status_data_list_register(e: &mut Engine, this: Ptr, effect: u
     }
     e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), entry);
-        e.call(LIST_APPEND, &args![this.addr() + 4, slot]);
+        e.call(LIST_PREPEND, &args![this.addr() + 4, slot]);
     });
 }
 
@@ -3785,7 +3785,7 @@ pub fn fn_007e09d0(e: &mut Engine, this: Ptr, effect: u32) {
 /// the status data list for an active effect: the key is `00403ea0` of its effect item
 /// (`0084e3a0`), the magnitude `_ftol2` of `00495460`. An entry with the key gains the
 /// magnitude; otherwise a new 0x14-byte entry (`00403ba0`) takes key and magnitude and is
-/// appended (+4).
+/// prepended (+4).
 pub fn fn_007e0a20(e: &mut Engine, this: Ptr, effect: u32) {
     if effect == 0 {
         return;
@@ -3814,7 +3814,7 @@ pub fn fn_007e0a20(e: &mut Engine, this: Ptr, effect: u32) {
     e.mem.set_u32(entry, magnitude);
     e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), entry);
-        e.call(LIST_APPEND, &args![this.addr() + 4, slot]);
+        e.call(LIST_PREPEND, &args![this.addr() + 4, slot]);
     });
 }
 
@@ -4134,7 +4134,7 @@ mod b069_tests {
             LIST_CONSTRUCT,
             LIST_DESTRUCT,
             FILL_00403D30,
-            LIST_APPEND,
+            LIST_PREPEND,
             LIST_REMOVE_FIRST_0063F7B0,
             LIST_FREE_NODES_00470470,
             STATUS_EFFECT_DELETE,
@@ -4358,10 +4358,10 @@ mod b069_tests {
             calls_to(&e, FILL_00403D30),
             vec![vec![fade + 0x34, 0xffff_ffff, 0x18]]
         );
-        e.register(LIST_APPEND, |e, a| e.mem.u32(a[1]).into_ret());
+        e.register(LIST_PREPEND, |e, a| e.mem.u32(a[1]).into_ret());
         e.call(0x007d_b250, &args![fade, 2u32, 0x6600u32]);
-        let append = calls_to(&e, LIST_APPEND);
-        assert_eq!(append[0][0], fade + 4 + 16);
+        let prepend = calls_to(&e, LIST_PREPEND);
+        assert_eq!(prepend[0][0], fade + 4 + 16);
         e.mem.set_u32(fade + 0x34 + 8, 0xffff_ffff);
         e.call(0x007d_b270, &args![fade, 2u32, 1u32, 0x1234_5605u32]);
         assert_eq!(e.mem.u32(fade + 0x3c), 0xffff_05ff);
@@ -5000,7 +5000,7 @@ mod b069_tests {
     #[test]
     fn the_status_data_list_registers_and_finds_entries() {
         let mut e = engine();
-        e.register(LIST_APPEND, |e, a| {
+        e.register(LIST_PREPEND, |e, a| {
             let entry = e.mem.u32(a[1]);
             let node = e.mem.alloc(8);
             e.mem.set_u32(node, entry);
@@ -5019,7 +5019,7 @@ mod b069_tests {
         assert_eq!(e.mem.u32(entry + 0x10), 0x99);
         assert_eq!(e.mem.u32(entry) as i32, -7);
         assert_eq!(e.mem.u32(entry + 8), 30);
-        // The list's first node is +4: the appended node is its next.
+        // The list's first node is +4: this double writes the entry to the next node.
         e.mem.set_u32(list + 4, entry);
         assert_eq!(e.call(0x007e_0ce0, &args![list, 0x99u32]).u32(), entry);
         assert_eq!(e.call(0x007e_0ce0, &args![list, 0x98u32]).u32(), 0);
@@ -5261,7 +5261,7 @@ mod n058_tests {
             LIST_CONSTRUCT,
             LIST_DESTRUCT,
             FILL_00403D30,
-            LIST_APPEND,
+            LIST_PREPEND,
             LIST_REMOVE_FIRST_0063F7B0,
             LIST_FREE_NODES_00470470,
             STATUS_EFFECT_DELETE,
@@ -6459,8 +6459,8 @@ mod n058_tests {
         e.register(EFFECT_KEY_00403EA0, |_, a| (a[0] & 0xf).into_ret());
         e.register(MAGNITUDE_00495460, |_, _| st0(2.75));
         e.register(ENTRY_CONSTRUCT_00403BA0, |_, a| a[0].into_ret());
-        // Appending puts the entry first in the embedded list.
-        e.register(LIST_APPEND, |e, a| {
+        // Prepending puts the entry first in the embedded list.
+        e.register(LIST_PREPEND, |e, a| {
             let entry = e.mem.u32(a[1]);
             e.mem.set_u32(a[0], entry);
             Ret::default()
@@ -6470,7 +6470,7 @@ mod n058_tests {
         e.call(0x007e_0a20, &args![list, 0u32]);
         assert_eq!(e.call_log.as_ref().unwrap().len(), 1);
         e.call(0x007e_0a20, &args![list, 0x0010_0003u32]);
-        assert_eq!(calls_to(&e, LIST_APPEND)[0][0], list + 4);
+        assert_eq!(calls_to(&e, LIST_PREPEND)[0][0], list + 4);
         let entry = e.mem.u32(list + 4);
         assert_eq!(e.mem.u32(entry + 0x10), 3);
         assert_eq!(e.mem.u32(entry), 2);

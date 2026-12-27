@@ -297,16 +297,10 @@ fn stand_ins(e: &mut Engine) {
         }
     });
     // The lists: a new one (allocated, then constructed empty), a value pushed (by its address),
-    // emptied and deleted. Items are added by the AI family's append (`00905820`) on both sides.
+    // emptied and deleted. The copy appends (`00905820`), the dismissal list prepends (`005ae3d0`).
     e.register(0x0040_1000, |e, a| {
         log_words(e, 0x59, a);
         ret(e.mem.alloc(a[0].max(4)))
-    });
-    e.register(0x005a_e3d0, |e, a| {
-        log_words(e, 0x5c, a);
-        let item = e.mem.u32(a[1]);
-        append(e, a[0], item);
-        ret(0)
     });
     e.register(0x0047_0470, |e, a| {
         log_words(e, 0x5d, a);
@@ -1782,7 +1776,8 @@ fn process_lists_more_branches_are_reached() {
                 continue;
             }
             e.call(0x0096_e870, &[lists, actor]);
-            if count(&e, 0x5c) == 0 {
+            // 0096e8d2 and 0096e990 prepend the actor to the temporary change list.
+            if e.mem.u32(lists + 0x78) != actor {
                 continue;
             }
             if slot_answer(&e, actor, 0x100) & 0xff == 0 {
@@ -2193,7 +2188,7 @@ fn p2_callees(e: &mut Engine) {
     });
     let player = e.mem.u32(PLAYER);
     if player != 0 && e.mem.u32(player + 0x68) == 0 {
-        let process = object(e, 0x400);
+        let process = object(e, HIGH_PROCESS_BYTES);
         e.mem.set_u32(player + 0x68, process);
     }
     map(e, 0x0108_2cb0);
@@ -3545,6 +3540,19 @@ fn effect_sweep_callees(e: &mut Engine) {
     e.register(0x0082_16c0, logged::<0xca>);
 }
 
+// The shortest matching effect is neither first nor last.
+fn shader_effects(e: &mut Engine, lists: u32, weapon: bool) {
+    for value in [3.0, 1.0, 2.0] {
+        let effect = object(e, 0x100);
+        e.mem.set_u32(effect + 0x20, 1);
+        e.mem.set_u32(effect + 0xc, 0x1234);
+        e.mem.set_f32(effect + 0x10, value);
+        e.mem.set_u8(effect + 0x28, u8::from(weapon));
+        e.mem.set_u32(effect + 0x30, 0x5678);
+        append(e, lists + 0x60, effect);
+    }
+}
+
 #[test]
 fn process_lists_p3_shader_hit_effect_sweeps() {
     Diff::new(entry!(0x0097_49b0, process_lists::fn_009749b0(Ptr, u32)))
@@ -3624,11 +3632,15 @@ fn process_lists_p3_shader_hit_effect_sweeps() {
         .assert_same();
     Diff::new(entry!(0x0097_4cb0, process_lists::fn_00974cb0(Ptr, u32) -> u32))
         .common()
-        .inputs(&[Input::Of(&SEEDS[..8]), Input::Of(&[0, 1, 2])])
+        .inputs(&[Input::Of(&SEEDS[..8]), Input::Of(&[0, 1, 2, 3])])
         .setup(|e, case| {
             let lists = effect_world(e, case.word(0));
             effect_sweep_callees(e);
             seed_effects(e, lists);
+            if case.word(1) == 3 {
+                shader_effects(e, lists, false);
+                return vec![lists, 0x1234];
+            }
             let worldspace = effect_field(e, lists, case.word(1), 0xc);
             vec![lists, worldspace]
         })
@@ -3641,13 +3653,17 @@ fn process_lists_p3_shader_hit_effect_sweeps() {
     .common()
     .inputs(&[
         Input::Of(&SEEDS[..8]),
-        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1, 2, 3]),
         Input::Of(&[0, 1]),
     ])
     .setup(|e, case| {
         let lists = effect_world(e, case.word(0));
         effect_sweep_callees(e);
         seed_effects(e, lists);
+        if case.word(1) == 3 {
+            shader_effects(e, lists, true);
+            return vec![lists, 0x1234, 0x5678];
+        }
         let worldspace = effect_field(e, lists, case.word(1), 0xc);
         let shader = effect_field(e, lists, case.word(2), 0x30);
         vec![lists, worldspace, shader]
@@ -3942,12 +3958,6 @@ fn muzzle_flash_callees(e: &mut Engine) {
             ret(a[0])
         });
     }
-    e.register(0x005a_e3d0, |e, a| {
-        log_words(e, 0xe8, a);
-        let item = e.mem.u32(a[1]);
-        append(e, a[0], item);
-        ret(0)
-    });
     e.map(0x0101_2000, 0x1000);
     e.mem.set_u64(0x0101_2060, 0.0f64.to_bits());
 }
@@ -4078,7 +4088,7 @@ fn give_processes(e: &mut Engine, lists: u32) {
     for i in 0..8 {
         let a = e.mem.u32(elements + 4 * i);
         if a != 0 && e.mem.u32(a + 0x68) == 0 {
-            let process = object(e, 0x400);
+            let process = object(e, HIGH_PROCESS_BYTES);
             e.mem.set_u32(a + 0x68, process);
         }
     }
@@ -4263,10 +4273,6 @@ fn save_callees(e: &mut Engine) {
     });
     e.register(0x00ec_43fb, |_, a| ret(a[0]));
     e.register(0x0040_1000, |e, a| ret(e.mem.alloc(a[0])));
-    e.register(0x005a_e3d0, |e, a| {
-        append(e, a[0], e.mem.u32(a[1]));
-        ret(0)
-    });
     // The crime's constructor (`009eb420`) runs: the initializer of its time stamp field (`004300a0`)
     // stands in, and it reads the exe's `FLT_MAX` at `01092b60`.
     e.map(CRIME_FLOAT_MAX & !0xfff, 0x1000);
@@ -4439,7 +4445,10 @@ fn process_lists_p3_dialog_projectiles_and_crimes() {
                 const DIALOGUE: u8 = 0x1c;
                 const KIND: u32 = 0x20;
                 let process = e.mem.u32(a + CURRENT_PROCESS);
-                if process != 0 && i & 1 == 0 {
+                if i == 1 {
+                    answer(e, a, 0x100, 1);
+                }
+                if process != 0 && i < 4 {
                     let dialogue = e.mem.alloc(KIND + 4);
                     e.mem.set_u8(dialogue + KIND, DIALOGUE);
                     answer(e, process, CURRENT_PACKAGE, dialogue);
@@ -4797,7 +4806,7 @@ macro_rules! p3_slots {
 fn process_lists_p3_radiation() {
     Diff::new(entry!(0x0097_77a0, process_lists::fn_009777a0(Ptr)))
         .common()
-        .inputs(&[Input::Of(&SEEDS[..8]), Input::Of(&[0, 1, 2])])
+        .inputs(&[Input::Of(&SEEDS[..8]), Input::Of(&[0, 1, 2, 3])])
         .setup(|e, case| {
             let lists = world(e, case.word(0));
             p2_callees(e);
@@ -4828,18 +4837,13 @@ fn process_lists_p3_radiation() {
                     ..Ret::default()
                 }
             });
-            e.register(0x0064_8e50, |e, a| {
-                log_words(e, 0x12f, a);
-                Ret {
-                    st0: f64::from(a[0] as f32 + a[1] as f32 - a[2] as f32),
-                    ..Ret::default()
-                }
-            });
             e.register(0x0090_42a0, logged::<0x136>);
             e.mem.set_u32(0x011d_0db4, 0x3f00_0000);
             e.mem.set_u32(0x011c_d878, 0x3e80_0000);
             e.map(0x011c_9000, 0x1000);
-            e.mem.set_u8(0x011f_12d8, case.word(1) as u8);
+            let ended = case.word(1) == 3;
+            e.mem
+                .set_u8(0x011f_12d8, if ended { 1 } else { case.word(1) as u8 });
             const EXTRA_LIST: u32 = 0x44;
             const RADIUS: u32 = 0x10;
             const INNER_RADIUS: u32 = 0x14;
@@ -4851,19 +4855,28 @@ fn process_lists_p3_radiation() {
             e.mem.set_u32(head + 4, second);
             e.mem.set_u32(second + 4, 0);
             let sources = e.mem.alloc(SOURCE_MAP + 0x10);
-            e.mem.set_u32(sources + SOURCE_MAP, head);
+            e.mem
+                .set_u32(sources + SOURCE_MAP, if ended { 0 } else { head });
             for reference in [head, second] {
+                answer(e, reference, 0x1f4, reference + 0x30);
                 let extra = reference + EXTRA_LIST;
                 e.mem.set_f32(extra + RADIUS, 10.0);
                 e.mem.set_f32(extra + INNER_RADIUS, 2.0);
             }
             e.mem.set_u32(RADIATION_SOURCES, sources);
+            let player = e.mem.u32(PLAYER);
+            e.mem.set_f32(player + 0x19c, 1.0);
+            e.mem.set_f32(player + 0xf0, 5.0);
             let elements = e.mem.u32(lists + 8);
             for i in 0..6 {
                 let a = e.mem.u32(elements + 4 * i);
                 if a != 0 {
                     let process = e.mem.u32(a + 0x68);
-                    e.mem.set_u32(a + 0xf4, 0x3f80_0000);
+                    e.mem.set_f32(a + 0x19c, 1.0);
+                    if i == 3 {
+                        answer(e, a, 0x100, 1);
+                        e.mem.set_f32(a + 0xf0, 5.0);
+                    }
                     if process != 0 {
                         e.mem
                             .set_u32(process + 0x43c, FLOATS[(i as usize) % FLOATS.len()]);
@@ -4952,4 +4965,20 @@ fn process_lists_p3_frame_update() {
         })
         .run()
         .assert_same();
+}
+
+#[test]
+fn update_high_actor_scratch() {
+    let run = |rewrite: bool| {
+        let mut e = Engine::new_untyped_for_test();
+        let lists = world(&mut e, SEEDS[0]);
+        let slot = e.with_stack(8, |_, scope| scope.addr() + 4);
+        if rewrite {
+            process_lists::update_high(&mut e, Ptr::new(lists), 1.0, 0);
+        } else {
+            e.call(0x0096_bcd0, &[lists, 1f32.to_bits(), 0]);
+        }
+        e.mem.u32(slot)
+    };
+    assert_eq!(run(false), run(true));
 }

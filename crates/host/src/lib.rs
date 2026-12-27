@@ -22,17 +22,21 @@ pub mod crash_fixes;
 pub mod first_profile;
 pub mod fixes;
 pub mod form_types;
+mod frame_delay;
 pub mod frame_log;
 pub mod full_screen;
 pub mod game_file;
 pub mod game_ini;
 pub mod half_loaded_move;
+mod hitch_detection;
+mod hitch_line;
 pub mod hitch_log;
 pub mod launcher;
 pub mod mod_files;
 pub mod native_inflate;
-pub mod patch_data;
+mod place_text;
 pub mod player_move;
+mod profile_contents;
 pub mod report_place;
 pub mod save_out;
 pub mod scene_light;
@@ -570,8 +574,8 @@ pub fn check_installation(data: &Path) -> Result<Vec<String>, String> {
     if !exe.is_file() {
         return Err(format!("{}: not found", exe.display()));
     }
-    // Linux and macOS: the game cannot start there yet, so the check says so, after the exe was
-    // found and its version checked (a wrong build is said first); `--check` then ends with
+    // Off Windows, verify the executable before checking the architecture. On unsupported
+    // architectures `--check` then ends with
     // [`NOT_PROVIDED_STATUS`] ([`error_status`]), which play.sh says is expected.
     #[cfg(not(windows))]
     stop_off_windows(&exe, &engine::exe::verify)?;

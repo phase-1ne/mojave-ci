@@ -17,8 +17,9 @@
 //! at another rate goes through DirectSound's converter (`super::resampler`, translated from
 //! the player's `dsound.dll` and `RESAMPLEDMO.DLL`): the first one, until a frequency moves by
 //! more than 1/500 of a buffer's rate ([`refresh_voice`]), then the second one for every buffer.
-//! Without the player's `RESAMPLEDMO.DLL` (another build) a buffer that needs it is not heard
-//! (named once on stderr).
+//! If the first converter's tables are missing or unreadable, a buffer at another rate uses
+//! the second converter instead. Its samples can differ from DirectSound's (reported once
+//! on stderr).
 //!
 //! The device mixes in the channel layout DirectSound gives it (`super::speakers`): on an
 //! endpoint of three or more channels two (front left and right) until the game makes its first
@@ -1649,7 +1650,7 @@ fn device_from(mix: Layout, made: &[(Layout, bool)]) -> DeviceLayout {
 }
 
 /// Starts playing the game's sound on the player's default device; false when there is no
-/// device (or not on Windows). Buffers made before keep playing silently until their next
+/// device. Buffers made before keep playing silently until their next
 /// `Play`.
 pub fn start_output(e: &mut Engine) -> bool {
     use super::sound_out::Refused;
@@ -2226,6 +2227,14 @@ fn fx_chain(b: &Buffer, source: Vec<u8>) -> super::dsfx::Chain {
 fn edge_table() -> &'static [f64; 32] {
     #[cfg(test)]
     {
+        tests::FIRST_EDGE_LOOKUP.with(|probe| {
+            if let Some(voices) = probe.take() {
+                assert!(
+                    voices.try_lock().is_ok(),
+                    "first edge lookup held the voices"
+                );
+            }
+        });
         if tests::REAL_EDGE_TABLE.load(std::sync::atomic::Ordering::Relaxed) {
             if let Some(t) = super::dsfx::edge_table() {
                 return t;
@@ -2390,11 +2399,14 @@ pub fn play_stream_fed(
     channels: u16,
     rate: u32,
     from: usize,
+    volume: i32,
 ) {
     if state!(e).sound.mix.is_none() {
         return;
     }
-    play_voice(e, key, Voice::fed_by(feed, channels), rate, from);
+    let mut voice = Voice::fed_by(feed, channels);
+    voice.volume = volume;
+    play_voice(e, key, voice, rate, from);
 }
 
 fn play_voice(e: &mut Engine, key: u32, mut voice: Voice, rate: u32, from: usize) {
@@ -4474,6 +4486,8 @@ fn set_fx(e: &mut Engine, this: Ptr, count: u32, descriptions: Ptr, results: Ptr
         // The voice now plays the effect's output (`super::dsfx`).
         if name == "distortion" && state!(e).sound.mix.is_some() {
             let b = buffer(e, this).clone();
+            // The first lookup can wait for DLL measurements. Keep it outside the mixer lock.
+            let _ = edge_table();
             with_voice(e, this.addr(), |m, at| {
                 if let Some(v) = m.all.get_mut(&at) {
                     let source = std::mem::take(&mut v.data);
@@ -7016,6 +7030,17 @@ mod tests {
     }
 
     #[test]
+    fn a_fed_stream_starts_at_the_graph_volume() {
+        let mut e = engine();
+        let voices = hear(&mut e);
+        let feed = Arc::new(super::super::mixer::Feed::new(1, 4));
+        play_stream_fed(&mut e, 0x9000, feed, 2, 22050, 0, -2400);
+        let voices = voices.lock().unwrap();
+        assert_eq!(voices.playing[0], 0x9000);
+        assert_eq!(voices.all[&0x9000].volume, -2400);
+    }
+
+    #[test]
     fn a_stream_plays_pauses_and_stops() {
         let mut e = engine();
         let voices = hear(&mut e);
@@ -7115,6 +7140,23 @@ mod tests {
 
     /// A made-up edge table for the distortion (not the player's: the tests check the chain).
     pub(super) const EDGE_TABLE: [f64; 32] = [1.25; 32];
+
+    thread_local! {
+        pub(super) static FIRST_EDGE_LOOKUP: std::cell::Cell<Option<Arc<Mutex<Voices>>>> =
+            const { std::cell::Cell::new(None) };
+    }
+
+    #[test]
+    fn distortion_looks_up_the_edge_table_before_locking_voices() {
+        let mut e = engine();
+        let ds = start_up(&mut e);
+        let voices = hear(&mut e);
+        let (_, b) = create(&mut e, ds, 0x2e0, false, 1, 44100);
+        let d = effect_desc(&mut e, &GUID_DISTORTION);
+        FIRST_EDGE_LOOKUP.set(Some(voices));
+        assert_eq!(e.vcall(b, 0x54, &[1, d, 0x1c00]).u32(), DS_OK);
+        assert!(FIRST_EDGE_LOOKUP.take().is_none());
+    }
 
     #[test]
     fn a_heard_buffer_with_the_distortion_plays_the_effect() {
@@ -8624,6 +8666,7 @@ mod tests {
             zeros.len(),
             failed.len()
         );
+        assert!(total > 0, "no captures");
         assert!(failed.is_empty(), "{} captures differ", failed.len());
     }
 
