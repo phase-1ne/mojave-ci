@@ -672,6 +672,57 @@ mod code_page {
             page().to_ansi(units)
         }
     }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use crate::files::tests_code_pages::{Page, CP1252, CP65001};
+        use std::sync::mpsc::channel;
+
+        #[test]
+        fn character_lengths_follow_the_page_on_each_thread() {
+            const BYTES: &[u8] = &[0xf0, 0x9f, 0x98, 0x80];
+            let _utf8 = Page::new(&CP65001);
+            let (send_length, length) = channel();
+            let (done, wait) = channel();
+            let other = std::thread::spawn(move || {
+                let _western = Page::new(&CP1252);
+                send_length.send(char_len(BYTES)).unwrap();
+                wait.recv().unwrap();
+            });
+
+            // Keep both pages installed until both reads finish, then check the results.
+            let western = length.recv().unwrap();
+            let prefixes = [1, 2, 3, 4].map(|n| char_len(&BYTES[..n]));
+            done.send(()).unwrap();
+            other.join().unwrap();
+            assert_eq!(western, 1);
+            assert_eq!(prefixes, [1, 2, 3, 4]);
+        }
+
+        #[test]
+        fn a_stand_in_precedes_ascii_and_its_lengths_stay_in_bounds() {
+            static PAGE: StandIn = StandIn {
+                to_wide: |bytes| {
+                    assert_eq!(bytes, b"A");
+                    vec![u16::from(b'B')]
+                },
+                to_ansi: |units| {
+                    assert_eq!(units, [u16::from(b'A')]);
+                    vec![b'B']
+                },
+                char_len: |bytes| if bytes == b"A" { 0 } else { 9 },
+            };
+            {
+                let _page = Page::new(&PAGE);
+                assert_eq!(to_wide(b"A"), [u16::from(b'B')]);
+                assert_eq!(to_ansi(&[u16::from(b'A')]), b"B");
+                assert_eq!(char_len(b"A"), 1);
+                assert_eq!(char_len(b"AB"), 2);
+            }
+            assert!(current().is_none());
+        }
+    }
 }
 
 /// Where the separators (`\` and `/`) of `path` are, found character by character
