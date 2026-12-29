@@ -228,10 +228,10 @@ fn fork(e: &mut Engine, helpers: usize, job: HelperJob<'_>, every: bool) -> bool
 /// puts `f` at `addr` on this engine alone and answers what was there, to be put back the same way
 /// after (the parallel render logs the accumulator calls a fade node makes while main walks its
 /// share, as [`helper_register`] does on a helper). `None`, and nothing changed: on a helper; when
-/// no plain function is registered there; or when replacing `addr` would permanently send a
-/// still-direct member by address.
+/// no plain function is registered there; or when replacing `addr` would break the guarantee
+/// of an intact family. A swap in a partly replaced family marks only the swapped address.
 pub fn caller_swap(e: &mut Engine, addr: u32, f: AbiFn) -> Option<AbiFn> {
-    if HELPER.with(Cell::get) || e.typed.would_disable_member(addr) {
+    if HELPER.with(Cell::get) || e.typed.would_disable_family(addr) {
         return None;
     }
     let old = e.registered_fn(addr)?;
