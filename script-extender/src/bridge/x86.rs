@@ -14,13 +14,15 @@
 //!
 //! With real threads the engine's Windows functions are called through the game's import places
 //! (`Do::Engine`), where the engine has put the versions for threads side by side.
+use super::classify::{classify, Patch};
 use super::counts::{self, Failure, Work};
 use super::jit::{self, Ctx, Jit, CTX};
 use super::listing::Lister;
 use super::memory;
 use super::refuse;
 use engine_core::prelude::*;
-use std::cell::{Cell, RefCell};
+use engine_core::Displaced;
+use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::string::String;
@@ -133,15 +135,15 @@ pub struct State {
     modules: usize,
     tls: Vec<(u32, Vec<u8>, u32)>,
     convs: HashMap<u32, Conv>,
-    /// Game functions registered to run as x86, and the ones only x86 code runs as x86.
-    routed: BTreeSet<u32>,
+    /// Game functions registered to run as x86, each with the engine's own version, and the ones
+    /// only x86 code runs as x86.
+    routed: HashMap<u32, Option<Displaced>>,
     inner: BTreeSet<u32>,
     entries: u32,
 }
 static FIXED: OnceLock<Fixed> = OnceLock::new();
 static STATE: OnceLock<Mutex<State>> = OnceLock::new();
-/// How many functions are in [`State::routed`]: a thread that has not looked since asks the engine
-/// ([`take_patches`]).
+/// How many functions are in [`State::routed`].
 static ROUTED: AtomicU32 = AtomicU32::new(0);
 fn fixed() -> &'static Fixed {
     FIXED.get().expect("the DLLs' code runs after the start")
@@ -356,7 +358,7 @@ pub fn start(e: &mut Engine, code: Vec<u8>, exe: &[u8], lister: Lister) {
         modules: 0,
         tls: vec![],
         convs: HashMap::new(),
-        routed: BTreeSet::new(),
+        routed: HashMap::new(),
         inner: BTreeSet::new(),
         entries: 1,
     }));
@@ -1121,28 +1123,15 @@ pub fn original(s: u32) {
     }
 }
 /// Every game function written into since the last look runs as x86 from now on, for native callers
-/// too. A thread calls this before it goes on into the host, so what it wrote itself, or saw
-/// another thread write, counts from there on.
+/// too, unless it still does what the engine's version does ([`classify`]). A thread calls this
+/// before it goes on into the host, so what it wrote itself, or saw another thread write, counts
+/// from there on.
 #[inline(always)]
 pub fn take_patches(e: &mut Engine) {
     if jit::news() {
         take_now(e);
     }
-    if ROUTED.load(Acquire) != KNOWN_ROUTED.get() {
-        catch_up(e);
-    }
-}
-thread_local!(static KNOWN_ROUTED: Cell<u32> = const { Cell::new(0) });
-/// Another thread registered functions with its engine. This thread's engine looks for such at a
-/// Windows call under the engine's lock, so it makes a harmless one.
-#[cold]
-#[inline(never)]
-fn catch_up(e: &mut Engine) {
-    KNOWN_ROUTED.set(ROUTED.load(Acquire));
-    let harmless = import("GetCurrentProcess");
-    if e.real.is_some() && harmless != 0 {
-        e.call(harmless, &[]);
-    }
+    e.take_registrations();
 }
 /// Drops what was translated from these pages, as a write to them does.
 pub fn drop_code(e: &mut Engine, pages: std::ops::Range<u32>) {
@@ -1187,28 +1176,41 @@ impl State {
             return;
         }
         PATCHES.fetch_add(1, Release);
+        let mut changed = BTreeSet::new();
         for at in w {
-            let i = (at - TEXT.start) as usize;
             let s = start_of(at);
-            if self.routed.contains(&s) || self.seen[i] == fixed().original[i] {
-                continue;
-            }
-            let end = end_of(s);
-            if at < s || at >= end {
+            if (s..end_of(s)).contains(&at) {
+                changed.insert(s);
+            } else {
                 note(format!("patch at {at:08x}: in no function"));
-                continue;
             }
-            if !e.is_registered(s) {
-                note(format!(
-                    "patch at {at:08x}: {} is not a function of its own in the engine",
-                    place(s)
-                ));
-            }
-            self.routed.insert(s);
-            self.allow(s, end);
-            e.register(s, entry_any);
         }
-        ROUTED.store(self.routed.len() as u32, Release);
+        for s in changed {
+            let end = end_of(s);
+            let all = (s - TEXT.start) as usize..(end - TEXT.start) as usize;
+            match classify(&fixed().original[all.clone()], &self.seen[all]) {
+                Patch::BehavioralHook if !self.routed.contains_key(&s) => {
+                    if !e.is_registered(s) {
+                        note(format!(
+                            "patch: {} is not a function of its own in the engine",
+                            place(s)
+                        ));
+                    }
+                    self.allow(s, end);
+                    self.routed.insert(s, e.displace(s, entry_any));
+                }
+                // It runs as it stands.
+                Patch::BehavioralHook => {}
+                // Seen half written before, or hooked and the hook taken back.
+                Patch::EquivalentOptimization => {
+                    if let Some(Some(own)) = self.routed.get(&s) {
+                        e.put_back(s, *own);
+                        self.routed.remove(&s);
+                    }
+                }
+            }
+        }
+        ROUTED.store(self.routed.len() as u32, Relaxed);
     }
 }
 /// What is known of a function the engine calls here, for one count of words. Never changed once

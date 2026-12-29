@@ -10,6 +10,18 @@ the dispatcher. Other members of the family can still be called directly.
 A shortcut that combines several functions must check that every family
 it relies on is intact with `typed_family_direct`.
 
+A plugin can also write a faster version of a function that does exactly
+the same. The engine's version then stays, as it is faster still.
+[classify.rs](../script-extender/src/bridge/classify.rs) compares both
+versions: results, stack and each access to the game's memory. A changed
+null check, a jump, a call or anything it can't read counts as a
+replacement. It looks at the whole function again after each write, so a
+later hook runs and a hook taken back ends.
+
+A replacement reaches every thread at that thread's next call by address,
+and its direct calls from then on. During a parallel job the job's own
+functions stay until it ends.
+
 ## What to keep
 
 1. **Register the function.** Keep its `// Typed from` or
@@ -157,6 +169,15 @@ a call, the list names the outer function: `00706e10` calls `00706e20`,
 which calls `004dc200`, and the row says `00706e10`, `004dc200`. Look the
 call up in the original before you restore it. The harness skips generated variations. While
 the list is partial, its first line names the programs covered.
+
+Four of the listed helpers are known to be changed by plugins in ways that
+matter only for a null object: `00559450` by JIP LN, and `0043d4d0`,
+`00403e20` and `00408d60` by Stewie's Tweaks. Calls to them reach the
+plugin's version. The reads done in place don't. For Stewie's three the
+original passes a fixed setting there, so the result is the same. For
+`00559450` 148 of the 529 calls in the listed callers pass a pointer that
+could be null. MCI then stops as the original does without JIP LN.
+Use `typed_call!` for these helpers in new code.
 
 Record only the program that failed. Use a fresh folder, run every test
 in that program and merge only after success. For example, from the root:
