@@ -9,9 +9,8 @@
 //! `fclose` (`00ec9907`) is in `wrapped/crt.rs`: it is overridable (`data/overridable.tsv`:
 //! ModLimitFix registers over it). Both it and `free` (`00ecd291`, HeapReplacer's) are called by
 //! address. The structured exception frames of `fprintf`, `_fsopen` and `fwrite` are not modelled.
-//! Their `__finally` unlock
-//! runs inline, as in the translation, and so does the one `_fsopen` reaches through
-//! `__local_unwind4` for an empty path.
+//! Their `__finally` unlock runs inline, as in the translation, and so does the one `_fsopen`
+//! reaches through `__local_unwind4` for an empty path.
 //! The low-level I/O (`_write`, `_close`, `_freebuf`, `_getstream`, `_openfile`, `_stbuf`,
 //! `_ftbuf`, `_output_l`, `_flsbuf`), the locks (`_lock`, `_unlock`) and the Windows imports are
 //! called by address; the error routines, `_vsnprintf_l` and `_fileno` are this family's

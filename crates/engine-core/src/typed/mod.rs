@@ -1756,7 +1756,8 @@ mod tests {
         e.call(0x0040_10b0, &[]);
         assert_eq!(e.typed.direct, low | wide | last);
 
-        // A wrap over a member of 40 sends 40 by address for good, and leaves 3 and 63 direct.
+        // A wrap over a member of 40 ends "the whole family is direct" for 40 for good, and leaves
+        // 3 and 63 as they are.
         e.register(WIDE_LEAF, |_, a| Ret {
             eax: a[0] + 7,
             ..Ret::default()
@@ -2111,9 +2112,9 @@ mod tests {
     /// A setup that applied a family itself leaves the engine other than as it was made, so the
     /// differential test's families go on through [`apply_families`] and the worked-out table is
     /// never made. Three setups: one whose family is on and has a member (both of the guard's
-    /// checks send it there), the same with its member registered over, which sends that family by
-    /// address (only the members check does), and one whose family is on with no member (only the
-    /// check of the families on does). The setup's members stay.
+    /// checks send it there), the same with its member registered over, so that the
+    /// family is no longer direct as a whole (only the members check does it), and one whose family
+    /// is on with no member (only the check of the families on does). The setup's members stay.
     #[test]
     fn families_after_a_setup_that_applied_one_go_on_through_apply_families() {
         let families: [&'static Family; 1] = [&WIDE];
