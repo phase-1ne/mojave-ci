@@ -421,13 +421,16 @@ impl Engine {
     pub fn typed_direct(&self, family: FamilyId, addr: u32) -> bool {
         #[cfg(any(test, feature = "test-support"))]
         self.typed.asked_direct.set(true);
-        if self.typed.direct & family.bit() == 0
-            && (self.typed.partial_direct & family.bit() == 0
-                || self.typed.replacements.contains(addr))
-        {
+        if self.typed.direct & family.bit() == 0 && !self.typed_partial_direct(family, addr) {
             return false;
         }
         !cfg!(debug_assertions) || self.typed_direct_checked(family, addr)
+    }
+
+    // Keep the address lookup out of each typed_call! expansion.
+    #[inline(never)]
+    fn typed_partial_direct(&self, family: FamilyId, addr: u32) -> bool {
+        self.typed.partial_direct & family.bit() != 0 && !self.typed.replacements.contains(addr)
     }
 
     /// [`Engine::typed_direct`]'s checks in a build with debug assertions, with the flag set.
