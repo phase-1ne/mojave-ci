@@ -1899,15 +1899,14 @@ fn install(e: &mut Engine, addr: u32, f: AbiFn) {
 /// `Engine::register` on a real thread's engine: kept there (under the kernel lock when it is a
 /// platform function) and handed to every other engine ([`sync_registered`]).
 pub(crate) fn registered(e: &mut Engine, addr: u32, f: AbiFn) {
-    sync_registered(e);
-    install(e, addr, f);
-    let Some(r) = &mut e.real else { return };
+    let Some(r) = &e.real else { return };
     let mut late = guard(&r.world.late);
     late.push((addr, f));
-    r.late_seen = late.len();
     r.world.late_count.store(late.len(), Ordering::Release);
     drop(late);
-    native_look_again();
+    // Take our own registration in order too. Advancing late_seen here could skip another
+    // thread's replacement published between our last sync and taking the lock.
+    sync_registered(e);
 }
 
 /// Takes the functions other engines registered since this one last looked; answers whether

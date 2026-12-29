@@ -5,8 +5,10 @@ directly, the mod's version doesn't run. The game can keep working until a
 player tries the mod.
 
 In experimental script extender mode, the engine registers a plugin's
-replacement at the original address. The family that owns that address
-then goes through the dispatcher for the rest of the run.
+replacement at the original address. Calls to that address then go through
+the dispatcher. Other members of the family can still be called directly.
+A shortcut that combines several functions must check that every family
+it relies on is intact with `typed_family_direct`.
 
 ## What to keep
 

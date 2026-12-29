@@ -128,7 +128,10 @@ pub(super) fn restore_control_word(e: &mut Engine, saved: u16) {
 pub fn ci_sqrt(e: &mut Engine, st0: f64) -> f64 {
     let stored = x87_load64(st0.to_bits());
     let (low, high) = words(stored.to_bits());
+    // The shortcut also folds the exit and its error handling (see root_in_place).
     if gives_a_root(low, high)
+        && e.typed_family_direct(FAMILY)
+        && e.typed_family_direct(leaf::FAMILY)
         && e.typed_direct(leaf::FAMILY, 0x00ed_2808)
         && e.typed_direct(FAMILY, 0x00ec_605d)
         && !(cfg!(debug_assertions) && e.typed_noting_direct())
@@ -152,7 +155,9 @@ pub fn ci_sqrt(e: &mut Engine, st0: f64) -> f64 {
 pub fn sqrt(e: &mut Engine, value: f64) -> f64 {
     let bits = value.to_bits();
     let (low, high) = words(bits);
+    // The shortcut also folds the exit and its error handling (see root_in_place).
     if gives_a_root(low, high)
+        && e.typed_family_direct(FAMILY)
         && e.typed_direct(FAMILY, 0x00ed_27c5)
         && e.typed_direct(FAMILY, 0x00ec_605d)
         && !(cfg!(debug_assertions) && e.typed_noting_direct())

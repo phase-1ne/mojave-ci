@@ -702,7 +702,11 @@ pub(crate) fn logs_subtree(e: &mut Engine, object: u32, flags: u32) -> bool {
 /// Whether every typed pass a helper runs is direct on this engine (its family on and nothing
 /// registered over it).
 fn typed_passes(e: &Engine) -> bool {
-    e.typed_direct(dispatch::FAMILY, NODE_DOWNWARD)
+    e.typed_family_direct(dispatch::FAMILY)
+        && e.typed_family_direct(scene::FAMILY)
+        && e.typed_family_direct(culling::FAMILY)
+        && e.typed_family_direct(collision::FAMILY)
+        && e.typed_direct(dispatch::FAMILY, NODE_DOWNWARD)
         && e.typed_direct(scene::FAMILY, OBJECT_DOWNWARD)
         && e.typed_direct(scene::FAMILY, FADE_DOWNWARD)
         && e.typed_direct(scene::FAMILY, 0x00a8_6530)
