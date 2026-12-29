@@ -97,8 +97,8 @@ mod tests {
         assert_eq!(row, parts);
     }
 
-    /// The hooks replace native functions of the `wrapped` family alone, whose functions are called by address. No
-    /// ordinary family can lose its direct calls when a crash fix is installed.
+    /// The hooks replace native functions of the `wrapped` family alone, whose functions are called by address. Every
+    /// ordinary family stays intact when a crash fix is installed.
     #[test]
     fn hooks_replace_only_functions_called_by_address() {
         let mut e = Engine::new();
@@ -121,7 +121,7 @@ mod tests {
         for family in direct {
             assert!(
                 e.typed_family_direct(family.id),
-                "{} lost direct calls",
+                "{} is no longer intact",
                 family.name
             );
         }

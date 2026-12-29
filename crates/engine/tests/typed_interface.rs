@@ -5777,7 +5777,7 @@ const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
     ("wrapped", 0x00ed_0dbe),
     ("wrapped", 0x00ed_dd7d),
     ("wrapped", 0x00ee_1700),
-    // Only the wrapped family holds these: every caller goes by address, so no other family loses its direct calls.
+    // Only the wrapped family holds these: every caller goes by address, so every other family stays intact.
     ("wrapped", 0x0044_6b50),
     ("wrapped", 0x0044_8cc0),
     ("wrapped", 0x0045_dfe0),
