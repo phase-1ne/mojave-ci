@@ -90,6 +90,8 @@ fn made_code() -> Vec<u8> {
         let i = (at - x86::TEXT.start) as usize;
         code[i..i + b.len()].copy_from_slice(&b);
     }
+    let i = (ITSELF - x86::TEXT.start) as usize;
+    code[i..i + ITSELF_CODE.len()].copy_from_slice(&ITSELF_CODE);
     // The original's own bytes: `jmp [00fdf02c]`.
     let i = (x86::DIRECT_INPUT_THUNK - x86::TEXT.start) as usize;
     code[i..i + 6].copy_from_slice(&[0xff, 0x25, 0x2c, 0xf0, 0xfd, 0]);
@@ -309,6 +311,7 @@ fn windows(e: &mut Engine, name: &str, words: &[u32]) -> u32 {
 fn the_mods_code_runs_on_several_threads_at_once() {
     let (mut e, imports, helper) = engine(made_code());
     let e = &mut e;
+    a_speedup_leaves_the_engine_s_function_in_place(e);
     assert_eq!(methods_get_their_words(e), METHODS.len());
     an_untouched_import_place_leads_to_the_engine(e);
     a_plugin_s_function_in_the_import_place_is_called(e);
@@ -615,6 +618,56 @@ fn methods_get_their_words(e: &mut Engine) -> usize {
     }
     assert!(wrong.is_empty(), "wrong words:\n{}", wrong.join("\n"));
     crossed
+}
+
+/// `006815c0` answers `this`, as the game's compiler wrote it.
+const ITSELF: u32 = 0x0068_15c0;
+const ITSELF_CODE: [u8; 14] = [
+    0x55, 0x8b, 0xec, 0x51, 0x89, 0x4d, 0xfc, 0x8b, 0x45, 0xfc, 0x8b, 0xe5, 0x5d, 0xc3,
+];
+/// A plugin's faster version of it, written in one piece or in two, with a hook over it and taken
+/// back: only what does something else runs as x86. Otherwise typed code goes on calling the
+/// engine's own function directly.
+fn a_speedup_leaves_the_engine_s_function_in_place(e: &mut Engine) {
+    use engine_core::{typed::leaf, typed_call};
+    const FIRST_WORD: u32 = 0x0055_9450;
+    let caller = 0x3a00_0000;
+    e.mem.map(caller, 0x1000);
+    // `mov ecx, [esp+4]; jmp 006815c0`
+    let mut b = vec![0x8b, 0x4c, 0x24, 4, 0xe9];
+    b.extend(ITSELF.wrapping_sub(caller + 9).to_le_bytes());
+    e.mem.write(caller, &b);
+    let write = |e: &mut Engine, code: &[u8]| {
+        e.mem.write(ITSELF, code);
+        x86::take_patches(e);
+        let direct = e.typed_direct(leaf::FAMILY, ITSELF);
+        assert_eq!(direct, !e.is_replaced(ITSELF));
+        direct
+    };
+    let answers = |e: &mut Engine| (e.call(ITSELF, &[0x1234]).eax, run(e, caller, &[0x1234]));
+    for (code, native, answer) in [
+        (&[0x89, 0xc8, 0xc3, 0x90][..], true, 0x1234), // JIP LN's
+        (&[0x8b, 0xc1, 0xc3], true, 0x1234),           // Stewie's Tweaks' over it
+        (&[0xb8, 7, 0, 0, 0, 0xc3], false, 7),         // a hook over both: `mov eax, 7; ret`
+        (&[0x8b, 0xc1, 0xc3], true, 0x1234),
+        (&ITSELF_CODE, true, 0x1234),
+    ] {
+        assert_eq!(write(e, code), native, "{code:02x?}");
+        assert_eq!(answers(e), (answer, answer), "{code:02x?}");
+    }
+    // Seen between its two writes, a patch is no function yet: nothing calls it then.
+    assert!(!write(e, &[0x8b, 0xc1]), "half a patch");
+    assert!(write(e, &[0x8b, 0xc1, 0xc3]), "a whole one");
+    assert_eq!(answers(e), (0x1234, 0x1234));
+    // A null check put into `00559450` (the word `this` points at): a typed call runs it.
+    let guarded = [0x8b, 0xc1, 0x85, 0xc0, 0x74, 2, 0x8b, 0, 0xc3];
+    e.mem.write(FIRST_WORD, &guarded);
+    x86::take_patches(e);
+    e.mem.set_u32(caller + 0x100, 0x5678);
+    for (this, word) in [(caller + 0x100, 0x5678), (0, 0)] {
+        let answer: u32 = typed_call!(leaf::FAMILY, FIRST_WORD, leaf::word_at_0(e, this));
+        assert_eq!(answer, word);
+    }
 }
 
 /// The same with the game's own code in place of the code made here, which holds the last column

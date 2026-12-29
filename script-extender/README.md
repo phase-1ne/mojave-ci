@@ -31,7 +31,7 @@ input for objdump.
   names the threads. With a test clock or a test session the threads run one at a time whatever `NV_THREADS` says
   (with `NV_THREADS=real` the six fixes below are on all the same).
   If a plugin patches a game function during play, a thread already in the game's code can go on calling
-  the old function until its next call into a plugin or its next Windows call that takes the engine's lock. If the
+  the old function until its next call by address. If the
   engine registers a late function of its own (Direct3D's, for example) at the moment another thread takes a patch
   or loads a DLL, one of the two can miss the other's for the rest of the session, or stop. A patch written in two
   steps can be seen half. A thread that enters a function while another takes a patch of it can still call it the way
