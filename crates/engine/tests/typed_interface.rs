@@ -5737,7 +5737,7 @@ fn the_engine_starts_with_calendar_and_cell_priority_registered() {
     e.mem.set_u32(0x011c_3f00, 3);
     assert_eq!(e.call(priority, &[0, cell, 0]).u32(), 3);
 
-    // Replacing a member disables direct calls only for its own family.
+    // Only the replaced address loses its direct calls.
     e.register(priority, |_, _| 7u32.into_ret());
     assert!(!e.typed_direct(cell_refs::FAMILY, priority));
     assert!(e.typed_direct(save::FAMILY, stale));
@@ -5753,15 +5753,11 @@ fn the_engine_starts_with_calendar_and_cell_priority_registered() {
 
 /// The families made of functions the original xNVSE hooks (`script_lines`: the script runner's
 /// functions and the parameter read, rows of `overridable.tsv`). Every call into them goes by
-/// address, so a function registered over one of them is reached; the registration sends the whole
-/// family by address for the rest of the run.
+/// address, so each replacement is reached.
 const BY_ADDRESS_FAMILIES: &[&str] = &["script_lines"];
 
-/// Members that a fix, the host or a script extender's plugin may register over, so their family
-/// goes by address once that is registered. Each is known and left to its family's
-/// lane; a new one fails the checks below. `topic_search`'s `0061a310` (`TESTopic::GetOwnerTopic`):
-/// the host's dialogue topic index registers over it (`crates/host/src/topic_index.rs` says the
-/// family then goes by address).
+/// Members that a fix, the host or a plugin may replace. A new one fails the checks below.
+/// The host's dialogue topic index replaces `0061a310` (`TESTopic::GetOwnerTopic`).
 const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
     // Keep host and extender replacements separate from the direct CRT and render families.
     ("wrapped", 0x0045_12a0),
@@ -5868,8 +5864,7 @@ const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
     ("wrapped", 0x00e6_dc40),
     ("wrapped", 0x00e9_0c70),
     ("topic_search", 0x0061_a310),
-    // The families converted since hold addresses that an extender, a fix or the host may
-    // register over; their family goes by address from then on.
+    // Other addresses that an extender, a fix or the host may replace.
     ("scripts", 0x005a_a1a0),
     ("havok", 0x00c6_5a80),
     ("havok", 0x00d5_3a80),
@@ -5878,8 +5873,7 @@ const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
     ("main", 0x0086_c600),
     ("main", 0x0087_05d0),
     ("main", 0x0087_06b0),
-    // The original xNVSE's ToggleUIMessages writes a `ret` at QueueUIMessage's entry: a function
-    // registered there sends the interface family by address for the rest of the run.
+    // The original xNVSE's ToggleUIMessages writes a `ret` at QueueUIMessage's entry.
     ("interface", 0x0070_52f0),
     // The six reference operations: `overridable.tsv` lists them for a fix that is gone, and
     // nothing registers over them now.
@@ -7003,12 +6997,8 @@ fn no_slot_answer_or_in_place_callee_is_overridable() {
     );
 }
 
-/// A plain registration over a member (a fix row, the host's own function, a plugin's override: the
-/// addresses of `overridable.tsv`) clears the family's direct bit too, for the run, once it is
-/// registered. So no family on by default, in any crate, holds one, except the rows below, each
-/// overridden only by a plugin that is not built in (kNVSE, ITR) or by a script or frame function,
-/// so the family goes by address only while that one runs; the families of `BY_ADDRESS_FAMILIES`;
-/// and the known ones above.
+/// Replacing one member rules out shortcuts requiring an intact family. Check the addresses
+/// listed in `overridable.tsv` against the known exceptions in families enabled by default.
 #[test]
 fn no_family_past_its_gate_holds_an_overridable_address() {
     const ONLY_WHILE_A_PLUGIN_RUNS: &[(&str, u32)] = &[
@@ -7081,7 +7071,7 @@ fn no_family_past_its_gate_holds_an_overridable_address() {
     assert!(
         held.is_empty(),
         "families on by default hold addresses overridable.tsv lists (family, address, by): \
-         {held:x?}; a registration turns the family's direct calls off for the run"
+         {held:x?}. Check whether a shortcut needs the whole family intact"
     );
     for row in ONLY_WHILE_A_PLUGIN_RUNS
         .iter()

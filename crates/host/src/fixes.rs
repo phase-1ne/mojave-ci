@@ -153,7 +153,7 @@ fn install_texture_read_first(e: &mut Engine) {
 /// thread's character animation) holds the map lock and waits for the part lock: part, face-gen,
 /// map, part. With the row `004ae790` leaves the part lock once the `Meshes\<model path>` name is
 /// built, before the FaceGen manager is asked. The native and translated loaders read the same
-/// per-game slot. Registering over the loader would disable direct calls in its whole family.
+/// per-game slot. Registering over the loader would send calls to it by address.
 /// `RemoveAllParts` keeps the exe's map-then-part order: the garbage collector holds the map lock
 /// (tried, `00868250`) while it destroys bipeds through `RemoveAllParts`
 /// (`GarbageCollector::Update` `00868850` every frame on main, `Add` `00868560`, `ClearAll`

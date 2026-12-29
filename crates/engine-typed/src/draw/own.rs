@@ -1066,7 +1066,7 @@ mod tests {
             }
             engine_core::abi::Ret::default()
         });
-        // What is registered over a member sends its family by address.
+        // The replacement must receive this store.
         assert!(!e.typed_direct(engine_core::typed::leaf::FAMILY, 0x004e_20c0));
         let row = COLOUR_TABLE + 0xb0;
         for k in 0..4u32 {

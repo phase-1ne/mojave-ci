@@ -1933,3 +1933,31 @@ fn set_controllers(e: &mut Engine, object: u32, controllers: u32) {
         scene::node::set_controllers(e, Ptr::new(object), controllers)
     );
 }
+
+#[cfg(test)]
+mod replacement_tests {
+    use super::*;
+
+    #[test]
+    fn helper_passes_require_each_family_to_be_intact() {
+        let families = [
+            &dispatch::DISPATCH,
+            &scene::SCENE,
+            &culling::CULLING,
+            &collision::COLLISION,
+        ];
+        // None of these targets is a pass named by typed_passes.
+        for (family, addr) in
+            families
+                .iter()
+                .zip([0x009f_f340, 0x00c1_ad90, 0x004b_6160, 0x00a6_df40])
+        {
+            let mut e = Engine::new_untyped_for_test();
+            e.typed_apply_for_test(&families, "");
+            assert!(typed_passes(&e));
+            assert!(e.typed_direct(family.id, addr));
+            e.register(addr, |_, _| Default::default());
+            assert!(!typed_passes(&e), "{}", family.name);
+        }
+    }
+}

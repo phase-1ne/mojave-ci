@@ -955,3 +955,49 @@ pub fn srand(e: &mut Engine, seed: u32) {
     let ptd = typed_call!(FAMILY, 0x00ed_11de, threads::getptd(e));
     e.mem.set_u32(ptd.wrapping_add(0x14), seed);
 }
+
+#[cfg(test)]
+mod replacement_tests {
+    use super::*;
+
+    fn engine() -> Engine {
+        let mut e = Engine::new_untyped_for_test();
+        e.typed_apply_for_test(&[&crate::crt::CRT, &leaf::LEAVES], "");
+        e.map(0x0126_f000, 0x1000);
+        e.mem.set_u32(MATH_ERROR_SWITCH, 0);
+        e
+    }
+
+    fn check_exit(entry: u32) {
+        let mut e = engine();
+        e.register(0x00ed_282b, |_, _| 7.0_f64.into_ret());
+        assert!(e.typed_direct(FAMILY, 0x00ec_605d));
+        assert_eq!(e.call(entry, &engine_core::args![4.0_f64]).st0, 7.0);
+    }
+
+    #[test]
+    fn ci_sqrt_reaches_replaced_math_exit() {
+        check_exit(0x00ec_6040);
+    }
+
+    #[test]
+    fn sqrt_reaches_replaced_math_exit() {
+        check_exit(0x00ec_6054);
+    }
+
+    #[test]
+    fn ci_sqrt_reaches_replaced_control_word_loader() {
+        let mut e = engine();
+        e.mem.set_u32(MATH_ERROR_SWITCH, 1);
+        let saved = x87_control_word(&mut e);
+        set_x87_control_word(&mut e, 0x007f);
+        e.register(0x00ed_2795, |e, _| {
+            e.mem.set_u32(MATH_ERROR_SWITCH, 2);
+            Ret::default()
+        });
+        assert!(e.typed_direct(leaf::FAMILY, 0x00ed_2808));
+        e.call(0x00ec_6040, &engine_core::args![4.0_f64]);
+        set_x87_control_word(&mut e, saved);
+        assert_eq!(e.mem.u32(MATH_ERROR_SWITCH), 2);
+    }
+}
