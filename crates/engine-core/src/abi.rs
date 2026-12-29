@@ -317,14 +317,6 @@ impl Arg for f64 {
 pub trait RetVal: Sized {
     fn into_ret(self) -> Ret;
     fn from_ret(r: Ret) -> Self;
-
-    /// A sibling of a replaced function used to return through the uniform form.
-    /// Only an f32 can change in that round trip (a signalling NaN becomes quiet).
-    #[doc(hidden)]
-    #[inline(always)]
-    fn direct_result(self, _intact: bool) -> Self {
-        self
-    }
 }
 
 macro_rules! int_ret {
@@ -393,15 +385,6 @@ impl RetVal for u64 {
     }
 }
 impl RetVal for f32 {
-    #[inline(always)]
-    fn direct_result(self, intact: bool) -> Self {
-        if intact {
-            self
-        } else {
-            Self::from_ret(self.into_ret())
-        }
-    }
-
     #[inline]
     fn into_ret(self) -> Ret {
         Ret {
