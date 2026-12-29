@@ -1,0 +1,33 @@
+path	caller	compared	reason
+crates/engine-typed/src/ai/actor_p2_frame.rs	update_3d_position	00524ac0	Chooses which angle to read. Both functions are called with typed_call!.
+crates/engine-typed/src/ai/combat_coordination.rs	with_word	005ae3d0	The branch calls 005ae3d0 with typed_call! (forms::unplaced_a_005::prepend), which finds a replacement.
+crates/engine-typed/src/anim_keys/float_keys.rs	interpolate	*	Runs the function the caller names: the functions themselves, and the reads of the key type's table, which ask unhooked first.
+crates/engine-typed/src/anim_keys/pos_keys.rs	interpolate	*	Runs the function the caller names: the functions themselves, and the reads of the key type's table, which ask unhooked first.
+crates/engine-typed/src/anim_keys/rot_keys.rs	interpolate	*	Runs the function the caller names: the functions themselves, and the reads of the key type's table, which ask unhooked first.
+crates/engine-typed/src/animation/path.rs	speed_in	00a27d60	runs_in_place answers no for a replaced function.
+crates/engine-typed/src/cell_refs/auto_water.rs	bg_auto_water_generate_polygons	006ced90	Chooses the end of the chain. The function itself is called.
+crates/engine-typed/src/cell_refs/auto_water.rs	bg_auto_water_generate_polygons	006ced90	Chooses the end of the chain. The function itself is called.
+crates/engine-typed/src/cell_refs/cell_state.rs	list_operation	005ae3d0	The branch calls 005ae3d0 with typed_call! (forms::unplaced_a_005::prepend), which finds a replacement.
+crates/engine-typed/src/cell_refs/cell_walks.rs	add_by_address	005ae3d0	The branch calls 005ae3d0 with typed_call! (forms::unplaced_a_005::prepend), which finds a replacement.
+crates/engine-typed/src/crt/crt_a.rs	trandisp1	*	Known gap: the original jumps to these with its operands on the x87 stack, so a hook on one is missed (debts.tsv has the same for fdiv).
+crates/engine-typed/src/crt/fdiv.rs	fdiv_registers	*	Known gap: the original jumps to these with its operands on the x87 stack, so a hook on one is missed (debts.tsv).
+crates/engine-typed/src/crt/math_c.rs	run_handler	*	Known gap: the original jumps to these with its operands on the x87 stack, so a hook on one is missed (debts.tsv has the same for fdiv).
+crates/engine-typed/src/culling/par.rs	defer	00b4e490	Only decides where the slot's function is called: here or on the main thread.
+crates/engine-typed/src/facegen/apply.rs	keep	00660a90	Reached only when own_class passed every morph, and it asks unhooked.
+crates/engine-typed/src/forms/inventory_stacks.rs	list_call_with_item	005ae3d0	The branch calls 005ae3d0 with typed_call! (forms::unplaced_a_005::prepend), which finds a replacement.
+crates/engine-typed/src/havok/allocator_tables.rs	hkp_save_contact_points_util_get_serialized_agent_type	*	The original compares the agent's function with these addresses too, and calls nothing.
+crates/engine-typed/src/interface/blackjack_menu.rs	add_card	005ae3d0	The branch calls 005ae3d0 with typed_call! (forms::unplaced_a_005::prepend), which finds a replacement.
+crates/engine-typed/src/interface/interface_manager.rs	clamp_edge	00711e40	Chooses the margin. The function itself is called.
+crates/engine-typed/src/interface/menu_manager_p2.rs	collection	005ae3d0	The branch calls 005ae3d0 with typed_call! (forms::unplaced_a_005::prepend), which finds a replacement.
+crates/engine-typed/src/interface/menu_selection.rs	start_do_click	*	The original compares the option's callback with this address too, and calls nothing.
+crates/engine-typed/src/interface/menu_selection.rs	start_do_gamepad	007d0c50	The original compares the option's callback with this address too, and calls nothing.
+crates/engine-typed/src/interface/menu_selection.rs	start_menu_create_inner_body	*	The original compares the option's callback with this address too, and calls nothing.
+crates/engine-typed/src/interface/messagemenu.rs	transfer_chars	0044d580	Chooses the words to pass. Both branches call the function by address.
+crates/engine-typed/src/interface/startmenu_p2.rs	fn_007d3aa0	007d19c0	The original compares the option's callback with this address too, and calls nothing.
+crates/engine-typed/src/interface/startmenu_p2.rs	start_menu_populate_options_list_box	*	The original compares the option's callback with this address too, and calls nothing.
+crates/engine-typed/src/lockfree/iface.rs	search_by	005292a0	Chooses the search that goes with it. Both are called with typed_call!.
+crates/engine-typed/src/pathing/obstacle_cutter.rs	fold_triangle_levels	005eeda0	Its branch calls 005eeda0 with typed_call! (forms::unplaced_a_005::short_element), which finds a replacement.
+crates/engine-typed/src/pathing/obstacle_ops.rs	list_operation	005ae3d0	The branch calls 005ae3d0 with typed_call! (forms::unplaced_a_005::prepend), which finds a replacement.
+crates/engine-typed/src/process/bones.rs	controller_state	00a3fdb0	Reached only when slot_target answered this address.
+crates/engine-typed/src/process/bones.rs	is_head	00663a70	The function itself is always called, on the main thread.
+crates/engine-typed/src/shader/d3d_stage_state_pool.rs	fragment_shader_setup_texture_stage	*	A map kind's flag, not an address.

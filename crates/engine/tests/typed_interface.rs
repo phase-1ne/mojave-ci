@@ -6725,9 +6725,11 @@ fn bodies_answered_in_place() -> Vec<(u32, String)> {
         "members whose typed bodies the scan of the typed sources does not reach (family, \
          address): {unmarked:x?}; add their crate's sources to the scan"
     );
-    // The files that hold typed code (the forms crate's translations compare no slot).
+    // The files that hold typed code (the forms crate's translations compare no slot, and a file of
+    // unit tests is not the game's code).
     let files: Vec<(String, String)> = raw
         .into_iter()
+        .filter(|(name, _)| !name.ends_with("_tests.rs"))
         .filter(|(_, text)| text.contains("Typed from") || text.contains("slot_target"))
         .map(|(name, text)| (name, scan_code(&text)))
         .collect();

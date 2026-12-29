@@ -414,7 +414,7 @@ pub fn add_extra_copy(e: &mut Engine, list: u32, extra: u32) {
                 0x0058_9770,
                 super::audio_marker::copy(e, object, word)
             );
-        } else if copy != NOTHING_2 {
+        } else if crate::unhooked(e, copy) != NOTHING_2 {
             e.call(copy, &args![object, word]);
         }
         set_new_object(e, list, kind, object);

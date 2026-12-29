@@ -29,6 +29,10 @@ it relies on is intact with `typed_family_direct`.
    fixtures too. `ignore_calls`, `compares_calls_to_stand_ins` and
    `translation_calls_plainly` each hide calls from the comparison.
    `compare_calls` brings back calls hidden by `ignore_calls`.
+   If you do a function's work in place after comparing its address,
+   take the address from `slot_target` or `unhooked` in
+   [lib.rs](../crates/engine-typed/src/lib.rs). They answer 0 for a
+   replaced function, so your code goes on to the real call.
 4. **Keep names and ordinals.** Preserve family membership, table order, DLL
    names, export names, ordinals and paths used outside the crate. Keep
    the overridable table and its readers intact.
@@ -66,6 +70,11 @@ cargo test --locked -p nvinspect
   Skip the 48 `fdiv_registers` rows marked `SKIP:`. The original jumps
   through a table with live x87 operands. An ordinary call would change
   how those operands reach the destination.
+- **`compares with the function ...`** means that a replacement of that
+  function is missed. Take the address from `slot_target` or `unhooked`,
+  or call the function in that branch with `typed_call!` or `e.call`. If
+  no replacement can be missed, add a row with the reason to
+  [address-tests.tsv](../research/mod-support/address-tests.tsv).
 - **`ignored N times, allowed M`** means that the differential test now
   leaves out more calls than before. Take back the exception or restore
   the call. See the recording instructions below.

@@ -822,7 +822,7 @@ pub(crate) fn reads_body(e: &mut Engine, object: u32) -> bool {
 /// check before the walk their controllers are still on).
 fn classify(e: &mut Engine, object: u32, detached: &[u32]) -> Class {
     let downward = slot_target(e, object, SLOT_DOWNWARD);
-    let head = downward == HEAD_DOWNWARD;
+    let head = is_head(e, object);
     if !head && !matches!(downward, NODE_DOWNWARD | OBJECT_DOWNWARD | FADE_DOWNWARD) {
         return Class::Barrier(Barrier::Class);
     }
@@ -927,8 +927,7 @@ fn order_check(e: &Engine, root: u32, roots: &[u32]) -> Option<Barrier> {
     while i < order.len() {
         let w = &order[i];
         let downward = slot_target(e, w.object, SLOT_DOWNWARD);
-        if downward == HEAD_DOWNWARD
-            || (downward == OBJECT_DOWNWARD && e.mem.u32(w.object + 0x20) == 0)
+        if is_head(e, w.object) || (downward == OBJECT_DOWNWARD && e.mem.u32(w.object + 0x20) == 0)
         {
             deferred.push((i, w.end));
             i = w.end;
@@ -1171,10 +1170,18 @@ fn children(e: &Engine, node: u32) -> Vec<u32> {
 
 /// Whether `object` is a node the downward pass walks the children of.
 fn has_children(e: &Engine, object: u32) -> bool {
-    matches!(
-        slot_target(e, object, SLOT_DOWNWARD),
-        NODE_DOWNWARD | FADE_DOWNWARD | HEAD_DOWNWARD
-    )
+    is_head(e, object)
+        || matches!(
+            slot_target(e, object, SLOT_DOWNWARD),
+            NODE_DOWNWARD | FADE_DOWNWARD
+        )
+}
+
+/// Whether `object` is a FaceGen head. Its pass is always called, on main, so a replacement of it runs
+/// there too and the address is compared as it stands.
+fn is_head(e: &Engine, object: u32) -> bool {
+    let vtable = e.mem.u32(object);
+    e.mem.u32(vtable.wrapping_add(SLOT_DOWNWARD)) == HEAD_DOWNWARD
 }
 
 /// The check before a stretch: every object of the actor's tree, a subtree that will be logged
@@ -1202,7 +1209,7 @@ fn barrier_in(
             euler_keys_of(e, object, euler);
         }
         if has_children(e, object) {
-            let head = in_head || slot_target(e, object, SLOT_DOWNWARD) == HEAD_DOWNWARD;
+            let head = in_head || is_head(e, object);
             stack.extend(children(e, object).into_iter().map(|c| (c, head)));
         }
     }

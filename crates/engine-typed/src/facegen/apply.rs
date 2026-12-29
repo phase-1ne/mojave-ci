@@ -553,9 +553,21 @@ pub(crate) mod skip {
         run
     }
 
+    /// The functions a pass writes through: the base copy, the morph's choice and its two kinds.
+    const WRITERS: [u32; 4] = [
+        0x0065_3340,
+        0x0066_2030,
+        super::DIFFERENTIAL_APPLY,
+        super::STATISTICAL_APPLY,
+    ];
+
     /// The mode of a pass over the array `key[4]` with these identities.
     pub(super) fn begin(e: &Engine, key: &[u32; 9]) -> Mode {
         PAST_COUNT.with(|c| c.set(false));
+        // A skipped pass calls none of these, so a replacement of one would not run.
+        if WRITERS.iter().any(|&f| e.is_replaced(f)) {
+            return Mode::Plain;
+        }
         with_run(e, |run| {
             run.passes += 1;
             let now = run.passes;
@@ -633,7 +645,7 @@ pub(crate) mod skip {
     /// Whether a morph of these identity words is one whose effects are known.
     fn own_class(e: &Engine, morph: &[u32; 5]) -> bool {
         morph[0] == 0 || {
-            let apply = e.mem.u32(morph[1].wrapping_add(4));
+            let apply = crate::unhooked(e, e.mem.u32(morph[1].wrapping_add(4)));
             apply == super::DIFFERENTIAL_APPLY || apply == super::STATISTICAL_APPLY
         }
     }
@@ -713,7 +725,19 @@ pub(crate) mod skip {
 
     #[cfg(test)]
     mod tests {
-        use super::{run_of, MAX_RUNS};
+        use super::{begin, run_of, Mode, MAX_RUNS, WRITERS};
+        use engine_core::Engine;
+
+        #[test]
+        fn a_replaced_morph_function_ends_the_skip() {
+            for f in WRITERS {
+                let mut e = Engine::new_untyped_for_test();
+                e.typed_apply_for_test(&[&crate::facegen::FACEGEN], "");
+                assert_eq!(begin(&e, &[0; 9]), Mode::Record);
+                e.register(f, |_, _| Default::default());
+                assert_eq!(begin(&e, &[0; 9]), Mode::Plain, "{f:08x}");
+            }
+        }
 
         /// A run one thread made and another uses (an engine at a dropped engine's address) stays when the first
         /// makes more runs than are kept.

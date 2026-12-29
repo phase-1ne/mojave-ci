@@ -108,7 +108,7 @@ pub(crate) fn point<R: Real>(
     let function = e
         .mem
         .u32(INTERPOLATIONS.wrapping_add(key_type.wrapping_mul(4)));
-    if let Some(point) = interpolate::<R>(e, function, t, key, next) {
+    if let Some(point) = interpolate::<R>(e, crate::unhooked(e, function), t, key, next) {
         return point;
     }
     e.with_stack(12, |e, local| {
