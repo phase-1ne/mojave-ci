@@ -5,9 +5,8 @@
 //! highlight and context line, the four stance toggles, the talk-to it starts when it closes, and
 //! the bark and follower command script it plays.
 //!
-//! `Do_UseStim` (`00756490`) is the wrapped family's: it is overridable (`overridable.tsv`), and
-//! a member here would send this family by address, so its caller (`DoClick`) keeps calling it by
-//! address.
+//! `Do_UseStim` (`00756490`) is the wrapped family's: it is overridable (`overridable.tsv`), so
+//! its caller (`DoClick`) keeps calling it by address.
 //!
 //! **Native.** The exe's order of work. Calls to functions no family types stay calls by address
 //! (the casts, the menu and tile functions, the audio, the dialogue item, the actor and process

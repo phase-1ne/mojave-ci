@@ -155,9 +155,9 @@ fn state() -> MutexGuard<'static, State> {
 pub fn started() -> bool {
     STATE.get().is_some()
 }
-/// Registers a function with the engine under the lock [`State::take`] registers under. The engine
-/// looks for other threads' functions before it adds its own, and one added in between would be
-/// lost to this thread for good.
+/// Registers a function with the engine under the lock [`State::take`] registers under, so that the
+/// script extender's registrations come one at a time. The engine itself takes over what other
+/// threads registered, in order, when it adds its own.
 pub fn register(e: &mut Engine, at: u32, f: AbiFn) {
     let _one_at_a_time = state();
     e.register(at, f);
