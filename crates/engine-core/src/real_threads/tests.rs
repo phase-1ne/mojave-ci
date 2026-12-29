@@ -2,6 +2,46 @@ use super::*;
 use crate::args;
 
 #[test]
+fn only_replaced_members_go_by_address_on_a_real_thread() {
+    use crate::typed::leaf;
+    const FIRST: u32 = 0x00ac_bb70;
+    const SECOND: u32 = 0x0068_15c0;
+    const THIRD: u32 = 0x00e7_cd40;
+    let mut e = Engine::new_untyped();
+    e.typed_apply_for_test(&[&leaf::LEAVES], "leaves");
+    e.register(FIRST, |_, _| Ret {
+        eax: 22,
+        ..Ret::default()
+    });
+    start(&mut e).unwrap();
+    let world = e.real.as_ref().unwrap().world;
+    let (ready, wait) = std::sync::mpsc::channel();
+    let (resume, next) = std::sync::mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        let child = &mut world.context(2, 1);
+        let first: u32 =
+            crate::typed_call!(leaf::FAMILY, 0x00ac_bb70, leaf::zero_of_this(child, 11u32));
+        assert_eq!(first, 22);
+        assert_eq!(child.call(SECOND, &[11]).eax, 11);
+        ready.send(()).unwrap();
+        next.recv().unwrap();
+        assert!(sync_registered(child));
+        let second: u32 =
+            crate::typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(child, 11u32));
+        assert_eq!(second, 33);
+        assert!(!child.typed_family_direct(leaf::FAMILY));
+        assert!(child.typed_direct(leaf::FAMILY, THIRD));
+    });
+    wait.recv().unwrap();
+    e.register(SECOND, |_, _| Ret {
+        eax: 33,
+        ..Ret::default()
+    });
+    resume.send(()).unwrap();
+    worker.join().unwrap();
+}
+
+#[test]
 fn start_installs_every_sync_import_in_its_slot() {
     let (mut e, slot) = engine_with_imports();
     start(&mut e).unwrap();

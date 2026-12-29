@@ -11,15 +11,15 @@
 //! - **[`apply`]** runs at the end of [`Engine::new`], after every registration: it registers each
 //!   family that is on over the translation, with [`Engine::register`].
 //! - **[`typed_call!`](crate::typed_call)** is a call between typed functions: a Rust call when
-//!   the family's direct flag is set ([`Engine::typed_direct`]), else a call by address. The two
+//!   the member is direct ([`Engine::typed_direct`]), else a call by address. The two
 //!   agree but for one thing: an `f32` result by address goes through the uniform form's `f64`,
-//!   which quiets a signalling NaN (as the exe's `FLD` does), and a direct one keeps its bits.
+//!   which quiets a signalling NaN (as the exe's `FLD` does), and a direct one in an intact
+//!   family keeps its bits.
 //! - **The direct flag** is per engine (two engines in one test process can differ, and doubles
 //!   and diagnostics belong to one engine). It is clear while [`Engine`] has any per-call
 //!   diagnostic on, so a trace, a hook or a profile sees every call, and for good on a family once
-//!   anything is registered over one of its addresses (a test double, a built-in fix): that keeps
-//!   the double in the path whichever crate's code calls it, also from a crate below the one under
-//!   test, which is not built with `cfg(test)`.
+//!   anything is registered over one of its addresses. In that case ordinary typed calls check
+//!   the individual address. Shortcuts that combine several calls still need the whole family.
 //!
 //! [`Engine::dispatch`]'s fast path is not touched: a call by address costs what it cost before,
 //! whatever the switch says. The flag follows the diagnostics in [`Engine::call_full`], the path
@@ -282,6 +282,30 @@ pub fn parse_switch(spec: Option<&str>, families: &[&Family]) -> Result<Vec<Mode
     Ok(modes)
 }
 
+/// One bit per address, allocating only the 64 KiB regions containing replacements.
+/// A thread starts with the template's pages and copies a page on its first local change.
+#[derive(Clone, Default)]
+struct Replacements(Vec<Option<std::sync::Arc<[u64; 1024]>>>);
+
+impl Replacements {
+    fn insert(&mut self, addr: u32) {
+        let page = (addr >> 16) as usize;
+        if page >= self.0.len() {
+            self.0.resize(page + 1, None);
+        }
+        let bits = self.0[page].get_or_insert_with(|| std::sync::Arc::new([0; 1024]));
+        std::sync::Arc::make_mut(bits)[(addr as usize >> 6) & 1023] |= 1 << (addr & 63);
+    }
+
+    #[inline(always)]
+    fn contains(&self, addr: u32) -> bool {
+        self.0
+            .get((addr >> 16) as usize)
+            .and_then(Option::as_ref)
+            .is_some_and(|bits| bits[(addr as usize >> 6) & 1023] & (1 << (addr & 63)) != 0)
+    }
+}
+
 /// The per-engine state of the seam ([`Engine`]'s `typed` field).
 #[derive(Default)]
 pub(crate) struct State {
@@ -290,6 +314,10 @@ pub(crate) struct State {
     pub(crate) direct: FamilyBits,
     /// The families that are on and that nothing has been registered over.
     allowed: FamilyBits,
+    /// Families with replacements, and those currently permitted to call unchanged members.
+    partial: FamilyBits,
+    partial_direct: FamilyBits,
+    replacements: Replacements,
     /// The families the switch put on `dual`.
     dual: FamilyBits,
     /// The families the switch put on `moved` (K1) and on `freed` (K2).
@@ -331,7 +359,7 @@ impl State {
     /// [`Engine::call_full`]: crate::Engine
     #[inline(always)]
     pub(crate) fn any_allowed(&self) -> bool {
-        self.allowed != 0
+        self.allowed | self.partial != 0
     }
 
     /// The same families for a real thread's engine (`crate::real_threads`): what is on and
@@ -342,6 +370,9 @@ impl State {
         State {
             direct: self.direct,
             allowed: self.allowed,
+            partial: self.partial,
+            partial_direct: self.partial_direct,
+            replacements: self.replacements.clone(),
             dual: self.dual,
             moved: self.moved,
             freed: self.freed,
@@ -351,34 +382,35 @@ impl State {
         }
     }
 
-    /// Whether `addr` is a member of a family that may go direct on this engine: registering over
-    /// it would send the whole family by address ([`State::replaced`]).
-    pub(crate) fn would_disable_family(&self, addr: u32) -> bool {
-        self.members
-            .get(&addr)
-            .is_some_and(|&bit| self.allowed & bit != 0)
+    /// A temporary swap must not permanently disable a still-direct member.
+    pub(crate) fn would_disable_member(&self, addr: u32) -> bool {
+        self.members.get(&addr).is_some_and(|&bit| {
+            self.allowed & bit != 0
+                || (self.partial & bit != 0 && !self.replacements.contains(addr))
+        })
     }
 
-    /// Something was registered over `addr`. A member's family then goes by address for the rest
-    /// of this engine's life, so what was registered is what runs.
+    /// The whole-family shortcut is lost on the first replacement. Record every later one too.
     #[inline]
     pub(crate) fn replaced(&mut self, addr: u32) {
         #[cfg(any(test, feature = "test-support"))]
         if let Some(log) = &mut self.registered_log {
             log.push(addr);
         }
-        if self.allowed != 0 {
-            if let Some(&bit) = self.members.get(&addr) {
-                self.allowed &= !bit;
-                self.direct &= !bit;
-            }
+        if self.would_disable_member(addr) {
+            let bit = self.members[&addr];
+            self.replacements.insert(addr);
+            self.partial |= bit;
+            self.partial_direct |= self.direct & bit;
+            self.allowed &= !bit;
+            self.direct &= !bit;
         }
     }
 }
 
 impl Engine {
     /// Whether a [`typed_call!`](crate::typed_call) of `family` at `addr` is a Rust call now. In a
-    /// play or release build one load and one test, and `addr` isn't read. A build with debug
+    /// play or release build an intact family needs only one load and test. A build with debug
     /// assertions (the tests) also stops when `addr` isn't in `family`, and asks
     /// [`Engine::diagnosing`] itself, so a test that turns a diagnostic on sees the very next typed
     /// call by address; the others see it from the next call by address on
@@ -389,7 +421,10 @@ impl Engine {
     pub fn typed_direct(&self, family: FamilyId, addr: u32) -> bool {
         #[cfg(any(test, feature = "test-support"))]
         self.typed.asked_direct.set(true);
-        if self.typed.direct & family.bit() == 0 {
+        if self.typed.direct & family.bit() == 0
+            && (self.typed.partial_direct & family.bit() == 0
+                || self.typed.replacements.contains(addr))
+        {
             return false;
         }
         !cfg!(debug_assertions) || self.typed_direct_checked(family, addr)
@@ -485,10 +520,9 @@ impl Engine {
     /// test, once its family is on.
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn typed_register_under_test(&mut self, addr: u32, f: AbiFn) {
-        let (allowed, direct) = (self.typed.allowed, self.typed.direct);
+        let members = std::mem::take(&mut self.typed.members);
         self.register(addr, f);
-        self.typed.allowed = allowed;
-        self.typed.direct = direct;
+        self.typed.members = members;
     }
 
     /// Whether `family` runs with both forms live (`NV_TYPED=<family>:dual`).
@@ -572,11 +606,9 @@ impl Engine {
         if self.typed.forced {
             return;
         }
-        self.typed.direct = if self.diagnosing_direct() {
-            0
-        } else {
-            self.typed.allowed
-        };
+        let diagnosing = self.diagnosing_direct();
+        self.typed.direct = if diagnosing { 0 } else { self.typed.allowed };
+        self.typed.partial_direct = if diagnosing { 0 } else { self.typed.partial };
     }
 }
 
@@ -693,6 +725,8 @@ fn switch_on(e: &mut Engine, on: &[(&Family, Mode)]) {
         }
     }
     e.typed.allowed = allowed;
+    e.typed.partial = 0;
+    e.typed.replacements = Replacements::default();
     e.typed.dual = dual;
     e.typed.moved = moved;
     e.typed.freed = freed;
@@ -774,10 +808,10 @@ impl Engine {
 
 /// A call between typed functions: `typed_call!(FAMILY, ADDR, path::f(e, a, b))`, where `e` is the
 /// `&mut Engine` in scope and `ADDR` the exe address `f` is registered at. A Rust call when the
-/// family's direct flag is set, else [`Engine::call`] with the same words; the result has `f`'s
+/// member is direct, else [`Engine::call`] with the same words; the result has `f`'s
 /// type either way. The arguments are evaluated once, first, in order, so they may read through
 /// `e`, and their types are `Copy`, as every argument type is. The branches agree but for a signalling
-/// NaN in an `f32` result, which only the by-address branch quiets.
+/// NaN in an `f32` result, kept only by an intact direct family.
 ///
 /// Nothing here can check that `ADDR` is `f`'s address at compile time. The repository's hygiene
 /// test does: the literal has to be registered under that name. A test build also stops when `ADDR`
@@ -810,12 +844,15 @@ macro_rules! typed_call {
     };
     ($family:expr, $addr:expr, $($f:ident)::+ ($e:ident $(, $a:expr)* $(,)?) ; $mode:ident $($w:expr),* $(,)?) => {{
         let words = $crate::args![$($w),*];
-        if $e.typed_direct($family, $addr) {
+        let family = $family;
+        if $e.typed_direct(family, $addr) {
             if cfg!(debug_assertions) && $e.typed_noting_direct() {
                 $e.typed_note_direct($addr, &words);
             }
+            let intact = $e.typed_family_direct(family);
             $e.typed_slice_step($addr);
-            $crate::typed_call!(@direct $mode, $($f)::+($e $(, $a)*))
+            $crate::abi::RetVal::direct_result(
+                $crate::typed_call!(@direct $mode, $($f)::+($e $(, $a)*)), intact)
         } else {
             $crate::typed_call!(@address $mode, $e.call($addr, &words))
         }
@@ -835,19 +872,21 @@ macro_rules! typed_call {
         let arg = $a;
         $crate::typed_call!(@bind $mode, $family, $addr, [$($f)*], $e, [$($bound)* arg], $($rest,)*)
     }};
-    (@bind $mode:ident, $family:expr, $addr:expr, [$($f:tt)*], $e:ident, [$($bound:ident)*],) => {
-        if $e.typed_direct($family, $addr) {
+    (@bind $mode:ident, $family:expr, $addr:expr, [$($f:tt)*], $e:ident, [$($bound:ident)*],) => {{
+        let family = $family;
+        if $e.typed_direct(family, $addr) {
             if cfg!(debug_assertions) && $e.typed_noting_direct() {
                 $e.typed_note_direct($addr, &$crate::args![$($bound),*]);
             }
+            let intact = $e.typed_family_direct(family);
             $crate::typed_call!(@slice $mode, $e, $addr);
-            $($f)*($e, $($bound),*)
+            $crate::abi::RetVal::direct_result($($f)*($e, $($bound),*), intact)
         } else {
             $crate::abi::RetVal::from_ret(
                 $crate::typed_call!(@caller $mode, $e).call($addr, &$crate::args![$($bound),*])
             )
         }
-    };
+    }};
     (@slice step, $e:ident, $addr:expr) => { $e.typed_slice_step($addr) };
     (@slice inline, $e:ident, $addr:expr) => {};
     (@caller step, $e:ident) => { $e };
@@ -1111,7 +1150,71 @@ mod tests {
         assert_eq!(e.typed.direct, 0);
     }
 
-    /// A double (or a built-in fix) registered over a member stays in the path: the family goes by
+    fn pair() -> Family {
+        Family {
+            funcs: || vec![(LEAF, funcs()[0].1), (CALLER, typed())],
+            ..STAND_IN
+        }
+    }
+
+    #[test]
+    fn only_replaced_members_go_by_address() {
+        let e = &mut engine(typed());
+        apply_families(e, &[&pair(), &WIDE], Some("stand_in,wide_40"));
+        assert_eq!(e.call(CALLER, &[5]).eax, 3015);
+        e.register(LEAF, |_, a| (a[0] + 7).into_ret());
+        assert!(!e.typed_family_direct(FAMILY));
+        assert!(!e.typed_direct(FAMILY, LEAF));
+        assert!(e.typed_direct(FAMILY, CALLER));
+        assert!(crate::real_threads::caller_swap(e, CALLER, plain()).is_none());
+        let same: u32 = crate::typed_call!(FAMILY, CALLER, typed_caller(e, 5u32));
+        assert_eq!(same, 36);
+        assert_eq!(
+            observe(e),
+            (
+                36,
+                vec![CALLER, LEAF, OTHER],
+                vec![(CALLER, vec![5]), (LEAF, vec![5]), (OTHER, vec![12])]
+            )
+        );
+        assert!(!e.typed_direct(FAMILY, CALLER));
+
+        e.typed_sync();
+        assert!(e.typed_direct(FAMILY, CALLER));
+        e.register_double(CALLER, |_, _| 77u32.into_ret());
+        let second: u32 = crate::typed_call!(FAMILY, CALLER, typed_caller(e, 5u32));
+        assert_eq!(second, 77);
+        assert!(!e.typed_direct(FAMILY, LEAF));
+
+        let mut off = engine(typed());
+        apply_families(&mut off, &[&pair(), &WIDE], Some("wide_40"));
+        off.register(LEAF, |_, _| 9u32.into_ret());
+        assert!(!off.typed_direct(FAMILY, CALLER));
+        assert_eq!(off.call(CALLER, &[5]).eax, 27);
+    }
+
+    #[test]
+    fn only_replaced_members_go_by_address_across_families() {
+        let e = &mut engine(typed());
+        let other = Family {
+            funcs: || vec![(OTHER, |_, a| (a[0] * 2).into_ret()), (LEAF, funcs()[0].1)],
+            ..STAND_IN
+        };
+        let callers = Family {
+            funcs: || vec![(CALLER, typed())],
+            ..WIDE
+        };
+        apply_families(e, &[&other, &callers], Some("stand_in,wide_40"));
+        e.typed_register_under_test(CALLER, typed());
+        e.register_double(LEAF, |_, a| (a[0] + 9).into_ret());
+        let answer: u32 = crate::typed_call!(WIDE_ID, CALLER, typed_caller(e, 5u32));
+        assert_eq!(answer, 42);
+        assert!(e.typed_direct(WIDE_ID, CALLER));
+        assert!(e.typed_direct(FAMILY, OTHER));
+        assert!(!e.typed_direct(FAMILY, LEAF));
+    }
+
+    /// A double (or a built-in fix) registered over a member stays in the path: the member goes by
     /// address for good on that engine, with no `cfg(test)` needed, so also from a crate below the
     /// one under test.
     #[test]
@@ -1416,6 +1519,12 @@ mod tests {
         direct.typed.allowed = FAMILY.bit();
         direct.typed_sync();
         assert_eq!(run(&mut direct).to_bits(), 0x7f80_0001);
+
+        // A newly direct sibling keeps the conversion that dispatch used to make.
+        direct.typed.members.insert(LEAF, FAMILY.bit());
+        direct.register(LEAF, f);
+        assert!(direct.typed_direct(FAMILY, ADDR));
+        assert_eq!(run(&mut direct).to_bits(), 0x7fc0_0001);
     }
 
     #[test]

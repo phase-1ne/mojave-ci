@@ -229,9 +229,9 @@ fn fork(e: &mut Engine, helpers: usize, job: HelperJob<'_>, every: bool) -> bool
 /// after (the parallel render logs the accumulator calls a fade node makes while main walks its
 /// share, as [`helper_register`] does on a helper). `None`, and nothing changed: on a helper; when
 /// no plain function is registered there; or when replacing `addr` would permanently send a
-/// still-direct family by address. A family already running by address needs no such protection.
+/// still-direct member by address.
 pub fn caller_swap(e: &mut Engine, addr: u32, f: AbiFn) -> Option<AbiFn> {
-    if HELPER.with(Cell::get) || e.typed.would_disable_family(addr) {
+    if HELPER.with(Cell::get) || e.typed.would_disable_member(addr) {
         return None;
     }
     let old = e.registered_fn(addr)?;
