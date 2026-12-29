@@ -35,6 +35,7 @@ pub struct Fix {
 pub static FIXES: &[Fix] = &[
     crate::topic_index::FIX,
     SHADER_WARM,
+    crate::equipment_queue::FIX,
     IO_WAIT_ENDS_ON_COMPLETION,
     THREAD_HEAP,
     crate::half_loaded_move::FIX,
@@ -215,7 +216,11 @@ pub const OFF_IN_EVERY_PRESET: &[&str] = &[];
 
 /// The rows that register nothing at an exe address.
 #[cfg(test)]
-const NO_ADDRESS: &[&str] = &[SHADER_WARM.name, THREAD_HEAP.name];
+const NO_ADDRESS: &[&str] = &[
+    SHADER_WARM.name,
+    THREAD_HEAP.name,
+    crate::equipment_queue::FIX.name,
+];
 
 /// The launcher's text frame rate when nothing says otherwise (the maintainer, 2026-11-07).
 pub const DEFAULT_MENU_FRAME_LIMIT: u32 = 120;

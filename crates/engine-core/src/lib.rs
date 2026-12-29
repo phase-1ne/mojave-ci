@@ -70,6 +70,7 @@ pub mod d3dx_direct;
 pub mod draw_items;
 pub mod draw_thread;
 mod engine;
+pub mod equipment_queue;
 pub mod estimate;
 pub mod exe;
 pub mod extend;
