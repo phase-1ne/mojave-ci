@@ -432,9 +432,8 @@ impl Engine {
 
     /// [`Engine::typed_direct`]'s checks in a build with debug assertions, with the flag set.
     ///
-    /// The address has to be in the named family: what is registered over an address clears the
-    /// family that holds it ([`State::replaced`]), so a call naming another family would go on
-    /// past an override, and one at an address in no family would never see one.
+    /// The family bit selects the fast path. Naming the wrong family could skip the address
+    /// check after a replacement, and an address outside the table never gets a replacement bit.
     #[inline(never)]
     fn typed_direct_checked(&self, family: FamilyId, addr: u32) -> bool {
         match self.typed.members.get(&addr).copied() {
@@ -810,8 +809,9 @@ impl Engine {
 /// `&mut Engine` in scope and `ADDR` the exe address `f` is registered at. A Rust call when the
 /// member is direct, else [`Engine::call`] with the same words; the result has `f`'s
 /// type either way. The arguments are evaluated once, first, in order, so they may read through
-/// `e`, and their types are `Copy`, as every argument type is. The branches agree but for a signalling
-/// NaN in an `f32` result, which only the by-address branch quiets.
+/// `e`, and their types are `Copy`, as every argument type is. Only the by-address branch
+/// converts the result through the uniform form, which can round extended registers and quiet
+/// a signalling NaN in an `f32` result.
 ///
 /// Nothing here can check that `ADDR` is `f`'s address at compile time. The repository's hygiene
 /// test does: the literal has to be registered under that name. A test build also stops when `ADDR`

@@ -33,9 +33,7 @@
 //!   and `SetString` are the wrapped family's and are called by address (overridable). `CalculateValue`
 //!   (`00a09410`) is typed here too and is still always called by address, its translated callers
 //!   included, since it is overridable: a built-in or plugin that registers over it is what runs.
-//!   Such a registration over a member sends the whole family's `typed_call!`s by address for the
-//!   rest of the run (`State::replaced` in engine-core), so it costs the family its direct calls,
-//!   not only this function; no built-in replaces it today.
+//!   Other members of the family can still go direct after such a registration.
 //! - [`form_words`]: the small form functions at the start of the exe: `BGSDehydrationStage`'s
 //!   constructor, the two form vtable slots most classes share, the byte at +4 and the tests of one
 //!   flag of the flag word at +8.
