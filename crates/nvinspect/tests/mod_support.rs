@@ -30,3 +30,8 @@ fn families_collect_the_marked_addresses() {
 fn game_calls_reach_replacements() {
     check("crates/nvinspect/tests/mod_support/calls.py");
 }
+
+#[test]
+fn work_done_in_place_asks_for_replacements() {
+    check("crates/nvinspect/tests/mod_support/shortcuts.py");
+}
