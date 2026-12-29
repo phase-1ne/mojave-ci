@@ -224,13 +224,42 @@ fn fork(e: &mut Engine, helpers: usize, job: HelperJob<'_>, every: bool) -> bool
     true
 }
 
-/// On a caller's own engine, around a [`fork_join`] in which it does a part of the work itself:
-/// puts `f` at `addr` on this engine alone and answers what was there, to be put back the same way
-/// after (the parallel render logs the accumulator calls a fade node makes while main walks its
-/// share, as [`helper_register`] does on a helper). `None`, and nothing changed: on a helper; when
-/// no plain function is registered there; or when replacing `addr` would break the guarantee
-/// of an intact family. A swap in a partly replaced family marks only the swapped address.
-pub fn caller_swap(e: &mut Engine, addr: u32, f: AbiFn) -> Option<AbiFn> {
+/// `job` on a caller's own engine, around a [`fork_join`] in which it does a part of the work itself,
+/// with `functions` in place on this engine alone (the parallel render logs the accumulator calls a
+/// fade node makes while main walks its share, as [`helper_register`] does on a helper). `job` is told
+/// whether they are: all of them or, when one cannot be swapped ([`caller_swap`]), none. What was there
+/// is put back however `job` ends, and what other threads replaced meanwhile is taken after that.
+pub fn with_caller_swaps<R>(
+    e: &mut Engine,
+    functions: &[(u32, AbiFn)],
+    job: impl FnOnce(&mut Engine, bool) -> R,
+) -> R {
+    hold_replacements(e, true);
+    let mut put_back: Vec<(u32, AbiFn)> = Vec::with_capacity(functions.len());
+    for &(addr, f) in functions {
+        match caller_swap(e, addr, f) {
+            Some(old) => put_back.push((addr, old)),
+            None => break,
+        }
+    }
+    let all = put_back.len() == functions.len();
+    if !all {
+        for (addr, old) in put_back.drain(..) {
+            e.register_here(addr, old);
+        }
+    }
+    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job(e, all)));
+    for (addr, old) in put_back {
+        e.register_here(addr, old);
+    }
+    hold_replacements(e, false);
+    out.unwrap_or_else(|payload| std::panic::resume_unwind(payload))
+}
+
+/// Puts `f` at `addr` on this engine alone and answers what was there. `None`, and nothing changed: on
+/// a helper; when no plain function is registered there; or when replacing `addr` would break the
+/// guarantee of an intact family. A swap in a partly replaced family marks only the swapped address.
+pub(crate) fn caller_swap(e: &mut Engine, addr: u32, f: AbiFn) -> Option<AbiFn> {
     if HELPER.with(Cell::get) || e.typed.would_disable_family(addr) {
         return None;
     }
@@ -338,7 +367,10 @@ fn run_helper(
         if let Some(world) = world {
             world.enter_guest();
         }
+        // The job's own functions ([`helper_register`]) stay in place until it ends.
+        hold_replacements(&mut e, true);
         let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job(&mut e, number)));
+        hold_replacements(&mut e, false);
         if let Some(world) = world {
             world.leave_guest();
         }

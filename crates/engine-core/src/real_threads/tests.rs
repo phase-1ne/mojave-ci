@@ -1,4 +1,5 @@
 use super::*;
+use crate::abi::RetVal;
 use crate::args;
 
 #[test]
@@ -37,6 +38,62 @@ fn only_replaced_members_go_by_address_on_a_real_thread() {
         eax: 33,
         ..Ret::default()
     });
+    resume.send(()).unwrap();
+    worker.join().unwrap();
+}
+
+/// Another thread replaces a function this one has called before: the next call by address runs the
+/// replacement, with no Windows or device call in between, and typed calls follow. The same when a
+/// replacement ends.
+#[test]
+fn a_replacement_reaches_a_running_thread_at_its_next_call() {
+    use crate::typed::leaf;
+    const REPLACED: u32 = 0x0068_15c0;
+    const OTHER: u32 = 0x00e7_cd40;
+    let mut e = Engine::new_untyped();
+    e.typed_apply_for_test(&[&leaf::LEAVES], "leaves");
+    start(&mut e).unwrap();
+    let world = e.real.as_ref().unwrap().world;
+    let (ready, wait) = std::sync::mpsc::channel();
+    let (resume, next) = std::sync::mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        let child = &mut world.context(2, 1);
+        assert_eq!(child.call(REPLACED, &[11]).eax, 11);
+        assert_eq!(child.call(OTHER, &[11]).eax, 0);
+        for expected in [33, 44] {
+            ready.send(()).unwrap();
+            next.recv().unwrap();
+            // A typed call looks at nothing by itself: the call before it takes the replacement.
+            assert_eq!(child.call(OTHER, &[11]).eax, 0);
+            let typed: u32 =
+                crate::typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(child, 11u32));
+            assert_eq!(typed, expected);
+            assert_eq!(child.call(REPLACED, &[11]).eax, expected);
+        }
+        ready.send(()).unwrap();
+        next.recv().unwrap();
+        assert_eq!(child.call(REPLACED, &[11]).eax, 55);
+        assert!(!child.typed_direct(leaf::FAMILY, REPLACED));
+        ready.send(()).unwrap();
+        next.recv().unwrap();
+        child.take_registrations();
+        assert!(child.typed_direct(leaf::FAMILY, REPLACED));
+        assert_eq!(child.call(REPLACED, &[11]).eax, 11);
+    });
+    let replacements: [AbiFn; 3] = [
+        |_, _| 33u32.into_ret(),
+        |_, _| 44u32.into_ret(),
+        |_, _| 55u32.into_ret(),
+    ];
+    let mut own = None;
+    for f in replacements {
+        wait.recv().unwrap();
+        let was = e.displace(REPLACED, f);
+        own = own.or(was);
+        resume.send(()).unwrap();
+    }
+    wait.recv().unwrap();
+    e.put_back(REPLACED, own.unwrap());
     resume.send(()).unwrap();
     worker.join().unwrap();
 }

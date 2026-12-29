@@ -32,7 +32,7 @@
 //!   subtree's properties) are logged with their words instead of run (the walker's engine has
 //!   logging functions at those addresses: a helper's for good,
 //!   `engine_core::real_threads::helper_register`; main's only during its part of a split,
-//!   `caller_swap`, with what they stood in for put back before the replay);
+//!   `with_caller_swaps`, with what they stood in for put back before the replay);
 //! - a node below whose children became tasks leaves a mark in the log where their entries belong.
 //!
 //! Otherwise the walk writes only the process copy and the multi-bound shapes' kept verdicts (each
@@ -599,31 +599,10 @@ fn install_logging(e: &mut Engine) {
 /// Runs `fork` (a split's fork and join) with the logging functions on main's own engine, and
 /// puts back what they stood in for after it, also when it stops. `fork` is told whether they are
 /// there: they cannot go on main's engine when swapping one would replace a member of an
-/// intact typed family (`engine_core::real_threads::caller_swap`); main then walks no chunk, and the
+/// intact typed family (`engine_core::real_threads::with_caller_swaps`); main then walks no chunk, and the
 /// helpers walk them all.
 fn with_logging_on_main<R>(e: &mut Engine, fork: impl FnOnce(&mut Engine, bool) -> R) -> R {
-    use engine_core::real_threads::caller_swap;
-    let mut put_back: Vec<(u32, AbiFn)> = Vec::with_capacity(LOGGING.len());
-    for (addr, f) in LOGGING {
-        match caller_swap(e, addr, f) {
-            Some(old) => put_back.push((addr, old)),
-            None => break,
-        }
-    }
-    let all = put_back.len() == LOGGING.len();
-    if !all {
-        for (addr, old) in put_back.drain(..) {
-            caller_swap(e, addr, old);
-        }
-    }
-    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| fork(e, all)));
-    for (addr, old) in put_back {
-        caller_swap(e, addr, old);
-    }
-    match out {
-        Ok(out) => out,
-        Err(payload) => std::panic::resume_unwind(payload),
-    }
+    engine_core::real_threads::with_caller_swaps(e, &LOGGING, fork)
 }
 
 /// The process's frustum planes.

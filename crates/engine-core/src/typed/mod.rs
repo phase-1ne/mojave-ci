@@ -281,6 +281,9 @@ pub fn parse_switch(spec: Option<&str>, families: &[&Family]) -> Result<Vec<Mode
     Ok(modes)
 }
 
+/// The addresses of the game's code (`.text`).
+const GAME_CODE: std::ops::Range<u32> = 0x0040_1000..0x00fd_f000;
+
 /// One bit per address, allocating only the 64 KiB regions containing replacements.
 /// A thread starts with the template's pages and copies a page on its first local change.
 #[derive(Clone, Default)]
@@ -294,6 +297,12 @@ impl Replacements {
         }
         let bits = self.0[page].get_or_insert_with(|| std::sync::Arc::new([0; 1024]));
         std::sync::Arc::make_mut(bits)[(addr as usize >> 6) & 1023] |= 1 << (addr & 63);
+    }
+
+    fn remove(&mut self, addr: u32) {
+        if let Some(Some(bits)) = self.0.get_mut((addr >> 16) as usize) {
+            std::sync::Arc::make_mut(bits)[(addr as usize >> 6) & 1023] &= !(1 << (addr & 63));
+        }
     }
 
     #[inline(always)]
@@ -388,7 +397,9 @@ impl State {
             .is_some_and(|&bit| self.allowed & bit != 0)
     }
 
-    /// The whole-family shortcut is lost on the first replacement. Record every later one too.
+    /// The whole-family shortcut is lost on the first replacement. Record every later one too, and
+    /// those of game functions in no family: typed code may do one's work in place
+    /// ([`Engine::is_replaced`]).
     #[inline]
     pub(crate) fn replaced(&mut self, addr: u32) {
         #[cfg(any(test, feature = "test-support"))]
@@ -396,6 +407,9 @@ impl State {
             log.push(addr);
         }
         let Some(&bit) = self.members.get(&addr) else {
+            if !self.members.is_empty() && GAME_CODE.contains(&addr) {
+                self.replacements.insert(addr);
+            }
             return;
         };
         if (self.allowed | self.partial) & bit != 0 && !self.replacements.contains(addr) {
@@ -405,6 +419,12 @@ impl State {
             self.allowed &= !bit;
             self.direct &= !bit;
         }
+    }
+
+    /// `addr` holds the function the families were applied with again. Its family stays one with
+    /// replacements: only the shortcuts through a whole family are lost for the run.
+    pub(crate) fn put_back(&mut self, addr: u32) {
+        self.replacements.remove(addr);
     }
 }
 
@@ -459,6 +479,19 @@ impl Engine {
             ),
         }
         self.typed.forced || !self.diagnosing_direct()
+    }
+
+    /// Whether something was registered over the game function at `addr` since the families were
+    /// applied: a plugin's hook, a fix. Code that does the function's work in place asks this first,
+    /// or the hook is missed. One load and test while nothing is replaced.
+    #[inline(always)]
+    pub fn is_replaced(&self, addr: u32) -> bool {
+        !self.typed.replacements.0.is_empty() && self.typed_replaced(addr)
+    }
+
+    #[inline(never)]
+    fn typed_replaced(&self, addr: u32) -> bool {
+        self.typed.replacements.contains(addr)
     }
 
     /// Whether the differential test's direct run is on: a build with debug assertions asks at each
@@ -1208,6 +1241,43 @@ mod tests {
         off.register(LEAF, |_, _| 9u32.into_ret());
         assert!(!off.typed_direct(FAMILY, CALLER));
         assert_eq!(off.call(CALLER, &[5]).eax, 27);
+    }
+
+    #[test]
+    fn replacements_of_game_functions_are_known_in_and_out_of_families() {
+        const OUTSIDE: u32 = 0x0040_1230;
+        const IMPORT: u32 = 0x7000_0000;
+        let e = &mut engine(typed());
+        // What the setup registers is the game as MCI runs it.
+        e.register(OUTSIDE, |_, _| Ret::default());
+        apply_families(e, &[&pair()], Some("stand_in"));
+        for addr in [LEAF, OUTSIDE, IMPORT] {
+            assert!(!e.is_replaced(addr), "{addr:08x}");
+            e.register(addr, |_, _| Ret::default());
+        }
+        assert!(e.is_replaced(LEAF) && e.is_replaced(OUTSIDE));
+        assert!(!e.is_replaced(IMPORT) && !e.is_replaced(CALLER));
+        // The function under test is registered over the family's own.
+        e.typed_register_under_test(CALLER, typed());
+        assert!(!e.is_replaced(CALLER));
+        let thread = e.typed.for_thread();
+        assert!(thread.replacements.contains(OUTSIDE));
+    }
+
+    #[test]
+    fn a_replacement_that_ends_leaves_the_member_direct() {
+        let e = &mut engine(typed());
+        apply_families(e, &[&pair()], Some("stand_in"));
+        let own = e.displace(LEAF, |_, _| 9u32.into_ret()).unwrap();
+        // A second plugin over the first: its end leaves the first in place.
+        let first = e.displace(LEAF, |_, _| 8u32.into_ret()).unwrap();
+        e.put_back(LEAF, first);
+        assert!(e.is_replaced(LEAF) && !e.typed_direct(FAMILY, LEAF));
+        assert_eq!(e.call(LEAF, &[5]).eax, 9);
+        e.put_back(LEAF, own);
+        assert!(!e.is_replaced(LEAF) && e.typed_direct(FAMILY, LEAF));
+        assert!(!e.typed_family_direct(FAMILY));
+        assert!(e.displace(0x0040_1230, |_, _| Ret::default()).is_none());
     }
 
     #[test]
