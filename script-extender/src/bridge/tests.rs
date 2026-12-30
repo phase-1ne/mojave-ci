@@ -1952,6 +1952,22 @@ fn a_dll_sees_the_files_of_this_run(e: &mut Engine) {
     if lines != b"b=2\0" {
         wrong.push(format!("lines {:?}", String::from_utf8_lossy(&lines)));
     }
+    // Without room for all of it: what fits before two ends, and never more than the room.
+    let lists: [(u32, u32, &[u8]); 6] = [
+        (9, 8, b"Old\0New\0\0#"),
+        (8, 6, b"Old\0Ne\0\0##"),
+        (3, 1, b"O\0\0#######"),
+        (2, 0, b"\0\0########"),
+        (1, 0, b"\0#########"),
+        (0, 0, b"##########"),
+    ];
+    for (room, n, want) in lists {
+        e.mem.write(to, &[b'#'; 10]);
+        let got = windows(e, "GetPrivateProfileSectionNamesA", &[to, room, ini]);
+        if (got, &*e.mem.bytes(to, 10)) != (n, want) {
+            wrong.push(format!("sections in {room}: {got} of {n}"));
+        }
+    }
     let _ = std::fs::remove_dir_all(&dir);
     assert!(wrong.is_empty(), "wrong files:\n{}", wrong.join("\n"));
 }

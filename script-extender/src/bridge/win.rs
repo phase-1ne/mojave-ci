@@ -512,15 +512,17 @@ fn list(e: &mut Engine, v: Vec<String>, to: u32, room: u32) -> u32 {
         .iter()
         .flat_map(|s| s.chars().map(|c| c as u8).chain([0]))
         .collect();
-    if b.len() + 1 > room as usize {
-        b.truncate(room as usize - 2);
-        b.push(0);
+    let room = room as usize;
+    let cut = b.len() + 1 > room;
+    if cut {
+        b.truncate(room.saturating_sub(2));
     }
     let n = b.len() as u32;
     b.push(0);
-    if n == 0 {
+    if cut || n == 0 {
         b.push(0);
     }
+    b.truncate(room);
     e.mem.write(to, &b);
     n
 }
