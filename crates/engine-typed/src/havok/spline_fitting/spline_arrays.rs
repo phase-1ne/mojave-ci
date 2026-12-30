@@ -174,7 +174,13 @@ pub fn spans_covered(
                 crate::havok::spline_fitting::span::knot_span_search(e, last, degree, u, knots)
             );
             let left = stored(x87_add(wide(get(e, knots, span)), wide(margin)));
-            if left <= u && u <= stored(x87_sub(wide(get(e, knots, span + 1)), wide(margin))) {
+            // 00e5753b: the span one past the last has no knot after it, so its own is read again.
+            let next = if span == last + degree + 1 {
+                span
+            } else {
+                span + 1
+            };
+            if left <= u && u <= stored(x87_sub(wide(get(e, knots, next)), wide(margin))) {
                 e.mem.set_u8(flags.wrapping_add((span - degree) as u32), 1);
             }
         }

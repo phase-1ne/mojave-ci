@@ -415,17 +415,17 @@ pub fn fn_006b9cf0(
 pub fn fn_006b9e90(e: &mut Engine, p1: Ptr, p2: Ptr, p3: Ptr, p4: Ptr, out: Ptr) -> bool {
     let zero = e.global::<f64>(ZERO);
     let (a, b, c, d) = (p1.addr(), p2.addr(), p3.addr(), p4.addr());
-    let first = cross_x87(e, d, a, b) as f32;
-    let second = cross_x87(e, c, a, b) as f32;
+    let first = x87_step(cross_x87(e, d, a, b)).single();
+    let second = x87_step(cross_x87(e, c, a, b)).single();
     let opposite_sides = (x87_step(f64::from(first)) * f64::from(second)).value() < zero;
     if !opposite_sides {
         return false;
     }
-    let third = cross_x87(e, a, c, d) as f32;
+    let third = x87_step(cross_x87(e, a, c, d)).single();
     let mut fourth = (x87_step(f64::from(third)) + f64::from(second) - f64::from(first)).single();
     let magnitude = e.call(FABS, &args![fourth]).f64();
     if magnitude < e.global::<f64>(AREA_EPSILON) {
-        fourth = cross_x87(e, b, c, d) as f32;
+        fourth = x87_step(cross_x87(e, b, c, d)).single();
     }
     let crosses = (x87_step(f64::from(third)) * f64::from(fourth)).value() < zero;
     if !crosses {

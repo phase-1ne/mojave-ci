@@ -9,6 +9,13 @@ fn reciprocal(x: f32) -> f32 {
     sse::sub(r + r, sse::mul(sse::mul(r, x), r))
 }
 
+/// Whether a comparison of the two counts as true because one is a NaN. The cast of one ray compares
+/// on the x87 (00d991d0, 00d991e5, 00d994f2), where its jumps take that as true. The packet of four
+/// compares with SSE, where it is false.
+fn unordered<const N: usize>(a: f32, b: f32) -> bool {
+    N == 1 && (a.is_nan() || b.is_nan())
+}
+
 #[derive(Clone, Copy)]
 struct Segment {
     start: [f32; 3],
@@ -211,9 +218,9 @@ pub(in crate::havok) fn walk<const N: usize>(
                     } else {
                         (high, low)
                     };
-                    front[i].retain(ray.near <= exit);
+                    front[i].retain(ray.near <= exit || unordered::<N>(ray.near, exit));
                     front[i].far = sse::min(exit, ray.far);
-                    back[i].retain(enter <= ray.limit);
+                    back[i].retain(enter <= ray.limit || unordered::<N>(enter, ray.limit));
                     back[i].near = sse::max(ray.near, enter);
                 }
             }
@@ -303,7 +310,7 @@ pub(in crate::havok) fn walk<const N: usize>(
             }
             refresh(e, &mut rays);
             for ray in &mut rays {
-                ray.retain(ray.near < ray.limit);
+                ray.retain(ray.near < ray.limit || unordered::<N>(ray.near, ray.limit));
             }
             if rays.iter().any(|r| r.enabled()) {
                 continue 'walk;

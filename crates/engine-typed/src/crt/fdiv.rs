@@ -1056,7 +1056,8 @@ fn remainder(
         if edx & 1 != 0 {
             let word = x87_control_word(e);
             e.mem.set_u16(frame + 0x24, word);
-            e.mem.set_u32(frame + 0x28, u32::from(word | 0x300));
+            let slot = e.mem.u32(frame + 0x24);
+            e.mem.set_u32(frame + 0x28, slot | 0x300);
             set_x87_control_word(e, word | 0x300);
             let unscale = double_operand(e.mem.u64(FPREM_UNSCALE));
             remainder = x87_fmul(remainder, unscale);
@@ -1096,7 +1097,8 @@ pub fn fprem_adjusted(e: &mut Engine, regs: Stack<2>) -> Remainder {
         e.mem.write(frame + 0xc, &divisor.0);
         let caller = x87_control_word(e);
         e.mem.set_u16(frame + 0x24, caller);
-        e.mem.set_u32(frame + 0x28, u32::from(caller | 0x33f));
+        let slot = e.mem.u32(frame + 0x24);
+        e.mem.set_u32(frame + 0x28, slot | 0x33f);
         set_x87_control_word(e, caller | 0x33f);
         let scale = double_operand(e.mem.u64(FPREM_DENORMAL_SCALE));
         if exponent(dividend) <= 0x7fbe {
@@ -1110,7 +1112,8 @@ pub fn fprem_adjusted(e: &mut Engine, regs: Stack<2>) -> Remainder {
             // 00ed6d79 saves the changed word again and leaves it in effect.
             let changed = x87_control_word(e);
             e.mem.set_u16(frame + 0x24, changed);
-            e.mem.set_u32(frame + 0x28, u32::from(changed | 0x300));
+            let slot = e.mem.u32(frame + 0x24);
+            e.mem.set_u32(frame + 0x28, slot | 0x300);
             set_x87_control_word(e, changed | 0x300);
             let scaled_divisor = x87_fmul(divisor, scale);
             e.mem.write(frame, &scaled_divisor.0);
