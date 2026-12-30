@@ -466,9 +466,8 @@ class World:
 def read_worlds(path):
     with (gzip.open if path.endswith(".gz") else open)(path, "rt") as file:
         for line in file:
-            fields = line.rstrip("\n").split("\t")
-            if len(fields) == 12:  # a run that was ended may leave half a line
-                yield World(fields)
+            if line.endswith("\n"):  # a run that was ended may leave part of a line
+                yield World(line.rstrip("\n").split("\t"))
 
 
 # ---- The emulator --------------------------------------------------------------------------------
@@ -1068,6 +1067,19 @@ def jobs(paths, only, most, done, room):
                 yield function, list(itertools.islice(worlds, most))
 
 
+def finished(path):
+    """The functions that have a line in OUT. Part of a line, left by a run that was ended, is cut
+    from the file, so that its function runs again and the next line starts on its own."""
+    if not os.path.exists(path):
+        return set()
+    with open(path, "rb+") as file:
+        lines = file.read()
+        whole = lines.rfind(b"\n") + 1
+        if whole < len(lines):
+            file.truncate(whole)
+    return {int(line[:8], 16) for line in lines[:whole].splitlines()}
+
+
 def main():
     global PROGRAM, ANSWERS_FLOAT
     parser = argparse.ArgumentParser(
@@ -1086,10 +1098,7 @@ def main():
     PROGRAM = Program(options.exe)
     ANSWERS_FLOAT = functions_that_answer_floats()
     only = {int(at, 16) for at in options.only.split(",") if at}
-    done = set()
-    if options.resume and os.path.exists(options.out):
-        with open(options.out, encoding="utf-8") as file:
-            done = {int(line[:8], 16) for line in file}
+    done = finished(options.out) if options.resume else set()
     verdicts = collections.Counter()
     # Each process inherits the program; a new one every 20 functions gives back
     # the memory that Unicorn keeps.

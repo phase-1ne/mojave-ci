@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Tests of run.py's comparison. They need requirements.txt, and neither the game nor worlds."""
 
+import contextlib
+import io
 import os
 import struct
 import tempfile
@@ -12,6 +14,15 @@ from unittest import mock
 import run
 
 INFINITY = float("inf")
+
+
+def world_line(function):
+    return f"{function:08x}\t|\t0\t\t\t\t0\t\t0\t0\t\t6000000=ab\n"
+
+
+def equal_line(job):
+    """Stands in for `run.compare_function`, in the pool's processes too."""
+    return f"{job[0]:08x}\tequal\t{len(job[1])}/{len(job[1])}\tequal:{len(job[1])}\t"
 
 
 def word(value):
@@ -72,12 +83,44 @@ class Worlds(unittest.TestCase):
         with self.assertRaises(run.Repeated):
             self.functions(1, 1, 2, 1, 1)
 
-    def test_half_a_line_is_no_world(self):
+    def test_part_of_a_line_is_no_world(self):
+        first, second = world_line(1), world_line(2)
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "worlds.tsv")
-            with open(path, "w", encoding="utf-8") as file:
-                file.write("00401000\t1\t")
-            self.assertEqual(list(run.read_worlds(path)), [])
+            for cut in range(len(second)):  # the last ones only miss digits of the store
+                with open(path, "w", encoding="utf-8") as file:
+                    file.write(first + second[:cut])
+                stores = [(world.function, world.stores) for world in run.read_worlds(path)]
+                self.assertEqual(stores, [(1, {0x6000000: 0xAB})], second[:cut])
+
+
+class Resume(unittest.TestCase):
+    def resume(self, folder, lines):
+        """What OUT holds after a run with `--resume` over the functions 1, 2 and 3."""
+        out, worlds = os.path.join(folder, "out.tsv"), os.path.join(folder, "worlds.tsv")
+        with open(out, "w", encoding="utf-8") as file:
+            file.write(lines)
+        with open(worlds, "w", encoding="utf-8") as file:
+            file.write("".join(map(world_line, (1, 2, 3))))
+        with (
+            mock.patch.object(run, "Program"),
+            mock.patch.object(run, "functions_that_answer_floats"),
+            mock.patch.object(run, "compare_function", equal_line),
+            mock.patch("sys.argv", ["run.py", "--exe", "none", "--resume", out, worlds]),
+            contextlib.redirect_stdout(io.StringIO()) as said,
+        ):
+            run.main()
+        with open(out, encoding="utf-8") as file:
+            return file.read(), said.getvalue()
+
+    def test_part_of_a_line_runs_again(self):
+        rows = [equal_line((function, [None])) + "\n" for function in (1, 2, 3)]
+        with tempfile.TemporaryDirectory() as folder:
+            for whole in (0, 1):
+                for cut in (1, 8, 11, len(rows[whole]) - 1):
+                    after, _ = self.resume(folder, "".join(rows[:whole]) + rows[whole][:cut])
+                    self.assertEqual(sorted(after.splitlines(True)), rows)
+                    self.assertEqual(self.resume(folder, after), (after, "nothing to run\n"))
 
 
 if __name__ == "__main__":
