@@ -34,7 +34,7 @@ const ERROR_INVALID_ADDRESS: u32 = 487;
 /// The end of what a process may use (`MAXIMUM_APPLICATION_ADDRESS` and one).
 const END: u32 = 0xffff_0000;
 /// The game's image. What the bridge took behind it starts before the original's last pages.
-const IMAGE: Range<u32> = TEXT.start..OWN[0].start;
+pub const IMAGE: Range<u32> = TEXT.start..OWN[0].start;
 /// The engine's: the moved objects' addresses, then its heap and its devices. Nobody else gets
 /// memory there. It is told in pieces, so that no answer looks at more than one.
 const ENGINE: Range<u32> = MOVED_AREA.start..engine_core::mem::HEAP_END;
@@ -185,7 +185,7 @@ fn allocation(e: &Engine, at: u32) -> (Range<u32>, Held) {
 }
 
 /// The game's code is there without being the engine's memory.
-fn is_there(e: &Engine, page: u32) -> bool {
+pub fn is_there(e: &Engine, page: u32) -> bool {
     TEXT.contains(&page) || e.mem.is_mapped(page)
 }
 

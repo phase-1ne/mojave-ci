@@ -12,9 +12,9 @@ use engine_core::exe::Import;
 use engine_core::{Engine, Ret};
 use std::collections::{BTreeSet, HashMap};
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicU32, Ordering::*};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::*};
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Where the import places of the engine's own Windows functions lie here.
 const IMPORTS: u32 = 0x00fd_f000;
@@ -92,6 +92,9 @@ fn made_code() -> Vec<u8> {
     }
     let i = (ITSELF - x86::TEXT.start) as usize;
     code[i..i + ITSELF_CODE.len()].copy_from_slice(&ITSELF_CODE);
+    // `fld1; ret`
+    let i = (NUMBER_LEAF - x86::TEXT.start) as usize;
+    code[i..i + 3].copy_from_slice(&[0xd9, 0xe8, 0xc3]);
     // The original's own bytes: `jmp [00fdf02c]`.
     let i = (x86::DIRECT_INPUT_THUNK - x86::TEXT.start) as usize;
     code[i..i + 6].copy_from_slice(&[0xff, 0x25, 0x2c, 0xf0, 0xfd, 0]);
@@ -103,10 +106,16 @@ fn made_code() -> Vec<u8> {
 fn engine(mut code: Vec<u8>) -> (Engine, Vec<Import>, &'static x86::Module) {
     let mut e = Engine::new();
     let mut table = engine_core::units::platform::imports();
-    // This one lies where it does in the game.
-    let input = table.iter().position(|i| i.1 == "DirectInput8Create");
-    let place = (x86::DIRECT_INPUT_PLACE - IMPORTS) / 4;
-    table.swap(input.expect("the engine's DirectInput"), place as usize);
+    // These lie where they do in the game.
+    for (name, place) in [
+        ("DirectInput8Create", x86::DIRECT_INPUT_PLACE),
+        ("GetLastError", 0x00fd_f094),
+        ("SetLastError", 0x00fd_f1dc),
+    ] {
+        let at = table.iter().position(|i| i.1 == name);
+        let place = (place - IMPORTS) / 4;
+        table.swap(at.expect("the engine's function"), place as usize);
+    }
     let imports: Vec<Import> = table
         .into_iter()
         .enumerate()
@@ -117,7 +126,7 @@ fn engine(mut code: Vec<u8>) -> (Engine, Vec<Import>, &'static x86::Module) {
         })
         .collect();
     e.mem.map(IMPORTS, 0x2000);
-    e.mem.map(x86::TEXT.start, x86::TEXT.end - x86::TEXT.start);
+    // As in the game: its code is there, but not as the engine's memory.
     e.register_imports(&imports);
     e.start_real_clock();
     engine_core::real_threads::start(&mut e).expect("real threads");
@@ -171,6 +180,10 @@ const FIRSTS: u32 = WORDS + 0x100;
 const LIST: u32 = WORDS + 0x140;
 const SHARED: u32 = WORDS + 0x180;
 const SHARED_BY: u32 = WORDS + 0x1c0;
+const SET_UP: u32 = WORDS + 0x200;
+const SET_UPS: u32 = WORDS + 0x240;
+/// Two words for each thread.
+const ANSWERS: u32 = WORDS + 0x280;
 
 /// What thread `n` last wrote into its changed function.
 static WROTE: [AtomicU32; THREADS as usize] = [const { AtomicU32::new(0) }; THREADS as usize];
@@ -213,6 +226,20 @@ fn worker(e: &mut Engine, _: &[u32]) -> Ret {
     .map(nt);
     run(e, nt("InitOnceExecuteOnce"), &[FIRST, ONCE, FIRSTS, 0]);
     assert_eq!(e.mem.u32(FIRSTS), 1, "whoever comes back finds it done");
+    // The same in two calls. The first set-up fails, so one of those who wait gets a second go.
+    let (mine, word) = (ANSWERS + 8 * n, ANSWERS + 8 * n + 4);
+    let begin = nt("InitOnceBeginInitialize");
+    while {
+        assert_eq!(run(e, begin, &[SET_UP, 0, mine, word]), 1);
+        e.mem.u32(mine) != 0
+    } {
+        let goes = e.mem.u32(SET_UPS) + 1;
+        std::thread::yield_now();
+        e.mem.set_u32(SET_UPS, goes);
+        let how = if goes == 1 { [4, 0] } else { [0, 0x1230] };
+        assert_eq!(run(e, nt("InitOnceComplete"), &[SET_UP, how[0], how[1]]), 1);
+    }
+    assert_eq!([word, SET_UPS].map(|at| e.mem.u32(at)), [0x1230, 2]);
     let push = nt("InterlockedPushEntrySList");
     for k in 0..TURNS {
         run(e, add, &[COUNT]);
@@ -313,18 +340,28 @@ fn the_mods_code_runs_on_several_threads_at_once() {
     let e = &mut e;
     a_speedup_leaves_the_engine_s_function_in_place(e);
     assert_eq!(methods_get_their_words(e), METHODS.len());
+    a_hook_taken_back_meanwhile_leaves_the_engine_s_function(e);
+    each_caller_s_count_counts_for_itself(e);
     an_untouched_import_place_leads_to_the_engine(e);
     a_plugin_s_function_in_the_import_place_is_called(e);
     a_search_for_memory_below_the_game_finds_it(e, helper);
     released_memory_is_given_again(e);
     code_changed_before_a_flush_runs_as_it_is(e);
+    one_time_set_up_answers_as_documented(e);
     a_path_that_is_full_comes_back(e);
     a_call_that_is_not_provided_fails_as_documented(e, helper);
     a_thread_ends_itself(e, &imports);
+    a_wait_ends_by_a_wake_or_its_time(e, &imports);
     // Both are tried before one of them ends the test.
     let numbers = catch_unwind(AssertUnwindSafe(|| numbers_reach_the_x86_code(e)));
-    let files = catch_unwind(AssertUnwindSafe(|| a_dll_sees_the_files_of_this_run(e)));
+    an_address_names_its_module(e);
+    a_function_at_the_end_of_its_memory_is_called(e);
+    a_long_name_is_cut(e);
+    let files = catch_unwind(AssertUnwindSafe(|| {
+        a_dll_sees_the_files_of_this_run(e, &imports)
+    }));
     assert!(numbers.is_ok() && files.is_ok(), "see above");
+    a_leaf_taken_back_on_the_way_answers_whole(e);
     a_mapping_leaves_the_file_where_it_stands(e);
     // The keys are the engine's to answer: Tab, left Ctrl, S and either Shift, by virtual key and
     // scan code. What the game polled, which a DLL may have changed, is not asked.
@@ -434,7 +471,7 @@ fn the_mods_code_runs_on_several_threads_at_once() {
     let answer = run(e, nt("GetACP"), &[]);
     let mut jump = vec![0xe9];
     jump.extend((nt("GetACP").wrapping_sub(CHANGED[0] + 5)).to_le_bytes());
-    e.mem.write(CHANGED[0], &jump);
+    x86::set_guest(e, CHANGED[0], &jump);
     x86::take_patches(e);
     assert_eq!(x86::owner(CHANGED[0]), counts::row(sleep));
     assert_eq!(e.call(CHANGED[0], &[]).eax, answer, "the changed function");
@@ -603,8 +640,8 @@ fn methods_get_their_words(e: &mut Engine) -> usize {
         }
         let mut jump = vec![0xe9];
         jump.extend(hook.wrapping_sub(at + 5).to_le_bytes());
-        let code: Vec<u8> = (0..5).map(|i| e.mem.u8(at + i)).collect();
-        e.mem.write(at, &jump);
+        let code = x86::guest(e, at, 5);
+        x86::set_guest(e, at, &jump);
         x86::take_patches(e);
         for last in [0, 0x3333_0000] {
             let words = &calls(last)[usize::from(!this)..];
@@ -617,7 +654,7 @@ fn methods_get_their_words(e: &mut Engine) -> usize {
             }
         }
         // The hook taken back: x86 code reaches the engine's function again, not the original's.
-        e.mem.write(at, &code);
+        x86::set_guest(e, at, &code);
         x86::take_patches(e);
         GIVEN.lock().unwrap().clear();
         let words = calls(0x4444_0000);
@@ -629,6 +666,55 @@ fn methods_get_their_words(e: &mut Engine) -> usize {
     }
     assert!(wrong.is_empty(), "wrong words:\n{}", wrong.join("\n"));
     crossed
+}
+
+/// Takes the change in the first of [`METHODS`] back while its x86 code waits for this call.
+fn take_back(e: &mut Engine, _: &[u32]) -> Ret {
+    x86::set_guest(e, METHODS[0].0 + 4, &METHOD_KEEPS_THIS);
+    x86::take_patches(e);
+    Ret::default()
+}
+/// `mov [ebp-4], ecx`, the second instruction after the frame in [`made_code`].
+const METHOD_KEEPS_THIS: [u8; 3] = [0x89, 0x4d, 0xfc];
+/// After [`methods_get_their_words`], whose callers it uses. A thread goes back into the middle of
+/// a function whose change is gone by then: it ends there, and the next call from x86 code reaches
+/// the engine's function. Where the original code is wanted anyway, asking for it while the change
+/// stands counts afterwards too.
+fn a_hook_taken_back_meanwhile_leaves_the_engine_s_function(e: &mut Engine) {
+    let caller = |n: u32| METHOD_CODE + 0x100 + 0x80 * n;
+    let words = [0x1111, 0x2222];
+    let given = |e: &mut Engine, n: u32| {
+        GIVEN.lock().unwrap().clear();
+        run(e, caller(n), &words);
+        assert_eq!(e.mem.u32(METHOD_WORDS), e.mem.u32(METHOD_WORDS + 4));
+        GIVEN.lock().unwrap().clone()
+    };
+    let change = |e: &mut Engine, at: u32| {
+        assert_eq!(x86::guest(e, at + 4, 3), METHOD_KEEPS_THIS);
+        x86::set_guest(e, at + 4, &[0x90; 3]);
+        x86::take_patches(e);
+    };
+    // What the first one calls: `push 0; call METHODS[2]; ret`.
+    let (at, taker) = (METHODS[0].0, METHODS[2].0);
+    assert_eq!(given(e, 0), words);
+    let mut b = vec![0x6a, 0, 0xe8];
+    b.extend(taker.wrapping_sub(METHOD_CODE + 7).to_le_bytes());
+    b.push(0xc3);
+    e.mem.write(METHOD_CODE, &b);
+    x86::register(e, taker, take_back);
+    change(e, at);
+    assert_eq!(given(e, 0), [], "the changed code runs");
+    assert_eq!(x86::guest(e, at + 4, 3), METHOD_KEEPS_THIS, "taken back");
+    assert_eq!(given(e, 0), words, "after the change");
+    e.mem.write(METHOD_CODE, &[0xc3]);
+
+    let at = METHODS[3].0;
+    assert_eq!(given(e, 3), words);
+    change(e, at);
+    x86::original(at);
+    x86::set_guest(e, at + 4, &METHOD_KEEPS_THIS);
+    x86::take_patches(e);
+    assert_eq!(given(e, 3), [], "the original code, as asked for");
 }
 
 /// `006815c0` answers `this`, as the game's compiler wrote it.
@@ -649,7 +735,7 @@ fn a_speedup_leaves_the_engine_s_function_in_place(e: &mut Engine) {
     b.extend(ITSELF.wrapping_sub(caller + 9).to_le_bytes());
     e.mem.write(caller, &b);
     let write = |e: &mut Engine, code: &[u8]| {
-        e.mem.write(ITSELF, code);
+        x86::set_guest(e, ITSELF, code);
         x86::take_patches(e);
         let direct = e.typed_direct(leaf::FAMILY, ITSELF);
         assert_eq!(direct, !e.is_replaced(ITSELF));
@@ -672,7 +758,7 @@ fn a_speedup_leaves_the_engine_s_function_in_place(e: &mut Engine) {
     assert_eq!(answers(e), (0x1234, 0x1234));
     // A null check put into `00559450` (the word `this` points at): a typed call runs it.
     let guarded = [0x8b, 0xc1, 0x85, 0xc0, 0x74, 2, 0x8b, 0, 0xc3];
-    e.mem.write(FIRST_WORD, &guarded);
+    x86::set_guest(e, FIRST_WORD, &guarded);
     x86::take_patches(e);
     e.mem.set_u32(caller + 0x100, 0x5678);
     for (this, word) in [(caller + 0x100, 0x5678), (0, 0)] {
@@ -1086,6 +1172,425 @@ fn code_changed_before_a_flush_runs_as_it_is(e: &mut Engine) {
         let now = run(e, caller, &[code, n, protect, INPUT_WORDS + 0x200]);
         assert_eq!(now, n, "the code as it is after VirtualProtect");
     }
+
+    // Written through Windows, by a caller that wants to know how many bytes, and one that doesn't.
+    let (caller, code) = (caller + 0x40, code + 0x2000);
+    e.mem.write(code, &[0xb8, 0, 0, 0, 0, 0xc3]);
+    e.mem.write(
+        caller,
+        &[
+            0x55, 0x8b, 0xec, // push ebp; mov ebp, esp
+            0xff, 0x75, 0x14, 0x6a, 4, // push [ebp+14]; push 4
+            0x8d, 0x45, 0x0c, 0x50, // lea eax, [ebp+c]; push eax
+            0x8b, 0x45, 0x08, 0x40, 0x50, // mov eax, [ebp+8]; inc eax; push eax
+            0x6a, 0xff, 0xff, 0x55, 0x10, // write(-1, code + 1, &n, 4, [ebp+14])
+            0xff, 0x55, 0x08, 0x5d, 0xc3, // call [ebp+8]; pop ebp; ret
+        ],
+    );
+    let write = win::resolve(e, "kernel32.dll", "WriteProcessMemory");
+    let count = INPUT_WORDS + 0x200;
+    for n in 1..=ROUNDS {
+        e.mem.set_u32(count, 0);
+        let told = if n % 2 == 0 { count } else { 0 };
+        let now = run(e, caller, &[code, n, write, told]);
+        assert_eq!(now, n, "the code as it is after WriteProcessMemory");
+        assert_eq!(e.mem.u32(count), if told == 0 { 0 } else { 4 });
+    }
+    let read = win::resolve(e, "kernel32.dll", "ReadProcessMemory");
+    let done = run(e, read, &[u32::MAX, code + 1, count + 4, 4, count]);
+    assert_eq!(
+        [done, e.mem.u32(count), e.mem.u32(count + 4)],
+        [1, 4, ROUNDS]
+    );
+    // Where a page is not there nothing is copied, and the call says so.
+    let nowhere = 0xffff_0000;
+    assert!(!e.mem.is_mapped(nowhere));
+    for (call, words, why) in [
+        (write, [u32::MAX, nowhere, code, 4, count], 998),
+        (write, [u32::MAX, code, nowhere, 4, count], 299),
+        (read, [u32::MAX, nowhere, code, 4, count], 299),
+        (read, [u32::MAX, code, u32::MAX - 1, 4, count], 998),
+    ] {
+        win::error(e, 7);
+        e.mem.set_u32(count, 7);
+        assert_eq!(run(e, call, &words), 0, "{words:08x?}");
+        assert_eq!(run(e, nt("GetLastError"), &[]), why, "{words:08x?}");
+        assert_eq!([count, code + 1].map(|at| e.mem.u32(at)), [0, ROUNDS]);
+    }
+    assert_eq!(run(e, read, &[u32::MAX, nowhere, 0, 0, count]), 1, "none");
+
+    // The game's own code, which is not the engine's memory.
+    let (function, value) = (CHANGED[0], INPUT_WORDS + 0x210);
+    assert!(!e.mem.is_mapped(function));
+    for n in [1, 2, 3] {
+        e.mem.set_u32(value, n);
+        let words = [u32::MAX, function + 1, value, 4, count];
+        assert_eq!(run(e, write, &words), 1);
+        assert_eq!(e.call(function, &[]).eax, n, "the game's code as it is");
+    }
+    e.mem.set_u32(value, 0);
+    let words = [u32::MAX, function + 1, value, 4, 0];
+    assert_eq!(run(e, write, &words), 1);
+    // Across its start, below which lies what the search for memory was given, and its end.
+    let game = x86::TEXT;
+    e.mem.set_u32(game.start - 4, 0x1234_5678);
+    let behind = e.mem.u32(game.end);
+    for (at, want) in [
+        (game.start - 4, [0x1234_5678, 0xcccc_cccc]),
+        (game.end - 4, [0xcccc_cccc, behind]),
+    ] {
+        assert_eq!(run(e, read, &[u32::MAX, at, value, 8, count]), 1);
+        let got = [value, value + 4].map(|at| e.mem.u32(at));
+        assert_eq!(got, want, "from {at:08x}");
+    }
+}
+
+/// What one thread sees of `InitOnceBeginInitialize`, `InitOnceComplete` and their relatives.
+fn one_time_set_up_answers_as_documented(e: &mut Engine) {
+    let [check, several, failed] = [1, 2, 4];
+    let [not_yet, wrong] = [31, 87];
+    let [once, mine, word] = [0, 4, 8].map(|o| INPUT_WORDS + 0x200 + o);
+    // Success, whether the set-up is the caller's, and the word kept; or the error.
+    let begin = |e: &mut Engine, how: u32| {
+        e.mem.write(mine, &[0xff; 8]);
+        match run(e, nt("InitOnceBeginInitialize"), &[once, how, mine, word]) {
+            0 => Err(run(e, nt("GetLastError"), &[])),
+            _ => Ok((e.mem.u32(mine), e.mem.u32(word))),
+        }
+    };
+    let complete = |e: &mut Engine, how: u32, kept: u32| match run(
+        e,
+        nt("InitOnceComplete"),
+        &[once, how, kept],
+    ) {
+        0 => Err(run(e, nt("GetLastError"), &[])),
+        _ => Ok(()),
+    };
+    let none = u32::MAX;
+    // One at a time.
+    run(e, nt("InitOnceInitialize"), &[once]);
+    assert_eq!(complete(e, 0, 0), Err(not_yet), "nobody has begun");
+    assert_eq!(begin(e, check), Err(not_yet));
+    assert_eq!(begin(e, check | several), Err(wrong));
+    assert_eq!(begin(e, 8), Err(wrong));
+    assert_eq!(begin(e, 0), Ok((1, none)));
+    assert_eq!(begin(e, check), Err(not_yet));
+    assert_eq!(begin(e, several), Err(wrong), "begun the other way");
+    assert_eq!(complete(e, several, 0), Err(wrong), "begun the other way");
+    assert_eq!(
+        complete(e, 0, 0x1233),
+        Err(wrong),
+        "a word with its low bits set"
+    );
+    assert_eq!(
+        complete(e, failed, 0x1230),
+        Err(wrong),
+        "a word of no set-up"
+    );
+    assert_eq!(complete(e, failed, 0), Ok(()));
+    assert_eq!(begin(e, 0), Ok((1, none)), "after a failure anew");
+    assert_eq!(complete(e, 0, 0x1230), Ok(()));
+    for how in [0, check, several] {
+        assert_eq!(begin(e, how), Ok((0, 0x1230)), "done");
+    }
+    assert_eq!(complete(e, 0, 0), Err(not_yet), "done before");
+    // Several at a time: the first to finish counts.
+    run(e, nt("InitOnceInitialize"), &[once]);
+    assert_eq!(begin(e, several), Ok((1, none)));
+    assert_eq!(begin(e, several), Ok((1, none)));
+    assert_eq!(begin(e, 0), Err(wrong), "begun the other way");
+    assert_eq!(complete(e, several | failed, 0), Err(wrong));
+    assert_eq!(complete(e, several, 0x4560), Ok(()));
+    assert_eq!(complete(e, several, 0x7890), Err(not_yet), "too late");
+    assert_eq!(begin(e, several), Ok((0, 0x4560)));
+    // In one call, by `mov eax, [esp+12]; mov dword ptr [eax], 0x1230; mov eax, 1; ret 12`, and one
+    // that gives a word with its low bits set.
+    let [set_up, odd] = [(0x6400, 0x30), (0x6420, 0x33)].map(|(at, low)| {
+        let code = [0x8b, 0x44, 0x24, 12, 0xc7, 0, low, 0x12, 0, 0];
+        e.mem.write(INPUT_CODE + at, &code);
+        e.mem
+            .write(INPUT_CODE + at + 10, &[0xb8, 1, 0, 0, 0, 0xc2, 12, 0]);
+        INPUT_CODE + at
+    });
+    let execute = |e: &mut Engine, f: u32, to: u32| {
+        e.mem.set_u32(word, none);
+        let done = run(e, nt("InitOnceExecuteOnce"), &[once, f, 0, to]);
+        (done, e.mem.u32(word))
+    };
+    run(e, nt("InitOnceInitialize"), &[once]);
+    assert_eq!(execute(e, set_up, word), (1, 0x1230), "the first call");
+    assert_eq!(execute(e, set_up, word), (1, 0x1230), "the second call");
+    // The word is kept even if the first caller doesn't ask for it.
+    run(e, nt("InitOnceInitialize"), &[once]);
+    assert_eq!(execute(e, set_up, 0), (1, none));
+    assert_eq!(execute(e, set_up, word), (1, 0x1230));
+    // A function that gives no word, whatever stood in the caller's place: `mov eax, 1; ret 12`.
+    run(e, nt("InitOnceInitialize"), &[once]);
+    assert_eq!(execute(e, set_up + 10, word), (1, 0));
+    // After a wrong word the next caller begins anew.
+    run(e, nt("InitOnceInitialize"), &[once]);
+    assert_eq!(execute(e, odd, word), (0, none));
+    assert_eq!(run(e, nt("GetLastError"), &[]), wrong);
+    assert_eq!(begin(e, 0), Ok((1, none)));
+}
+
+/// Guest memory for the waits: the threads' function, then a lock, a condition variable, a critical
+/// section, a word that is waited for, and 0.
+const SLEEPERS: u32 = 0x3c00_0000;
+const WAIT_LOCK: u32 = SLEEPERS + 0x100;
+const WAIT_AT: u32 = SLEEPERS + 0x104;
+const WAIT_SECTION: u32 = SLEEPERS + 0x120;
+const WAIT_WORD: u32 = SLEEPERS + 0x140;
+const WAIT_ZERO: u32 = SLEEPERS + 0x148;
+/// What the three threads do now, how often one of them came back from a wait, and how many are
+/// done with it.
+static PART: AtomicU32 = AtomicU32::new(0);
+static CAME_UP: AtomicU32 = AtomicU32::new(0);
+static UP: AtomicU32 = AtomicU32::new(0);
+/// The parts: the main thread holds both locks; three ways to wait; wakes without end.
+const HELD: u32 = 1;
+const BY_LOCK: u32 = 2;
+const BY_SECTION: u32 = 3;
+const AT_WORD: u32 = 4;
+const WAKES: u32 = 5;
+const STOP: u32 = 6;
+
+/// A thread's number is not given out again, so the same three threads do all the parts.
+fn sleeper(e: &mut Engine, _: &[u32]) -> Ret {
+    let forever = u32::MAX;
+    let begun = |part: u32| {
+        while PART.load(SeqCst) < part {
+            std::thread::yield_now();
+        }
+    };
+    begun(HELD);
+    for (lock, at) in [
+        ("TryAcquireSRWLockExclusive", WAIT_LOCK),
+        ("TryEnterCriticalSection", WAIT_SECTION),
+    ] {
+        CAME_UP.fetch_add(run(e, nt(lock), &[at]), SeqCst);
+    }
+    UP.fetch_add(1, SeqCst);
+
+    // Waits with a lock until it takes a ticket. The tickets lie in `WAIT_WORD`.
+    for (part, take, give, lock, sleep, words) in [
+        (
+            BY_LOCK,
+            "AcquireSRWLockExclusive",
+            "ReleaseSRWLockExclusive",
+            WAIT_LOCK,
+            "SleepConditionVariableSRW",
+            &[WAIT_AT, WAIT_LOCK, forever, 0][..],
+        ),
+        (
+            BY_SECTION,
+            "EnterCriticalSection",
+            "LeaveCriticalSection",
+            WAIT_SECTION,
+            "SleepConditionVariableCS",
+            &[WAIT_AT, WAIT_SECTION, forever],
+        ),
+    ] {
+        begun(part);
+        run(e, nt(take), &[lock]);
+        while e.mem.u32(WAIT_WORD) == 0 {
+            assert_eq!(run(e, nt(sleep), words), 1);
+            CAME_UP.fetch_add(1, SeqCst);
+        }
+        e.mem.set_u32(WAIT_WORD, e.mem.u32(WAIT_WORD) - 1);
+        run(e, nt(give), &[lock]);
+        UP.fetch_add(1, SeqCst);
+    }
+    // Waits for the word to change, without a lock.
+    begun(AT_WORD);
+    while e.mem.u32(WAIT_WORD) == 0 {
+        let words = [WAIT_WORD, WAIT_ZERO, 4, forever];
+        assert_eq!(run(e, nt("WaitOnAddress"), &words), 1);
+        CAME_UP.fetch_add(1, SeqCst);
+    }
+    UP.fetch_add(1, SeqCst);
+    begun(WAKES);
+    while PART.load(SeqCst) < STOP {
+        run(e, nt("WakeByAddressSingle"), &[WAIT_WORD]);
+        std::thread::yield_now();
+    }
+    UP.fetch_add(1, SeqCst);
+    Ret::default()
+}
+
+/// Condition variables and `WaitOnAddress`: a wait lasts until a wake or its time is up, and says
+/// which.
+fn a_wait_ends_by_a_wake_or_its_time(e: &mut Engine, imports: &[Import]) {
+    e.mem.map(SLEEPERS, 0x1000);
+    e.register(SLEEPERS, sleeper);
+    run(e, nt("InitializeCriticalSection"), &[WAIT_SECTION]);
+    // Another value than the one named: no wait, however long it may last. Only that many bytes
+    // count, and only these sizes are allowed.
+    let other = x86::put(e, &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) + 3 & !3;
+    for (byte, size) in [(0, 1), (1, 2), (3, 4), (7, 8)] {
+        e.mem.write(other, &[0; 8]);
+        e.mem.set_u8(other + byte, 1);
+        let words = [other, WAIT_ZERO, size, u32::MAX];
+        assert_eq!(run(e, nt("WaitOnAddress"), &words), 1, "{size} bytes");
+        let words = [other, WAIT_ZERO, size / 2, 1];
+        let (done, why) = if size == 1 { (0, 87) } else { (0, 1460) };
+        assert_eq!(run(e, nt("WaitOnAddress"), &words), done, "{size} bytes");
+        assert_eq!(run(e, nt("GetLastError"), &[]), why, "{size} bytes");
+    }
+    assert_eq!(run(e, nt("WaitOnAddress"), &[other, WAIT_ZERO, 3, 1]), 0);
+    assert_eq!(run(e, nt("GetLastError"), &[]), 87);
+
+    // Nobody wakes it. The lock is held again afterwards, in the same way.
+    let time = Duration::from_millis(30);
+    let readers = 2;
+    for _ in 0..readers {
+        run(e, nt("AcquireSRWLockShared"), &[WAIT_LOCK]);
+    }
+    let words = [WAIT_AT, WAIT_LOCK, 1, 1];
+    assert_eq!(run(e, nt("SleepConditionVariableSRW"), &words), 0);
+    assert_eq!(e.mem.u32(WAIT_LOCK), readers, "as many readers as before");
+    for _ in 0..readers {
+        run(e, nt("ReleaseSRWLockShared"), &[WAIT_LOCK]);
+    }
+    run(e, nt("AcquireSRWLockExclusive"), &[WAIT_LOCK]);
+    run(e, nt("EnterCriticalSection"), &[WAIT_SECTION]);
+    // A wake with nobody there is not kept for later.
+    run(e, nt("WakeConditionVariable"), &[WAIT_AT]);
+    for ms in [0, time.as_millis() as u32] {
+        for (name, words) in [
+            (
+                "SleepConditionVariableSRW",
+                &[WAIT_AT, WAIT_LOCK, ms, 0][..],
+            ),
+            ("SleepConditionVariableCS", &[WAIT_AT, WAIT_SECTION, ms]),
+            ("WaitOnAddress", &[WAIT_WORD, WAIT_ZERO, 4, ms]),
+        ] {
+            win::error(e, 7);
+            let start = Instant::now();
+            assert_eq!(run(e, nt(name), words), 0, "{name} {ms}");
+            assert_eq!(run(e, nt("GetLastError"), &[]), 1460, "{name} {ms}");
+            // The engine's clock counts whole microseconds.
+            let least = u128::from(ms).saturating_sub(1);
+            assert!(start.elapsed().as_millis() >= least, "{name} {ms}");
+        }
+    }
+    // A wake that comes just as the time is up counts, and the next wait doesn't end by it.
+    let wake = |e: &mut Engine| {
+        run(e, nt("WakeByAddressSingle"), &[WAIT_WORD]);
+    };
+    *win::TIME_UP.lock().unwrap() = Some(wake);
+    for (n, is) in ["the wake", "the next wait"].into_iter().zip([1, 0]) {
+        let words = [WAIT_WORD, WAIT_ZERO, 4, 0];
+        assert_eq!(run(e, nt("WaitOnAddress"), &words), is, "{n}");
+    }
+    // The threads need the engine's lock, which this one holds from the start.
+    engine_core::real_threads::without_kernel_lock_mut(e, |e| wakes_reach_the_waiting(e, imports));
+}
+/// Three threads wait. One wake lets one of them go on, the other wake all.
+fn wakes_reach_the_waiting(e: &mut Engine, imports: &[Import]) {
+    let import = |name: &str| imports.iter().find(|i| i.name == name).unwrap().slot;
+    let time = Duration::from_millis(30);
+    let reach = |of: &AtomicU32, n: u32, what: &str| {
+        let start = Instant::now();
+        while of.load(SeqCst) < n {
+            assert!(start.elapsed() < Duration::from_secs(20), "{what}");
+            std::thread::yield_now();
+        }
+    };
+    let begin = |part: u32| {
+        CAME_UP.store(0, SeqCst);
+        UP.store(0, SeqCst);
+        PART.store(part, SeqCst);
+    };
+    let counts = || [&CAME_UP, &UP].map(|of| of.load(SeqCst));
+    let threads: Vec<u32> = (0..3)
+        .map(|_| {
+            e.call(import("CreateThread"), &[0, 0, SLEEPERS, 0, 0, 0])
+                .eax
+        })
+        .collect();
+    begin(HELD);
+    reach(&UP, 3, "the locks are tried");
+    assert_eq!(counts(), [0, 3], "this thread holds both locks again");
+    run(e, nt("LeaveCriticalSection"), &[WAIT_SECTION]);
+    run(e, nt("ReleaseSRWLockExclusive"), &[WAIT_LOCK]);
+
+    for (part, at, lock, one, all) in [
+        (
+            BY_LOCK,
+            WAIT_AT,
+            Some(("AcquireSRWLockExclusive", "ReleaseSRWLockExclusive")),
+            "WakeConditionVariable",
+            "WakeAllConditionVariable",
+        ),
+        (
+            BY_SECTION,
+            WAIT_AT,
+            Some(("EnterCriticalSection", "LeaveCriticalSection")),
+            "WakeConditionVariable",
+            "WakeAllConditionVariable",
+        ),
+        (
+            AT_WORD,
+            WAIT_WORD,
+            None,
+            "WakeByAddressSingle",
+            "WakeByAddressAll",
+        ),
+    ] {
+        let place = if part == BY_LOCK {
+            WAIT_LOCK
+        } else {
+            WAIT_SECTION
+        };
+        let tickets = |e: &mut Engine, n: u32| {
+            if let Some((take, _)) = lock {
+                run(e, nt(take), &[place]);
+            }
+            e.mem.set_u32(WAIT_WORD, n);
+            if let Some((_, give)) = lock {
+                run(e, nt(give), &[place]);
+            }
+        };
+        let before = win::EVENT_WAITS.load(SeqCst);
+        e.mem.set_u32(WAIT_WORD, 0);
+        begin(part);
+        reach(&win::EVENT_WAITS, before + 3, "all three wait");
+        // Not for them.
+        run(e, nt(one), &[at + 8]);
+        run(e, nt(all), &[at + 8]);
+        std::thread::sleep(time);
+        assert_eq!(counts(), [0, 0], "{one}: nobody woke them");
+        tickets(e, 1);
+        run(e, nt(one), &[at]);
+        reach(&UP, 1, one);
+        std::thread::sleep(time);
+        assert_eq!(counts(), [1, 1], "{one}");
+        tickets(e, 2);
+        run(e, nt(all), &[at]);
+        reach(&UP, 3, all);
+        assert_eq!(counts(), [3, 3], "{all}: once each");
+    }
+
+    // Wakes that come just as the time is up: none is left over for a later wait.
+    e.mem.set_u32(WAIT_WORD, 0);
+    begin(WAKES);
+    let (start, mut woken) = (Instant::now(), 0);
+    let words = [WAIT_WORD, WAIT_ZERO, 4, 0];
+    for n in 1.. {
+        woken += run(e, nt("WaitOnAddress"), &words);
+        if n >= 3000 && woken >= 100 {
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(20), "{woken} of {n}");
+    }
+    PART.store(STOP, SeqCst);
+    reach(&UP, 3, "the wakes end");
+    assert_eq!(run(e, nt("WaitOnAddress"), &words), 0, "a wake left over");
+    for thread in threads {
+        let words = [thread, 10_000];
+        assert_eq!(e.call(import("WaitForSingleObject"), &words).eax, 0);
+    }
 }
 
 /// `GetFullPathName`: a path on another machine or of a device is full, and one on another drive
@@ -1460,9 +1965,268 @@ fn numbers_reach_the_x86_code(e: &mut Engine) {
     assert!(wrong.is_empty(), "wrong numbers:\n{}", wrong.join("\n"));
 }
 
+fn stop(_: &mut Engine, _: &[u32]) -> Ret {
+    std::panic::resume_unwind(Box::new("a stop"))
+}
+/// A function that answers with a number and calls nothing.
+const NUMBER_LEAF: u32 = 0x0040_19b0;
+fn answer_all(_: &mut Engine, _: &[u32]) -> Ret {
+    Ret {
+        eax: 3,
+        edx: 4,
+        st0: 2.5,
+    }
+}
+/// The engine is about to call a hook that calls nothing, and another thread takes the hook back.
+/// The call reaches the engine's function, or the original code where that calls nothing: its
+/// number must arrive and leave the FPU's stack as it was, more often than that has places, and a
+/// stop in the engine's function must not pass for an answer.
+fn a_leaf_taken_back_on_the_way_answers_whole(e: &mut Engine) {
+    let call = |e: &mut Engine, at: u32, hook: &[u8; 6], back: bool| {
+        let code = x86::guest(e, at, 6);
+        x86::set_guest(e, at, hook);
+        let r = x86::entry_with(e, at, &[0; 4], |e| {
+            if back {
+                x86::set_guest(e, at, &code);
+                x86::take_patches(e);
+            }
+        });
+        x86::set_guest(e, at, &code);
+        x86::take_patches(e);
+        r
+    };
+    let crossing = 0x008b_ebb0;
+    // `mov eax, 7; ret` and `fld1; fchs; ret`: without the FPU and with it.
+    for (hook, own) in [
+        ([0xb8, 7, 0, 0, 0, 0xc3], 0.0),
+        ([0xd9, 0xe8, 0xd9, 0xe0, 0xc3, 0xcc], -1.0),
+    ] {
+        for (at, number) in [(crossing, 2.5), (NUMBER_LEAF, 1.0)] {
+            x86::register(e, at, answer_all);
+            assert_eq!(call(e, at, &hook, false).st0, own, "the hook {hook:02x?}");
+            for _ in 0..9 {
+                let r = call(e, at, &hook, true);
+                assert_eq!(r.st0, number, "{at:08x} after {hook:02x?}");
+                assert!(
+                    at != crossing || (r.eax, r.edx) == (3, 4),
+                    "the other words"
+                );
+            }
+        }
+        // The second one answers without a number.
+        for at in [crossing, METHODS[2].0] {
+            x86::register(e, at, stop);
+            let stopped = catch_unwind(AssertUnwindSafe(|| call(e, at, &hook, true)));
+            let why = stopped.err().expect("the stop comes through");
+            assert_eq!(why.downcast_ref(), Some(&"a stop"));
+        }
+    }
+}
+
+/// `GetModuleHandleEx` tells the module that an address lies in, and fails for memory of no module.
+fn an_address_names_its_module(e: &mut Engine) {
+    const FROM_ADDRESS: u32 = 4;
+    let to = x86::put(e, &[0; 4]);
+    let game = x86::TEXT.start;
+    let helper = x86::module_at(nt("GetACP")).expect("the helper DLL").base;
+    // One of the engine's: no DLL's code, but Windows' for the DLLs.
+    let answered = win::resolve(e, "kernel32.dll", "GetModuleHandleExA");
+    let (data, start_menu) = (x86::TEXT.end + 0x1000, 0x011d_aac0);
+    for name in ["GetModuleHandleExA", "GetModuleHandleExW"] {
+        for (at, base) in [
+            (nt("GetACP"), helper),
+            (answered, helper),
+            (game + 0x1234, game),
+            (data, game),
+            (start_menu, game),
+            (0, game),
+        ] {
+            assert_eq!(windows(e, name, &[FROM_ADDRESS, at, to]), 1, "{at:08x}");
+            assert_eq!(e.mem.u32(to), base, "{at:08x}");
+        }
+        for at in [1, to] {
+            win::error(e, 7);
+            assert_eq!(windows(e, name, &[FROM_ADDRESS, at, to]), 0, "{at:08x}");
+            assert_eq!(e.mem.u32(to), 0, "{at:08x}");
+            assert_eq!(run(e, nt("GetLastError"), &[]), 126);
+        }
+        assert_eq!(windows(e, name, &[FROM_ADDRESS, game, 0]), 0, "no answer");
+        assert_eq!(run(e, nt("GetLastError"), &[]), 87);
+    }
+}
+
+/// A plugin's function may end right before memory that is not there. Before the game's code, which
+/// is not the engine's memory either, lies what a search for memory was given.
+fn a_function_at_the_end_of_its_memory_is_called(e: &mut Engine) {
+    let end = x86::TEXT.start;
+    assert!(e.mem.is_mapped(end - 1) && !e.mem.is_mapped(end));
+    // `mov eax, [esp+4]; ret`
+    let code = [0x8b, 0x44, 0x24, 4, 0xc3];
+    let at = end - code.len() as u32;
+    e.mem.write(at, &code);
+    x86::register(e, at, x86::entry_any);
+    assert_eq!(e.call(at, &[7]).eax, 7);
+}
+
+/// `GetModuleFileName` gives as much of a name as there is room for, and says that it is cut.
+fn a_long_name_is_cut(e: &mut Engine) {
+    let to = x86::put(e, &[0; 1024]);
+    for (name, unit) in [("GetModuleFileNameA", 1), ("GetModuleFileNameW", 2)] {
+        e.mem.write(to, &[b'#'; 1024]);
+        assert_eq!(windows(e, name, &[to, to, 500]), 0, "{name} of no module");
+        assert_eq!(run(e, nt("GetLastError"), &[]), 126);
+        assert_eq!(e.mem.bytes(to, 1024), [b'#'; 1024]);
+        let full = windows(e, name, &[0, to, 500]);
+        let text = e.mem.bytes(to, full * unit);
+        let file: Vec<u8> = text.iter().copied().filter(|&b| b != 0).collect();
+        assert!(file.ends_with(b"\\FalloutNV.exe"), "{name}");
+        for room in [full + 1, full, 5, 1, 0] {
+            e.mem.write(to, &[b'#'; 1024]);
+            win::error(e, 7);
+            let n = windows(e, name, &[0, to, room]);
+            let cut = room <= full;
+            assert_eq!(n, if cut { room } else { full }, "{name} {room} of {full}");
+            let error = run(e, nt("GetLastError"), &[]);
+            assert_eq!(error, if cut { 122 } else { 7 }, "{name} {room} of {full}");
+            let mut want = text[..(room.max(1) - 1) as usize * unit as usize].to_vec();
+            want.resize((room * unit) as usize, 0);
+            want.resize(1024, b'#');
+            assert_eq!(e.mem.bytes(to, 1024), want, "{name} {room} of {full}");
+        }
+    }
+}
+
+/// The error that a file or folder call leaves is there for the DLL, whichever way the engine is
+/// called, and `MoveFileEx` leaves alone what it may not replace.
+fn a_failed_file_call_says_why(e: &mut Engine, path: &dyn Fn(&str) -> String) {
+    let last = |e: &mut Engine| run(e, nt("GetLastError"), &[]);
+    // One for the game and the DLLs.
+    let set = x86::import("SetLastError");
+    e.call(set, &[5]);
+    assert_eq!(last(e), 5, "the game's, to a DLL");
+    run(e, nt("SetLastError"), &[6]);
+    assert_eq!(e.call(x86::import("GetLastError"), &[]).eax, 6, "a DLL's");
+
+    let (not_found, exists) = (2, 183);
+    for wide in [false, true] {
+        let end = if wide { "W" } else { "A" };
+        let name = |e: &mut Engine, name: &str| {
+            let t = path(&format!("{end}-{name}"));
+            let unit = |b: u8| if wide { vec![b, 0] } else { vec![b] };
+            x86::put(e, &t.bytes().chain([0]).flat_map(unit).collect::<Vec<u8>>())
+        };
+        let call = |e: &mut Engine, what: &str, words: &[u32]| {
+            win::error(e, 7);
+            let done = windows(e, &format!("{what}{end}"), words);
+            (done, if done == 0 { last(e) } else { 0 })
+        };
+        // The number of bytes; none where there is no such file.
+        let size = |e: &mut Engine, at: u32| {
+            let to = x86::put(e, &[0; 64]);
+            let (there, _) = call(e, "GetFileAttributesEx", &[at, 0, to]);
+            (there != 0).then(|| e.mem.u32(to + 32))
+        };
+        let make = |e: &mut Engine, at: u32, n: u32| {
+            let (file, _) = call(e, "CreateFile", &[at, 0x4000_0000, 0, 0, 2, 0x80, 0]);
+            let (from, got) = (x86::put(e, &[1; 64]), x86::put(e, &[0; 4]));
+            assert_eq!(windows(e, "WriteFile", &[file, from, n, got, 0]), 1);
+            windows(e, "CloseHandle", &[file]);
+        };
+        let [folder, gone, a, b] = ["dir", "gone", "a", "b"].map(|n| name(e, n));
+        assert_eq!(call(e, "CreateDirectory", &[folder, 0]), (1, 0));
+        assert_eq!(call(e, "CreateDirectory", &[folder, 0]), (0, exists));
+        assert_eq!(call(e, "DeleteFile", &[gone]), (0, not_found));
+
+        make(e, a, 1);
+        make(e, b, 2);
+        assert_eq!(call(e, "MoveFileEx", &[gone, b, 1]), (0, not_found));
+        assert_eq!(call(e, "MoveFileEx", &[a, b, 0]), (0, exists));
+        assert_eq!(call(e, "MoveFileEx", &[b, b, 1]), (1, 0), "to itself");
+        assert_eq!([a, b].map(|at| size(e, at)), [Some(1), Some(2)]);
+        assert_eq!(call(e, "MoveFileEx", &[a, folder, 1]), (0, 5), "a folder");
+        assert_eq!(call(e, "MoveFileEx", &[a, b, 1]), (1, 0));
+        assert_eq!([a, b].map(|at| size(e, at)), [None, Some(1)]);
+        assert_eq!(call(e, "MoveFileEx", &[0, b, 1]), (0, 3), "no name");
+        // Two long names go no further than the stack memory they were given.
+        let long = name(e, &"long\\".repeat(200));
+        e.with_stack(16, |e, above| {
+            e.mem.write(above.addr(), &[b'#'; 16]);
+            assert_eq!(call(e, "MoveFileEx", &[long, long, 1]).0, 0);
+            assert_eq!(e.mem.bytes(above.addr(), 16), [b'#'; 16], "{end}");
+        });
+        assert_eq!(call(e, "MoveFileEx", &[b, 0, 4]), (1, 0), "away");
+        assert_eq!(size(e, b), None);
+    }
+}
+
+/// Two names of files, the second one the file that is watched.
+const NAMES: u32 = 0x3b00_0800;
+/// How often the watcher looked for the file and how often it was not there; whether it is to go on.
+static LOOKED: AtomicU32 = AtomicU32::new(0);
+static MISSED: AtomicU32 = AtomicU32::new(0);
+static WATCHING: AtomicBool = AtomicBool::new(true);
+
+fn watcher(e: &mut Engine, _: &[u32]) -> Ret {
+    let (name, to) = (e.mem.u32(NAMES + 4), x86::put(e, &[0; 64]));
+    while WATCHING.load(SeqCst) {
+        let there = windows(e, "GetFileAttributesExA", &[name, 0, to]);
+        MISSED.fetch_add(1 - there, SeqCst);
+        LOOKED.fetch_add(1, SeqCst);
+    }
+    Ret::default()
+}
+
+/// Replaces the file 500 times, and on until the watcher has looked 500 times meanwhile.
+fn mover(e: &mut Engine, _: &[u32]) -> Ret {
+    let [new, old] = [NAMES, NAMES + 4].map(|at| e.mem.u32(at));
+    let start = Instant::now();
+    let mut moves = 0;
+    while moves < 500 || LOOKED.load(SeqCst) < 500 {
+        assert!(start.elapsed() < Duration::from_secs(60), "nobody looks");
+        make_file(e, new);
+        assert_eq!(windows(e, "MoveFileExA", &[new, old, 1]), 1);
+        // Only a move that a watcher can see counts.
+        moves += u32::from(LOOKED.load(SeqCst) > 0);
+    }
+    WATCHING.store(false, SeqCst);
+    Ret::default()
+}
+
+fn make_file(e: &mut Engine, name: u32) {
+    let file = windows(e, "CreateFileA", &[name, 0x4000_0000, 0, 0, 2, 0x80, 0]);
+    windows(e, "CloseHandle", &[file]);
+}
+
+/// Another thread always finds the file that `MoveFileEx` replaces: the old one or the new one.
+fn a_replaced_file_is_never_missing(
+    e: &mut Engine,
+    imports: &[Import],
+    path: &dyn Fn(&str) -> String,
+) {
+    let import = |name: &str| imports.iter().find(|i| i.name == name).unwrap().slot;
+    let [new, old] = ["new", "old"].map(|n| x86::put(e, &[path(n).as_bytes(), &[0]].concat()));
+    make_file(e, old);
+    let start = 0x3b00_0000;
+    e.mem.map(start, 0x1000);
+    e.mem.set_u32(NAMES, new);
+    e.mem.set_u32(NAMES + 4, old);
+    e.register(start, watcher);
+    e.register(start + 0x10, mover);
+    // This thread holds the engine's lock until it waits, so two others do the work.
+    let handles = NAMES + 8;
+    for n in 0..2 {
+        let words = [0, 0, start + 0x10 * n, 0, 0, 0];
+        let made = e.call(import("CreateThread"), &words).eax;
+        e.mem.set_u32(handles + 4 * n, made);
+    }
+    let wait = import("WaitForMultipleObjects");
+    let ended = e.call(wait, &[2, handles, 1, 100_000]).eax;
+    assert_eq!((ended, MISSED.load(SeqCst)), (0, 0));
+}
+
 /// What the game or a DLL writes in a run stays in the engine's memory: whoever asks for it by its
 /// name must hear of that, not of what lies on the disk. itr-nvse asks for a save's size so.
-fn a_dll_sees_the_files_of_this_run(e: &mut Engine) {
+fn a_dll_sees_the_files_of_this_run(e: &mut Engine, imports: &[Import]) {
     let dir = std::env::temp_dir().join(format!("se-written-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("old.fos"), b"0123456789").unwrap();
@@ -1527,6 +2291,9 @@ fn a_dll_sees_the_files_of_this_run(e: &mut Engine) {
     assert_eq!(windows(e, "DeleteFileA", &[gone]), 1);
     assert_eq!(windows(e, "GetFileAttributesExA", &[gone, 0, to]), 0);
 
+    a_failed_file_call_says_why(e, &path);
+    a_replaced_file_is_never_missing(e, imports, &path);
+
     // A settings file: its sections and their lines, as they were written.
     std::fs::write(dir.join("set.ini"), b"[Old]\r\na=1\r\n").unwrap();
     let ini = put(e, &path("set.ini"));
@@ -1542,6 +2309,22 @@ fn a_dll_sees_the_files_of_this_run(e: &mut Engine) {
     let lines = e.mem.bytes(to, n);
     if lines != b"b=2\0" {
         wrong.push(format!("lines {:?}", String::from_utf8_lossy(&lines)));
+    }
+    // Without room for all of it: what fits before two ends, and never more than the room.
+    let lists: [(u32, u32, &[u8]); 6] = [
+        (9, 8, b"Old\0New\0\0#"),
+        (8, 6, b"Old\0Ne\0\0##"),
+        (3, 1, b"O\0\0#######"),
+        (2, 0, b"\0\0########"),
+        (1, 0, b"\0#########"),
+        (0, 0, b"##########"),
+    ];
+    for (room, n, want) in lists {
+        e.mem.write(to, &[b'#'; 10]);
+        let got = windows(e, "GetPrivateProfileSectionNamesA", &[to, room, ini]);
+        if (got, &*e.mem.bytes(to, 10)) != (n, want) {
+            wrong.push(format!("sections in {room}: {got} of {n}"));
+        }
     }
     let _ = std::fs::remove_dir_all(&dir);
     assert!(wrong.is_empty(), "wrong files:\n{}", wrong.join("\n"));
@@ -1602,5 +2385,25 @@ fn many_threads_run_a_dll_s_code(e: &mut Engine, imports: &[Import]) {
         let thread = e.call(import("CreateThread"), &[0, 0, start, 0, 0, 0]).eax;
         e.call(import("WaitForSingleObject"), &[thread, 10_000]);
         assert_eq!(CAME_BACK.load(SeqCst), n, "thread {n}");
+    }
+}
+
+/// Guest memory for its code.
+const COUNT_CODE: u32 = 0x3600_0000;
+/// Two copies of `mov eax, [esp+4]; ret 4`, which can be a plain function or a method with one
+/// word: its code never touches ECX, so only the caller's count of words tells. Each caller gets
+/// its own word, whichever called first.
+fn each_caller_s_count_counts_for_itself(e: &mut Engine) {
+    e.mem.map(COUNT_CODE, 0x1_0000);
+    let (plain, method): (&[u32], &[u32]) = (&[7], &[0x1111, 7]);
+    for (at, order) in [
+        (COUNT_CODE, [plain, method]),
+        (COUNT_CODE + 0x100, [method, plain]),
+    ] {
+        e.mem.write(at, &[0x8b, 0x44, 0x24, 4, 0xc2, 4, 0]);
+        x86::register(e, at, x86::entry_any);
+        for words in order {
+            assert_eq!(e.call(at, words).eax, 7, "at {at:08x} with {words:x?}");
+        }
     }
 }

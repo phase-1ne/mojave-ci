@@ -17,7 +17,7 @@
 use super::classify::{classify, Patch};
 use super::counts::{self, Failure, Work};
 use super::jit::{self, Ctx, Jit, CTX};
-use super::listing::Lister;
+use super::listing::{self, Lister};
 use super::memory;
 use super::refuse;
 use engine_core::prelude::*;
@@ -134,11 +134,11 @@ pub struct State {
     dll_top: u32,
     modules: usize,
     tls: Vec<(u32, Vec<u8>, u32)>,
-    convs: HashMap<u32, Conv>,
-    /// Game functions registered to run as x86, each with the engine's own version, and the ones
-    /// only x86 code runs as x86.
+    /// By address and the number of words the engine gave: where the code leaves `this` open, that
+    /// number decides.
+    convs: HashMap<(u32, Option<u32>), Conv>,
+    /// Game functions registered to run as x86, each with the engine's own version.
     routed: HashMap<u32, Option<Displaced>>,
-    inner: BTreeSet<u32>,
     entries: u32,
 }
 static FIXED: OnceLock<Fixed> = OnceLock::new();
@@ -359,7 +359,6 @@ pub fn start(e: &mut Engine, code: Vec<u8>, exe: &[u8], lister: Lister) {
         tls: vec![],
         convs: HashMap::new(),
         routed: HashMap::new(),
-        inner: BTreeSet::new(),
         entries: 1,
     }));
     for p in TEXT.start >> 12..TEXT.end >> 12 {
@@ -459,7 +458,7 @@ pub fn stub(name: &str, pop: u32, what: Do) -> u32 {
     s.by_name.insert(name.into(), at);
     at
 }
-fn stub_at(at: u32) -> Option<&'static Stub> {
+pub fn stub_at(at: u32) -> Option<&'static Stub> {
     fixed()
         .stubs
         .get((at.checked_sub(STUBS)? / 8) as usize)?
@@ -488,12 +487,38 @@ pub fn bytes(at: u32, n: usize) -> &'static [u8] {
 pub fn is_code(v: u32) -> bool {
     modules().any(|m| m.code.iter().any(|r| r.contains(&v))) || TEXT.contains(&v)
 }
+/// `n` bytes from `at` in up to three pieces: before the game's code, in it (`true`) and behind it.
+/// The code is not the engine's memory.
+fn pieces(at: u32, n: u32) -> impl Iterator<Item = (u32, u32, bool)> {
+    let end = at as u64 + n as u64;
+    let cut = move |c: u32| (c as u64).clamp(at as u64, end);
+    let cuts = [at as u64, cut(TEXT.start), cut(TEXT.end), end];
+    (0..3)
+        .map(move |i| (cuts[i] as u32, (cuts[i + 1] - cuts[i]) as u32, i == 1))
+        .filter(|&(_, n, _)| n != 0)
+}
 pub fn guest(e: &Engine, at: u32, n: u32) -> Vec<u8> {
-    if TEXT.contains(&at) {
-        let i = (at - TEXT.start) as usize;
-        bytes(at, (n as usize).min((TEXT.end - TEXT.start) as usize - i)).to_vec()
-    } else {
-        e.mem.bytes(at, n)
+    let piece = |(at, n, code)| match code {
+        true => bytes(at, n as usize).to_vec(),
+        false => e.mem.bytes(at, n),
+    };
+    pieces(at, n).flat_map(piece).collect()
+}
+pub fn set_guest(e: &Engine, at: u32, b: &[u8]) {
+    let mut left = b;
+    for (at, n, code) in pieces(at, b.len() as u32) {
+        let (now, later) = left.split_at(n as usize);
+        left = later;
+        if code {
+            // A page with translated code may not be written: the fault tells `jit::wrote`.
+            unsafe {
+                jit::base()
+                    .add(at as usize)
+                    .copy_from(now.as_ptr(), now.len())
+            };
+        } else {
+            e.mem.write(at, now);
+        }
     }
 }
 
@@ -776,20 +801,94 @@ fn end_of(at: u32) -> u32 {
 }
 
 // ---- how a function takes its words ----
-/// objdump's lines of the code from here on. Nothing to go on is the end of the run: a guessed
-/// count of words would corrupt the game.
-fn listing(e: &Engine, from: u32, len: u32) -> Vec<String> {
-    let b = if TEXT.contains(&from) {
+/// What a function's code says about the words it takes.
+#[derive(Debug, PartialEq)]
+pub struct Facts {
+    /// Its first instruction is a jump to here.
+    jump: Option<u32>,
+    /// Its first instruction is a jump through this pointer.
+    import: Option<u32>,
+    /// It ends in a jump through this pointer, with as many pushes as pops before.
+    through: Option<u32>,
+    pops: u32,
+    /// The words up to the last one it reads by EBP.
+    deepest: u32,
+    /// Whether the register is read before it is written; None if neither.
+    pub ecx: Option<bool>,
+    edx: Option<bool>,
+    /// `push ecx` before the first call.
+    kept: bool,
+    /// Reads words by ESP.
+    stack: bool,
+}
+impl Facts {
+    /// `l`: its instructions, one a line and at least one, up to the first `ret` or further.
+    pub fn of(l: &[String]) -> Facts {
+        let hex = |x: &str| u32::from_str_radix(x, 16).ok();
+        let pointer = |i: &str| i.strip_prefix("jmp DWORD PTR ds:0x").and_then(hex);
+        let through = l
+            .iter()
+            .position(|i| i.starts_with("ret") || i.starts_with("jmp DWORD PTR ds:0x"))
+            .and_then(|j| {
+                let n = |m: &str| l[..j].iter().filter(|i| i.starts_with(m)).count();
+                pointer(&l[j]).filter(|_| n("push") == n("pop") + n("leave"))
+            });
+        let end = l
+            .iter()
+            .position(|i| i.starts_with("ret"))
+            .unwrap_or(l.len() - 1);
+        let l = &l[..=end];
+        let kept = l
+            .iter()
+            .take_while(|i| !i.starts_with("call"))
+            .any(|i| i == "push ecx");
+        Facts {
+            jump: l[0].strip_prefix("jmp 0x").and_then(hex),
+            import: pointer(&l[0]),
+            through,
+            pops: l[end].strip_prefix("ret 0x").and_then(hex).unwrap_or(0) / 4,
+            deepest: l
+                .iter()
+                .filter_map(|i| hex(i.split("[ebp+0x").nth(1)?.split(']').next()?))
+                .filter(|&n| (8..0x80).contains(&n))
+                .max()
+                .map_or(0, |n| (n - 8) / 4 + 1),
+            ecx: reads(l, "ecx", "cl"),
+            edx: reads(l, "edx", "dl"),
+            kept,
+            stack: l
+                .iter()
+                .any(|i| i.contains("[esp+0x") && !(kept && i.contains("[esp+0x4]"))),
+        }
+    }
+}
+/// The facts of the code from here on: the game's as it was before any DLL changed it. Nothing to
+/// go on is the end of the run: a guessed count of words would corrupt the game.
+fn facts(e: &Engine, from: u32) -> Facts {
+    const MOST: u32 = 0x4000;
+    let code = if TEXT.contains(&from) {
         let i = (from - TEXT.start) as usize;
         let code = &fixed().original;
-        code[i..(i + len as usize).min(code.len())].to_vec()
+        code[i..(i + MOST as usize).min(code.len())].to_vec()
     } else {
-        e.mem.bytes(from, len.min(0xf000_0000 - from))
+        // Up to the first page that is not there: the memory may end behind the code, and the
+        // game's code behind it is not the engine's memory.
+        let first = from & !0xfff;
+        let there = (0..=MOST)
+            .step_by(0x1000)
+            .map_while(|n| first.checked_add(n))
+            .take_while(|&page| e.mem.is_mapped(page))
+            .count() as u32;
+        let n = (there * 0x1000).saturating_sub(from - first);
+        e.mem.bytes(from, n.min(MOST))
     };
-    fixed()
-        .lister
-        .list(&b, from)
-        .unwrap_or_else(|why| panic!("the code at {} could not be read: {why}", place(from)))
+    let lines = listing::read(&code, from).unwrap_or_else(|| {
+        fixed()
+            .lister
+            .list(&code, from)
+            .unwrap_or_else(|why| panic!("the code at {} could not be read: {why}", place(from)))
+    });
+    Facts::of(&lines)
 }
 /// Whether `reg` (its byte name `low`) is read before it is written, before the first call.
 fn reads(l: &[String], reg: &str, low: &str) -> Option<bool> {
@@ -841,107 +940,61 @@ fn m_len(i: &str, reg: &str) -> usize {
 impl State {
     /// How the function at `at` takes its words; `given`: how many the engine gave it.
     fn conv(&mut self, e: &Engine, at: u32, given: Option<u32>) -> Conv {
-        let known = self.convs.get(&at).or_else(|| fixed().rows.get(&at));
-        if let Some(&c) = known {
+        let f = fixed();
+        let asked = (at, given);
+        let known = f.rows.get(&at).or_else(|| f.kept.get(&asked));
+        if let Some(&c) = known.or_else(|| self.convs.get(&asked)) {
             return c;
         }
-        let c = match fixed().kept.get(&(at, given)) {
-            Some(&c) => c,
-            None => self.conv_new(e, at, given),
-        };
-        self.convs.insert(at, c);
+        let c = self.conv_new(e, at, given);
+        self.convs.insert(asked, c);
         c
     }
     fn conv_new(&mut self, e: &Engine, at: u32, given: Option<u32>) -> Conv {
-        let l = listing(e, at, 0x4000);
-        if let Some(to) = l.first().and_then(|i| i.strip_prefix("jmp 0x")) {
-            let to = u32::from_str_radix(to, 16).unwrap();
+        let f = facts(e, at);
+        if let Some(to) = f.jump {
             if !(STUBS..STUBS + 0x2_0000).contains(&to) {
                 return self.conv(e, to, given);
             }
         }
         // A hook that ends in a jump through a pointer to what it replaced takes its words the same
         // way.
-        if !TEXT.contains(&at) {
-            if let Some(j) = l
-                .iter()
-                .position(|i| i.starts_with("ret") || i.starts_with("jmp DWORD PTR ds:0x"))
-            {
-                if let Some(p) = l[j]
-                    .strip_prefix("jmp DWORD PTR ds:0x")
-                    .and_then(|x| u32::from_str_radix(x, 16).ok())
-                {
-                    let to = if e.mem.is_mapped(p) { e.mem.u32(p) } else { 0 };
-                    if TEXT.contains(&to)
-                        && l[..j].iter().filter(|i| i.starts_with("push")).count()
-                            == l[..j]
-                                .iter()
-                                .filter(|i| i.starts_with("pop") || i.starts_with("leave"))
-                                .count()
-                    {
-                        return self.conv(e, to, given);
-                    }
-                }
+        if let Some(p) = f.through.filter(|_| !TEXT.contains(&at)) {
+            let to = if e.mem.is_mapped(p) { e.mem.u32(p) } else { 0 };
+            if TEXT.contains(&to) {
+                return self.conv(e, to, given);
             }
         }
         // A jump straight into one of the exe's imports: the import's own words.
-        if TEXT.contains(&at) {
-            if let Some(s) = l
-                .first()
-                .and_then(|i| i.strip_prefix("jmp DWORD PTR ds:0x"))
-                .and_then(|x| u32::from_str_radix(x, 16).ok())
-            {
-                if let Some((_, (pop, words))) = fixed().slots.get(&s).cloned() {
-                    let w = native_words(at).map_or(words, |n| n.0);
-                    let c = Conv {
-                        this: false,
-                        words: w,
-                        pops: pop / 4,
-                        float: Some(false),
-                        edx: false,
-                    };
-                    note(format!(
-                        "import thunk {}: {w} words, {} popped",
-                        place(at),
-                        c.pops
-                    ));
-                    return c;
-                }
+        if let Some(s) = f.import.filter(|_| TEXT.contains(&at)) {
+            if let Some((_, (pop, words))) = fixed().slots.get(&s).cloned() {
+                let w = native_words(at).map_or(words, |n| n.0);
+                let c = Conv {
+                    this: false,
+                    words: w,
+                    pops: pop / 4,
+                    float: Some(false),
+                    edx: false,
+                };
+                note(format!(
+                    "import thunk {}: {w} words, {} popped",
+                    place(at),
+                    c.pops
+                ));
+                return c;
             }
         }
-        let end = l
-            .iter()
-            .position(|i| i.starts_with("ret"))
-            .unwrap_or(l.len() - 1);
-        let pops = l[end]
-            .strip_prefix("ret 0x")
-            .map_or(0, |n| u32::from_str_radix(n, 16).unwrap_or(0) / 4);
-        let deepest = l[..=end]
-            .iter()
-            .filter_map(|i| {
-                let s = i.split("[ebp+0x").nth(1)?;
-                u32::from_str_radix(s.split(']').next()?, 16).ok()
-            })
-            .filter(|&n| (8..0x80).contains(&n))
-            .max()
-            .map_or(0, |n| (n - 8) / 4 + 1);
-        let this = reads(&l[..=end], "ecx", "cl").unwrap_or_else(|| {
+        let pops = f.pops;
+        let this = f.ecx.unwrap_or_else(|| {
             // Never touched (a hook that hands it on) or only pushed: the caller's count of words
             // tells.
-            let kept = l[..=end]
-                .iter()
-                .take_while(|i| !i.starts_with("call"))
-                .any(|i| i == "push ecx");
-            let stack = l[..=end]
-                .iter()
-                .any(|i| i.contains("[esp+0x") && !(kept && i.contains("[esp+0x4]")));
             given
                 .or_else(|| native_words(at).map(|n| n.0))
                 .is_some_and(|g| {
                     if pops > 0 {
                         g == pops + 1
                     } else {
-                        !stack && kept && deepest == 0 && g > 0
+                        !f.stack && f.kept && f.deepest == 0 && g > 0
                     }
                 })
         });
@@ -949,18 +1002,16 @@ impl State {
         // as many, only code that reads ECX takes `this`, and the engine leaves out the last word.
         let this = match native_words(at) {
             Some((n, _)) if TEXT.contains(&at) && pops > 0 && n == pops + 1 => true,
-            Some((n, _)) if TEXT.contains(&at) && pops > 0 && n == pops => {
-                reads(&l[..=end], "ecx", "cl") == Some(true)
-            }
+            Some((n, _)) if TEXT.contains(&at) && pops > 0 && n == pops => f.ecx == Some(true),
             _ => this,
         };
         // A name that says cdecl or stdcall settles it: no `this`.
         let this = this && !fixed().names.get(&at).is_some_and(|n| n.contains('F'));
-        let edx = this && reads(&l[..=end], "edx", "dl") == Some(true);
+        let edx = this && f.edx == Some(true);
         let words = if pops > 0 {
             pops
         } else {
-            native_words(at).map_or(deepest, |n| n.0.saturating_sub(this as u32))
+            native_words(at).map_or(f.deepest, |n| n.0.saturating_sub(this as u32))
         };
         let c = Conv {
             this,
@@ -1101,27 +1152,35 @@ fn takes_float(back: u32) -> bool {
 }
 
 // ---- game functions as x86 ----
-fn set_allowed(at: u32, end: u32, yes: bool) {
-    for m in &fixed().runs[(at - TEXT.start) as usize..(end - TEXT.start) as usize] {
-        m.store(yes.into(), Relaxed);
-    }
+/// In [`Fixed::runs`]: x86 code runs this byte's function as it stands, because of a hook in it, or
+/// with and without one. A hook taken back leaves the first mark inside the function, where a
+/// thread may still be, and not on its first byte, where a call comes in.
+const HOOKED: u8 = 1;
+const ANYWAY: u8 = 2;
+fn marks(at: u32, end: u32) -> &'static [AtomicU8] {
+    &fixed().runs[(at - TEXT.start) as usize..(end - TEXT.start) as usize]
+}
+fn runs_anyway(s: u32) -> bool {
+    marks(s, s + 1)[0].load(Acquire) & ANYWAY != 0
 }
 impl State {
-    fn allow(&mut self, at: u32, end: u32) {
-        set_allowed(at, end, true);
+    fn allow(&mut self, at: u32, end: u32, why: u8) {
         self.jit.forget(at, end);
+        // The first byte last: who sees its mark without the lock finds the way in free.
+        for m in marks(at, end).iter().rev() {
+            m.fetch_or(why, Release);
+        }
     }
     /// Lets x86 code run the original code of the function that starts at `s`.
     fn original(&mut self, s: u32) -> u32 {
         let end = end_of(s);
-        self.inner.insert(s);
-        self.allow(s, end);
+        self.allow(s, end, ANYWAY);
         end
     }
 }
-/// Lets x86 code run this function's original code.
+/// Lets x86 code run this function's original code, also once a hook in it is taken back.
 pub fn original(s: u32) {
-    if !allowed(s) {
+    if !runs_anyway(s) {
         state().original(s);
     }
 }
@@ -1200,7 +1259,7 @@ impl State {
                             place(s)
                         ));
                     }
-                    self.allow(s, end);
+                    self.allow(s, end, HOOKED);
                     self.routed.insert(s, e.displace(s, entry_any));
                 }
                 // It runs as it stands.
@@ -1210,11 +1269,9 @@ impl State {
                     if let Some(Some(own)) = self.routed.get(&s) {
                         e.put_back(s, *own);
                         self.routed.remove(&s);
-                        // For x86 callers too, unless they ran the original's code before the hook.
-                        if !self.inner.contains(&s) {
-                            set_allowed(s, end, false);
-                            self.jit.forget(s, end);
-                        }
+                        // For x86 callers too, unless they run the original's code anyway.
+                        marks(s, s + 1)[0].fetch_and(!HOOKED, Relaxed);
+                        self.jit.forget(s, s + 1);
                     }
                     if original != now && e.is_registered(s) && !self.routed.contains_key(&s) {
                         note(format!(
@@ -1342,8 +1399,11 @@ fn entry_new(e: &mut Engine, at: u32, n: u32) -> &'static Entry {
             edx: false,
         }
     };
-    let leaf = quick == 0 && !r && jit::is_leaf(at, false);
-    let fp = !leaf && quick == 0 && !r && jit::is_leaf(at, true);
+    let leaf = quick == 0 && !r && jit::is_leaf(at, true);
+    // A hook without the FPU can be taken back before the call arrives, and what it replaced may
+    // answer with a number.
+    let number = k.float != Some(false) && s.routed.contains_key(&at);
+    let fp = leaf && (number || !jit::is_leaf(at, false));
     let f = fixed();
     let index = unsafe { &*f.index.add(at as usize) };
     let first = index.load(Relaxed);
@@ -1354,7 +1414,7 @@ fn entry_new(e: &mut Engine, at: u32, n: u32) -> &'static Entry {
         off,
         k,
         quick,
-        leaf: leaf || fp,
+        leaf,
         fp,
         raw: r,
         row: owner(at),
@@ -1426,6 +1486,10 @@ pub fn entry_any(e: &mut Engine, words: &[u32]) -> Ret {
     if counts::on() {
         counts::add(e.thread_index(), x.row, Work::Calls, 1);
     }
+    enter(e, at, words, x)
+}
+#[inline(always)]
+fn enter(e: &mut Engine, at: u32, words: &[u32], x: &Entry) -> Ret {
     match x.quick {
         0 => {}
         1 => {
@@ -1539,6 +1603,9 @@ pub fn entry_any(e: &mut Engine, words: &[u32]) -> Ret {
             if x.fp {
                 let r = jit::leaf_fp(TEBS + 0x2000 * t as u32, at, sp, ecx, edx);
                 (c.esp, c.engine) = old;
+                if c.thrown != 0 {
+                    rethrow(c);
+                }
                 return Ret {
                     eax: r as u32,
                     edx: (r >> 32) as u32,
@@ -1547,6 +1614,9 @@ pub fn entry_any(e: &mut Engine, words: &[u32]) -> Ret {
             }
             let r = jit::leaf(TEBS + 0x2000 * t as u32, at, sp, ecx, edx);
             (c.esp, c.engine) = old;
+            if c.thrown != 0 {
+                rethrow(c);
+            }
             return Ret {
                 eax: r as u32,
                 edx: (r >> 32) as u32,
@@ -1569,6 +1639,20 @@ fn slot(e: &Engine) -> usize {
     let k = e.thread_index();
     assert!((k as u32) < THREADS, "a stack for thread {k}");
     k
+}
+/// [`entry_any`], with `between` after it has looked at the function and before it calls it: what
+/// another thread may do there.
+#[cfg(test)]
+pub fn entry_with(
+    e: &mut Engine,
+    at: u32,
+    words: &[u32],
+    between: impl FnOnce(&mut Engine),
+) -> Ret {
+    take_patches(e);
+    let x = entry(e, at, words.len() as u32);
+    between(e);
+    enter(e, at, words, x)
 }
 /// Runs x86 code at `at` until it returns.
 pub fn run(e: &mut Engine, at: u32, args: &[u32], ecx: u32, edx: u32) -> Result<Ret, String> {
@@ -1631,10 +1715,7 @@ pub fn run(e: &mut Engine, at: u32, args: &[u32], ecx: u32, edx: u32) -> Result<
     x.engine = old_e;
     if threw {
         e.mem.set_u32(fs, seh);
-        let b = unsafe {
-            Box::from_raw(std::mem::take(&mut x.thrown) as *mut Box<dyn std::any::Any + Send>)
-        };
-        std::panic::resume_unwind(*b);
+        rethrow(x);
     }
     if e.mem.u32(fs) != seh {
         note(format!("{}: left its exception frame", place(at)));
@@ -1822,6 +1903,13 @@ fn cross_engine(e: &mut Engine, x: &mut Ctx, s: &Site) -> bool {
     }
     float
 }
+/// Goes on with what [`threw`] kept.
+#[cold]
+#[inline(never)]
+fn rethrow(x: &mut Ctx) -> ! {
+    let b = std::mem::take(&mut x.thrown) as *mut Box<dyn std::any::Any + Send>;
+    std::panic::resume_unwind(*unsafe { Box::from_raw(b) })
+}
 /// Nothing stands at `eip` yet: a translation or a crossing is put there.
 pub unsafe extern "sysv64" fn miss(x: *mut Ctx) -> u32 {
     let x = unsafe { &mut *x };
@@ -1848,10 +1936,6 @@ pub unsafe extern "sysv64" fn miss(x: *mut Ctx) -> u32 {
 }
 fn site(at: u32, what: What, known: bool) -> u64 {
     Box::leak(Box::new(Site { at, what, known })) as *const Site as u64
-}
-fn range_of(eip: u32) -> std::ops::Range<u32> {
-    let s = start_of(eip);
-    s..end_of(s)
 }
 impl State {
     fn cross_at(&mut self, at: u32, what: What) {
@@ -1892,10 +1976,10 @@ impl State {
             return;
         }
         if TEXT.contains(&eip) {
-            if allowed(eip) {
-                return self.translate(e, eip, range_of(eip));
-            }
             let s = start_of(eip);
+            if allowed(eip) {
+                return self.translate(e, eip, s..end_of(s));
+            }
             let k = if eip == s && e.is_registered(eip) {
                 Some(self.conv(e, eip, None))
             } else {
@@ -1919,7 +2003,7 @@ impl State {
                 // convention): the original code runs.
                 _ => {
                     let end = end_of(s);
-                    if eip >= end || self.inner.contains(&s) {
+                    if eip >= end || runs_anyway(s) {
                         panic!("no code at {} from {}", place(eip), place(back));
                     }
                     note(format!(

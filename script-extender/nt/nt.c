@@ -34,20 +34,38 @@ X void W DeleteCriticalSection(CS*c){hDeleteSection(c);} X u32 W TryEnterCritica
 X void W EnterCriticalSection(CS*c){hEnterSection(c);} X void W LeaveCriticalSection(CS*c){hLeaveSection(c);}
 X void W InitializeSRWLock(int*l){*l=0;} X u32 W TryAcquireSRWLockExclusive(int*l){return CAS(l,0,-1);} X u32 W TryAcquireSRWLockShared(int*l){for(;;){int v=NOW(l);if(v<0)return 0;if(CAS(l,v,v+1))return 1;}}
 X void W AcquireSRWLockExclusive(int*l){for(u32 n=0;!TryAcquireSRWLockExclusive(l);)nap(&n);} X void W AcquireSRWLockShared(int*l){for(u32 n=0;!TryAcquireSRWLockShared(l);)nap(&n);} X void W ReleaseSRWLockExclusive(int*l){SWAP(l,0);} X void W ReleaseSRWLockShared(int*l){__sync_fetch_and_sub(l,1);}
-X void W InitializeConditionVariable(void*c){} X void W WakeAllConditionVariable(void*c){} X void W WakeConditionVariable(void*c){}
-X u32 W SleepConditionVariableSRW(void*c,int*l,u32 ms,u32 f){if(f&1)ReleaseSRWLockShared(l);else ReleaseSRWLockExclusive(l);hSleep(1);if(f&1)AcquireSRWLockShared(l);else AcquireSRWLockExclusive(l);return 1;}
-X u32 W SleepConditionVariableCS(void*c,CS*l,u32 ms){LeaveCriticalSection(l);hSleep(1);EnterCriticalSection(l);return 1;}
-X u32 W WaitOnAddress(void*a,void*b,u32 n,u32 ms){hSleep(1);return 1;} X void W WakeByAddressSingle(void*a){} X void W WakeByAddressAll(void*a){}
-X u32 W InitOnceExecuteOnce(u32*o,u32(W*f)(u32*,void*,void**),void*p,void**c){/* 0: not done, 1: a thread is at it, 2: done */for(u32 n=0;;nap(&n)){if(NOW(o)==2)return 1;if(CAS(o,0,1)){u32 r=f(o,p,c);SWAP(o,r?2:0);return r;}}}
+X void W SetLastError(u32); static u32 no(u32 why){SetLastError(why);return 0;}
+// ---- waiting at an address: who waits stands in one row, with an event of its thread's own, until a wake takes it out ----
+H u32 hEvent(void); H u32 hWait(u32 event,u32 ms); H void hSet(u32 event);
+typedef struct Wait{struct Wait*next;void*at;u32 event;int woken;}Wait; static Wait*row; static u32 rowbusy,events[256]; /* as many as THREADS in x86.rs */
+static void rowhold(void){for(u32 n=0;SWAP(&rowbusy,1);)nap(&n);} static void rowlet(void){SWAP(&rowbusy,0);}
+static void stand(Wait*w,void*at){u32*own=&events[hSlot()];if(!*own)*own=hEvent();w->next=0;w->at=at;w->event=*own;w->woken=0;rowhold();Wait**p=&row;while(*p)p=&(*p)->next;*p=w;rowlet();}
+/* out of the row: 1 if a wake was first. Its event comes in any case and is taken here, or the next wait would end by it. */
+static u32 leave(Wait*w){rowhold();u32 r=w->woken;if(!r){Wait**p=&row;while(*p!=w)p=&(*p)->next;*p=w->next;}rowlet();return r&&hWait(w->event,~0u);}
+static u32 woken(Wait*w,u32 ms){return hWait(w->event,ms)||leave(w);}
+/* a waiter may be gone once its event is set */
+static void wake(void*at,int all){Wait*out=0,**end=&out;rowhold();for(Wait**p=&row;*p&&(all||!out);){Wait*w=*p;if(w->at!=at){p=&w->next;continue;}*p=w->next;w->next=0;w->woken=1;*end=w;end=&w->next;}rowlet();while(out){u32 event=out->event;out=out->next;hSet(event);}}
+X void W InitializeConditionVariable(u32*c){*c=0;} X void W WakeAllConditionVariable(void*c){wake(c,1);} X void W WakeConditionVariable(void*c){wake(c,0);}
+X u32 W SleepConditionVariableSRW(void*c,int*l,u32 ms,u32 f){Wait w;stand(&w,c);if(f&1)ReleaseSRWLockShared(l);else ReleaseSRWLockExclusive(l);u32 r=woken(&w,ms);if(f&1)AcquireSRWLockShared(l);else AcquireSRWLockExclusive(l);return r||no(1460);}
+X u32 W SleepConditionVariableCS(void*c,CS*l,u32 ms){Wait w;stand(&w,c);LeaveCriticalSection(l);u32 r=woken(&w,ms);EnterCriticalSection(l);return r||no(1460);}
+/* read in one step: another thread may write it. Eight bytes are also written back as they were: every page may be written here */
+static int same(void*a,void*b,u32 n){return n==1?NOW((u8*)a)==*(u8*)b:n==2?NOW((u16*)a)==*(u16*)b:n==4?NOW((u32*)a)==*(u32*)b:__sync_val_compare_and_swap((u64*)a,0ull,0ull)==*(u64*)b;}
+X u32 W WaitOnAddress(void*a,void*b,u32 n,u32 ms){Wait w;if(n!=1&&n!=2&&n!=4&&n!=8)return no(87);if(!same(a,b,n))return 1;stand(&w,a);if(!same(a,b,n)){/* a wake it got meanwhile was for another one */if(leave(&w))wake(a,0);return 1;}return woken(&w,ms)||no(1460);}
+X void W WakeByAddressSingle(void*a){wake(a,0);} X void W WakeByAddressAll(void*a){wake(a,1);}
+/* one-time set-up: 0 before it, 1 while a thread is at it, 3 while several may be (flag 2), then the caller's word | 2 */
+X void W InitOnceInitialize(u32*o){SWAP(o,0);}
+X u32 W InitOnceBeginInitialize(u32*o,u32 f,u32*mine,u32*c){if(f>2)return no(87);for(u32 n=0;;nap(&n)){u32 v=NOW(o);if((v&3)==2){if(c)*c=v&~3;*mine=0;return 1;}if(f==1)return no(31);if(v&&(v==3)!=(f==2))return no(87);if(v==3||!v&&CAS(o,0,f?3:1)){*mine=1;return 1;}}}
+X u32 W InitOnceComplete(u32*o,u32 f,u32 c){/* 4: it failed */if(c&3||f&&f!=2&&(f!=4||c))return no(87);u32 v=NOW(o);if(v!=1&&v!=3)return no(31);if((v==3)!=(f==2))return no(87);return CAS(o,v,f==4?0:c|2)||no(31);}
+X u32 W InitOnceExecuteOnce(u32*o,u32(W*f)(u32*,void*,u32*),void*p,u32*c){u32 mine,v=0;if(!InitOnceBeginInitialize(o,0,&mine,c))return 0;if(!mine)return 1;if(f(o,p,&v)&&InitOnceComplete(o,0,v)){if(c)*c=v;return 1;}InitOnceComplete(o,4,0);return 0;}
 X void W InitializeSListHead(u32*h){h[0]=h[1]=0;} X void* W InterlockedFlushSList(u32*h){return(void*)SWAP(h,0);} X void* W InterlockedPushEntrySList(u32*h,u32*e){u32 o;do{o=NOW(h);e[0]=o;}while(!CAS(h,o,(u32)e));return(void*)o;}
 X u32 W InterlockedIncrement(u32*p){return __sync_add_and_fetch(p,1);} X u32 W InterlockedDecrement(u32*p){return __sync_sub_and_fetch(p,1);} X u32 W InterlockedExchange(u32*p,u32 v){return SWAP(p,v);} X u32 W InterlockedCompareExchange(u32*p,u32 v,u32 c){return __sync_val_compare_and_swap(p,c,v);} X u32 W InterlockedExchangeAdd(u32*p,u32 v){return __sync_fetch_and_add(p,v);}
 X void W FlushProcessWriteBuffers(void){}
 // ---- thread storage and last error ----
-static u32 fls[256][512],err[256],fn=1; /* as many as THREADS in x86.rs */
-/* thread storage is the engine's own, through the exe's imports: game and plugins share the numbers */
+static u32 fls[256][512],fn=1; /* as many as THREADS in x86.rs */
+/* thread storage and the last error are the engine's own, through the exe's imports: game and plugins share them */
 X u32 W TlsAlloc(void){return (*(u32 (W**)(void))0xfdf048)();} X u32 W TlsFree(u32 i){return (*(u32 (W**)(u32))0xfdf050)(i);} X u32 W TlsGetValue(u32 i){return (*(u32 (W**)(u32))0xfdf044)(i);} X u32 W TlsSetValue(u32 i,u32 v){return (*(u32 (W**)(u32,u32))0xfdf04c)(i,v);}
 X u32 W FlsAlloc(void*cb){return __sync_fetch_and_add(&fn,1);} X u32 W FlsFree(u32 i){return 1;} X u32 W FlsGetValue(u32 i){return i<512?fls[hSlot()][i]:0;} X u32 W FlsGetValue2(u32 i){return FlsGetValue(i);} X u32 W FlsSetValue(u32 i,u32 v){if(i<512)fls[hSlot()][i]=v;return 1;}
-X u32 W GetLastError(void){return err[hSlot()];} X void W SetLastError(u32 v){err[hSlot()]=v;} X u32 W IsThreadAFiber(void){return 0;}
+X u32 W GetLastError(void){return (*(u32 (W**)(void))0xfdf094)();} X void W SetLastError(u32 v){(*(void (W**)(u32))0xfdf1dc)(v);} X u32 W IsThreadAFiber(void){return 0;}
 // ---- heap: size classes with free lists, under one lock that is never held across a call of the program ----
 static u32 *freel[128];static u8*cur;static u32 left,busy;
 static void hold(void){for(u32 n=0;SWAP(&busy,1);)nap(&n);} static void let(void){SWAP(&busy,0);}

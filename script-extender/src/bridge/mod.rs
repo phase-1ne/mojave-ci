@@ -18,6 +18,8 @@ mod counts;
 mod jit;
 pub mod listing;
 #[cfg(test)]
+mod listing_sweep;
+#[cfg(test)]
 mod lookups;
 mod memory;
 mod refuse;

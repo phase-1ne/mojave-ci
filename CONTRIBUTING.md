@@ -363,13 +363,15 @@ cargo test --locked --manifest-path test-suite/Cargo.toml
 sh scripts/test-package-licences.sh
 sh scripts/test-check.sh
 sh scripts/test-check-format.sh
+bash scripts/test-test-engine.sh
 python3 -I scripts/test-site-data.py
 python3 -I scripts/test-contributions.py
 ```
 
-CI does not test the engine crates yet, and builds them only in the two
-package workflows, which are started by hand. For engine changes,
-describe what you built and tested in the pull request, and see
+CI does not test the engine crates on a pull request. The
+[engine tests](.github/workflows/engine-tests.yml) run every crate's tests once a
+day on `main` when it has changed, and on a branch when started by hand. For
+engine changes, describe what you built and tested in the pull request, and see
 [Changes to the game's behavior](#changes-to-the-games-behavior).
 
 Plugins look up our Windows and Direct3D functions by name or address

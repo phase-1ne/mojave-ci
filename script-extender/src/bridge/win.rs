@@ -21,6 +21,14 @@ use std::string::String;
 use std::sync::atomic::{AtomicU32, Ordering::*};
 use std::sync::{Mutex, PoisonError};
 
+const INVALID_PARAMETER: u32 = 87;
+const MOD_NOT_FOUND: u32 = 126;
+/// How often a thread has begun to wait at an address, or has taken a wake that came too late.
+#[cfg(test)]
+pub static EVENT_WAITS: AtomicU32 = AtomicU32::new(0);
+/// What happens once, as soon as the time of a wait is up.
+#[cfg(test)]
+pub static TIME_UP: Mutex<Option<fn(&mut Engine)>> = Mutex::new(None);
 type Table = HashMap<&'static str, AbiFn>;
 /// The engine's Windows functions as they are.
 pub fn engine_functions() -> Table {
@@ -170,6 +178,31 @@ fn set_text(e: &mut Engine, to: u32, room: u32, t: &str) -> u32 {
     e.mem.set_u8(to + n - 1, 0);
     n - 1
 }
+/// Writes as much of a text as there is room for, and its end. Without room for all of it the answer
+/// is the room, with an error.
+fn set_cut(e: &mut Engine, to: u32, room: u32, t: &str, wide: bool) -> u32 {
+    const INSUFFICIENT_BUFFER: u32 = 122;
+    let n = if wide {
+        set_wide(e, to, room, t)
+    } else {
+        set_text(e, to, room, t)
+    };
+    if n < room {
+        return n;
+    }
+    if room != 0 {
+        let (mut b, unit): (Vec<u8>, usize) = if wide {
+            (t.encode_utf16().flat_map(u16::to_le_bytes).collect(), 2)
+        } else {
+            (t.into(), 1)
+        };
+        b.truncate((room as usize - 1) * unit);
+        b.resize(room as usize * unit, 0);
+        e.mem.write(to, &b);
+    }
+    error(e, INSUFFICIENT_BUFFER);
+    room
+}
 /// A call of one of the engine's own Windows functions.
 fn eng(e: &mut Engine, name: &str, words: &[u32]) -> u32 {
     let f = engine_table()
@@ -178,12 +211,12 @@ fn eng(e: &mut Engine, name: &str, words: &[u32]) -> u32 {
         .unwrap_or_else(|| panic!("the engine has no {name}"));
     engine_function(e, f, import(name), words).eax
 }
-/// The error the engine's last call on this thread left.
+/// A thread's last error is one for the game and the DLLs: the engine's.
 fn last_error(e: &mut Engine) -> u32 {
-    if e.real.is_some() {
-        return eng(e, "GetLastError", &[]);
-    }
-    e.kernel.last_error
+    eng(e, "GetLastError", &[])
+}
+pub fn error(e: &mut Engine, n: u32) {
+    eng(e, "SetLastError", &[n]);
 }
 /// Whether a `ShellExecuteA` opens a settings file, as nvse_stewie_tweaks does with its own when
 /// left Ctrl, Shift and S are held at the start. Anything else, a program above all, is the
@@ -193,12 +226,20 @@ pub fn opens_settings(e: &Engine, verb: u32, file: u32) -> bool {
 }
 /// The words of a `W` call with the path at argument `i` turned to the engine's code page, given to
 /// the `A` function.
-fn as_a(e: &mut Engine, name: &str, mut w: Vec<u32>, at: &[usize]) -> u32 {
+fn as_a(e: &mut Engine, name: &str, w: Vec<u32>, at: &[usize]) -> u32 {
+    with_a(e, w, at, |e, w| eng(e, name, w))
+}
+fn with_a(
+    e: &mut Engine,
+    mut w: Vec<u32>,
+    at: &[usize],
+    f: impl FnOnce(&mut Engine, &[u32]) -> u32,
+) -> u32 {
     let t: Vec<Vec<u8>> = at
         .iter()
         .map(|&i| {
             if w[i] == 0 {
-                vec![0; 520]
+                vec![]
             } else {
                 let mut b: Vec<u8> = wide(e, w[i])
                     .chars()
@@ -209,7 +250,8 @@ fn as_a(e: &mut Engine, name: &str, mut w: Vec<u32>, at: &[usize]) -> u32 {
             }
         })
         .collect();
-    e.with_stack(1100, |e, p| {
+    let room: usize = t.iter().map(Vec::len).sum();
+    e.with_stack((room as u32).next_multiple_of(4).max(4), |e, p| {
         let mut q = p.addr();
         for (k, &i) in at.iter().enumerate() {
             if w[i] != 0 {
@@ -218,22 +260,11 @@ fn as_a(e: &mut Engine, name: &str, mut w: Vec<u32>, at: &[usize]) -> u32 {
                 q += t[k].len() as u32;
             }
         }
-        eng(e, name, &w)
+        f(e, &w)
     })
 }
 fn args(e: &Engine, c: &Call, n: u32) -> Vec<u32> {
     (0..n).map(|i| c.arg(e, i)).collect()
-}
-pub fn error(e: &mut Engine, n: u32) {
-    let f = find("nt.dll").unwrap().exports["SetLastError"];
-    let _ = run(e, f, &[n], 0, 0);
-}
-/// The engine's file functions leave their error in its own kernel; the DLLs ask nt.dll's.
-fn file(e: &mut Engine, name: &str, w: &[u32]) -> u32 {
-    let r = eng(e, name, w);
-    let n = last_error(e);
-    error(e, n);
-    r
 }
 fn folder(e: &Engine) -> String {
     let _guard = engine_core::real_threads::kernel_guard(e);
@@ -337,6 +368,20 @@ fn module(e: &Engine, name: &str) -> u32 {
         return find("nt.dll").unwrap().base;
     }
     note(format!("no module {name}"));
+    0
+}
+/// The module that an address lies in; 0 without one.
+fn module_of(at: u32) -> u32 {
+    if let Some(m) = x86::module_at(at) {
+        return m.base;
+    }
+    // A function of Windows that this program answers itself lies in no DLL's code.
+    if x86::stub_at(at).is_some() {
+        return find("nt.dll").unwrap().base;
+    }
+    if memory::IMAGE.contains(&at) {
+        return memory::IMAGE.start;
+    }
     0
 }
 /// Loads a DLL unless it is there. One thread at a time, as under Windows' loader lock; the thread
@@ -476,15 +521,17 @@ fn list(e: &mut Engine, v: Vec<String>, to: u32, room: u32) -> u32 {
         .iter()
         .flat_map(|s| s.chars().map(|c| c as u8).chain([0]))
         .collect();
-    if b.len() + 1 > room as usize {
-        b.truncate(room as usize - 2);
-        b.push(0);
+    let room = room as usize;
+    let cut = b.len() + 1 > room;
+    if cut {
+        b.truncate(room.saturating_sub(2));
     }
     let n = b.len() as u32;
     b.push(0);
-    if n == 0 {
+    if cut || n == 0 {
         b.push(0);
     }
+    b.truncate(room);
     e.mem.write(to, &b);
     n
 }
@@ -506,6 +553,57 @@ fn code_changed(e: &mut Engine, at: u32, size: u32) {
     x86::take_patches_in(e, at..end);
 }
 
+/// `ReadProcessMemory` and `WriteProcessMemory`: all is copied and the number of bytes told, or
+/// nothing where a page is not there.
+fn copy(e: &mut Engine, from: u32, to: u32, n: u32, done: u32) -> u32 {
+    const PARTIAL_COPY: u32 = 299;
+    const NOACCESS: u32 = 998;
+    let there = |at: u32| {
+        let all = |last: u32| (at >> 12..=last >> 12).all(|page| memory::is_there(e, page << 12));
+        n == 0 || at.checked_add(n - 1).is_some_and(all)
+    };
+    let why = match (there(from), there(to)) {
+        (true, true) => 0,
+        (_, false) => NOACCESS,
+        (false, _) => PARTIAL_COPY,
+    };
+    let n = if why == 0 { n } else { 0 };
+    let b = x86::guest(e, from, n);
+    x86::set_guest(e, to, &b);
+    if done != 0 {
+        e.mem.set_u32(done, n);
+    }
+    if why != 0 {
+        error(e, why);
+    }
+    (why == 0) as u32
+}
+
+/// `MoveFileEx(from, to, flags)`. Without a new name the file goes at once, not when Windows starts
+/// again. No other thread sees the target gone in between.
+fn move_file(e: &mut Engine, w: &[u32]) -> u32 {
+    const REPLACE_EXISTING: u32 = 1;
+    const PATH_NOT_FOUND: u32 = 3;
+    const ALREADY_EXISTS: u32 = 183;
+    if w[0] == 0 {
+        error(e, PATH_NOT_FOUND);
+        return 0;
+    }
+    let _guard = engine_core::real_threads::kernel_guard(e);
+    if w[1] == 0 {
+        return eng(e, "DeleteFileA", &w[..1]);
+    }
+    let moved = eng(e, "MoveFileA", &w[..2]);
+    if moved != 0 || w[2] & REPLACE_EXISTING == 0 || last_error(e) != ALREADY_EXISTS {
+        return moved;
+    }
+    // The file to move is there, and it is another one.
+    if eng(e, "DeleteFileA", &w[1..2]) == 0 {
+        return 0;
+    }
+    eng(e, "MoveFileA", &w[..2])
+}
+
 fn handler(name: &str) -> Option<HostFn> {
     Some(match name {
         // --- nt.dll's own questions ---
@@ -522,6 +620,30 @@ fn handler(name: &str) -> Option<HostFn> {
                 0
             }
             n => eng(e, "Sleep", &[(n >= 80) as u32]),
+        },
+        // What wakes a thread that waits at an address: made once for each thread.
+        "hEvent" => |e, _| {
+            let was = last_error(e);
+            let event = eng(e, "CreateEventA", &[0, 0, 0, 0]);
+            error(e, was);
+            event
+        },
+        // Whether the event came in time.
+        "hWait" => |e, c| {
+            #[cfg(test)]
+            EVENT_WAITS.fetch_add(1, SeqCst);
+            let w = args(e, c, 2);
+            let came = eng(e, "WaitForSingleObject", &w) == 0;
+            #[cfg(test)]
+            if !came {
+                let then = TIME_UP.lock().unwrap().take();
+                then.into_iter().for_each(|then| then(e));
+            }
+            came as u32
+        },
+        "hSet" => |e, c| {
+            let w = args(e, c, 1);
+            eng(e, "SetEvent", &w)
         },
         "hTid" => |e, _| eng(e, "GetCurrentThreadId", &[]),
         "hSlot" => |e, _| e.thread_index() as u32,
@@ -604,13 +726,18 @@ fn handler(name: &str) -> Option<HostFn> {
             module(e, &t)
         },
         "GetModuleHandleExW" | "GetModuleHandleExA" => |e, c| {
+            const FROM_ADDRESS: u32 = 4;
             let (f, n, to) = (c.arg(e, 0), c.arg(e, 1), c.arg(e, 2));
-            let m = if f & 4 != 0 {
-                x86::module_at(n).map_or(0x0040_0000, |m| m.base)
+            if to == 0 {
+                error(e, INVALID_PARAMETER);
+                return 0;
+            }
+            let m = if n == 0 {
+                module(e, "")
+            } else if f & FROM_ADDRESS != 0 {
+                module_of(n)
             } else {
-                let t = if n == 0 {
-                    String::new()
-                } else if c.name.ends_with('W') {
+                let t = if c.name.ends_with('W') {
                     wide(e, n)
                 } else {
                     text(e, n)
@@ -618,6 +745,9 @@ fn handler(name: &str) -> Option<HostFn> {
                 module(e, &t)
             };
             e.mem.set_u32(to, m);
+            if m == 0 {
+                error(e, MOD_NOT_FOUND);
+            }
             (m != 0) as u32
         },
         "LoadLibraryA" | "LoadLibraryExA" => |e, c| {
@@ -642,18 +772,19 @@ fn handler(name: &str) -> Option<HostFn> {
         },
         "GetModuleFileNameA" | "GetModuleFileNameW" => |e, c| {
             let (m, to, room) = (c.arg(e, 0), c.arg(e, 1), c.arg(e, 2));
-            let t = match modules().find(|x| x.base == m) {
+            let module = modules().find(|x| x.base == m);
+            if module.is_none() && ![0, memory::IMAGE.start].contains(&m) {
+                error(e, MOD_NOT_FOUND);
+                return 0;
+            }
+            let t = match module {
                 Some(x86::Module {
                     file: Some(file), ..
                 }) => engine_core::exe::game_view(file),
                 Some(x) => format!("C:\\Windows\\SysWOW64\\{}", x.name),
                 None => format!("{}\\FalloutNV.exe", folder(e)),
             };
-            if c.name.ends_with('W') {
-                set_wide(e, to, room, &t)
-            } else {
-                set_text(e, to, room, &t)
-            }
+            set_cut(e, to, room, &t, c.name.ends_with('W'))
         },
         "GetSystemDirectoryA" | "GetWindowsDirectoryA" => |e, c| {
             let (to, n) = (c.arg(e, 0), c.arg(e, 1));
@@ -707,16 +838,16 @@ fn handler(name: &str) -> Option<HostFn> {
             1
         },
         "WriteProcessMemory" => |e, c| {
-            let (to, from, n) = (c.arg(e, 1), c.arg(e, 2), c.arg(e, 3));
-            let f = find("vcruntime140.dll").unwrap().exports["memcpy"];
-            let _ = run(e, f, &[to, from, n], 0, 0);
-            1
+            let (to, from, n, done) = (c.arg(e, 1), c.arg(e, 2), c.arg(e, 3), c.arg(e, 4));
+            let copied = copy(e, from, to, n, done);
+            if copied != 0 && n != 0 {
+                code_changed(e, to, n);
+            }
+            copied
         },
         "ReadProcessMemory" => |e, c| {
-            let (from, to, n) = (c.arg(e, 1), c.arg(e, 2), c.arg(e, 3));
-            let b = x86::guest(e, from, n);
-            e.mem.write(to, &b);
-            1
+            let (from, to, n, done) = (c.arg(e, 1), c.arg(e, 2), c.arg(e, 3), c.arg(e, 4));
+            copy(e, from, to, n, done)
         },
         "OutputDebugStringA" | "OutputDebugStringW" => |_, _| 0,
         "MessageBoxA" => |e, c| {
@@ -746,30 +877,24 @@ fn handler(name: &str) -> Option<HostFn> {
         // ---
         "CreateFileA" => |e, c| {
             let w = args(e, c, 7);
-            file(e, "CreateFileA", &w)
+            eng(e, "CreateFileA", &w)
         },
         "CreateFileW" => |e, c| {
             let w = args(e, c, 7);
-            let r = as_a(e, "CreateFileA", w, &[0]);
-            let n = last_error(e);
-            error(e, n);
-            r
+            as_a(e, "CreateFileA", w, &[0])
         },
         "CreateFile2" => |e, c| {
             let w = args(e, c, 5);
-            let r = as_a(
+            as_a(
                 e,
                 "CreateFileA",
                 vec![w[0], w[1], w[2], 0, w[3], 0x80, 0],
                 &[0],
-            );
-            let n = last_error(e);
-            error(e, n);
-            r
+            )
         },
         "ReadFile" | "WriteFile" => |e, c| {
             let w = args(e, c, 5);
-            file(
+            eng(
                 e,
                 if c.name == "ReadFile" {
                     "ReadFile"
@@ -826,7 +951,7 @@ fn handler(name: &str) -> Option<HostFn> {
         },
         "GetFileAttributesA" => |e, c| {
             let w = args(e, c, 1);
-            file(e, "GetFileAttributesA", &w)
+            eng(e, "GetFileAttributesA", &w)
         },
         "GetFileAttributesW" => |e, c| {
             let w = args(e, c, 1);
@@ -856,11 +981,11 @@ fn handler(name: &str) -> Option<HostFn> {
         },
         "FindFirstFileA" => |e, c| {
             let w = args(e, c, 2);
-            file(e, "FindFirstFileA", &w)
+            eng(e, "FindFirstFileA", &w)
         },
         "FindFirstFileExA" => |e, c| {
             let w = args(e, c, 3);
-            file(e, "FindFirstFileA", &[w[0], w[2]])
+            eng(e, "FindFirstFileA", &[w[0], w[2]])
         },
         "FindFirstFileW" | "FindFirstFileExW" => |e, c| {
             let (n, to) = (
@@ -870,8 +995,6 @@ fn handler(name: &str) -> Option<HostFn> {
             e.with_stack(0x140, |e, p| {
                 let p = p.addr();
                 let h = as_a(e, "FindFirstFileA", vec![n, p], &[0]);
-                let n = last_error(e);
-                error(e, n);
                 if h != u32::MAX {
                     find_w(e, p, to);
                 }
@@ -880,13 +1003,13 @@ fn handler(name: &str) -> Option<HostFn> {
         },
         "FindNextFileA" => |e, c| {
             let w = args(e, c, 2);
-            file(e, "FindNextFileA", &w)
+            eng(e, "FindNextFileA", &w)
         },
         "FindNextFileW" => |e, c| {
             let w = args(e, c, 2);
             e.with_stack(0x140, |e, p| {
                 let p = p.addr();
-                let h = file(e, "FindNextFileA", &[w[0], p]);
+                let h = eng(e, "FindNextFileA", &[w[0], p]);
                 if h != 0 {
                     find_w(e, p, w[1]);
                 }
@@ -904,18 +1027,12 @@ fn handler(name: &str) -> Option<HostFn> {
             as_a(e, a, w[..n].to_vec(), &[0])
         },
         "MoveFileExA" => |e, c| {
-            let w = args(e, c, 2);
-            if w[1] == 0 {
-                eng(e, "DeleteFileA", &w[..1])
-            } else {
-                eng(e, "DeleteFileA", &w[1..]);
-                file(e, "MoveFileA", &w)
-            }
+            let w = args(e, c, 3);
+            move_file(e, &w)
         },
         "MoveFileExW" => |e, c| {
-            let w = args(e, c, 2);
-            as_a(e, "DeleteFileA", vec![w[1]], &[0]);
-            as_a(e, "MoveFileA", w, &[0, 1])
+            let w = args(e, c, 3);
+            with_a(e, w, &[0, 1], move_file)
         },
         // The engine makes names full in its own drive, by rules measured on Windows. Another
         // drive's name goes the same way under that drive's letter; its current folder is its root.
@@ -961,10 +1078,7 @@ fn handler(name: &str) -> Option<HostFn> {
             } else {
                 eng(e, "GetFullPathNameA", &w)
             };
-            if n == 0 {
-                let failed = last_error(e);
-                error(e, failed);
-            } else if other && n < room {
+            if n != 0 && other && n < room {
                 e.mem.set_u8(to, theirs);
             }
             n
