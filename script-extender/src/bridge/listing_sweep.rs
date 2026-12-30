@@ -7,7 +7,6 @@ use super::listing::{read, KNOWN};
 use super::x86::Facts;
 use iced_x86::{Decoder, DecoderOptions, Mnemonic};
 use std::collections::HashSet;
-use std::string::String;
 
 const PREFIXES: [u8; 11] = [
     0x26, 0x2e, 0x36, 0x3e, 0x64, 0x65, 0x66, 0x67, 0xf0, 0xf2, 0xf3,
@@ -41,8 +40,9 @@ fn alone(code: &[u8]) -> Option<Vec<u8>> {
 /// Whether two lines are the same to [`Facts`], which goes through a listing line by line: in each
 /// place where a line can make a difference to it.
 fn alike(own: &str, theirs: &str) -> bool {
-    const AROUND: [(&[&str], &[&str]); 6] = [
+    const AROUND: [(&[&str], &[&str]); 7] = [
         (&[], &[]),
+        (&[], &["jmp DWORD PTR ds:0x12345678"]),
         (&[], &["mov eax,[ecx]", "mov eax,[edx]", "ret"]),
         (&["push ecx"], &["mov eax,[esp+0x4]", "ret 0x8"]),
         (&[], &["push ecx", "mov eax,[esp+0x4]", "ret"]),
@@ -171,7 +171,13 @@ fn every_opcode_is_written_alike_or_left_out() {
 fn opcodes_with_two_prefixes_are_written_alike_or_left_out() {
     let (mut chance, mut codes) = (Chance(3), HashSet::new());
     for (first, second) in PREFIXES.iter().flat_map(|&p| PREFIXES.map(|q| (p, q))) {
-        opcodes(&[first, second], 15, &mut chance, &mut codes);
+        // The one pair that is read, the compilers' filler `cs nop`, with every byte.
+        let step = if [first, second] == [0x66, 0x2e] {
+            1
+        } else {
+            15
+        };
+        opcodes(&[first, second], step, &mut chance, &mut codes);
     }
     let codes: Vec<Vec<u8>> = codes.into_iter().collect();
     compare(&codes);
