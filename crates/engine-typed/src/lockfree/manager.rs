@@ -4,7 +4,7 @@
 //! memory; a map's manager is the family's own, in the store ([`super::store`]).
 
 use super::layout::{InterfaceEntry, InterfaceManager, LockFreeMap, MapInterface, QueueInterface};
-use super::store::{alloc, construct_array, free, store, store_for, tag};
+use super::store::{alloc, construct_array, first_word, free, store, store_for, tag};
 use super::{
     field_ptr, FAMILY, OPERATOR_DELETE, SCOPE_BEGIN, SCOPE_CONTEXT, SCOPE_END, SCOPE_MODE,
     SOURCE_FILE,
@@ -132,7 +132,7 @@ pub fn construct(
 pub fn destroy(e: &mut Engine, this: Ptr<InterfaceManager>) {
     let s = store(e);
     let mut i = 0u32;
-    while i < s.get(e, this, InterfaceManager::max_threads) {
+    while i < first_word(e, s, this.addr()) {
         let entries = s.get(e, this, InterfaceManager::entries);
         let face = s.get(
             e,
@@ -169,7 +169,7 @@ pub fn delete(e: &mut Engine, this: Ptr<InterfaceManager>, flags: u32) -> Ptr<In
 pub fn destroy_counted(e: &mut Engine, this: Ptr<InterfaceManager>) {
     let s = store(e);
     let mut i = 0u32;
-    while i < s.get(e, this, InterfaceManager::max_threads) {
+    while i < first_word(e, s, this.addr()) {
         let entries = s.get(e, this, InterfaceManager::entries);
         let face = s.get(
             e,

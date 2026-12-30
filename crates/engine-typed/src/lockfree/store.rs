@@ -103,6 +103,30 @@ pub(crate) fn map_set<T: Word>(
     s.store(e, MAP_STUB.place(e, s, map.addr(), f.off), v.to_word())
 }
 
+/// The word at `at` of the family's own body, where the game asks `00559450` for it: that call on a
+/// guest word, a plain read (sequentially consistent, as [`Store::load_seq`]) of a moved one, whose
+/// address no plugin could read.
+#[inline(always)]
+pub(crate) fn first_word(e: &mut Engine, s: Store, at: u32) -> u32 {
+    if s.is_guest() {
+        crate::setting::first_word(e, at)
+    } else {
+        s.load_seq(e, at)
+    }
+}
+
+/// `word`, which the game keeps in a local and asks `00559450` for: `local` is that local, a word of
+/// the caller's frame.
+#[inline(always)]
+pub(crate) fn local_word(e: &mut Engine, s: Store, local: Ptr, word: u32) -> u32 {
+    if s.is_guest() {
+        e.mem.set_u32(local.addr(), word);
+        crate::setting::first_word(e, local.addr())
+    } else {
+        word
+    }
+}
+
 /// A call by address of `addr` that clears the word at `at` of the family's own object (a link's
 /// or a holder's constructor with null): by address on a guest word (the dual run then takes the
 /// guest word into the mirror), in place on a moved one.

@@ -63,10 +63,8 @@ const INLINED: &[u32] = &[
     0x0044_e010,
     0x0044_edb0,
     0x0044_ee20,
-    0x0044_f3e0,
     0x0052_9000,
     0x0053_7e90,
-    0x0055_9450,
     0x0066_65a0,
     0x006e_bde0,
     0x006e_cba0,
@@ -130,6 +128,8 @@ impl LockfreeCase for Diff {
         self.family(&lockfree::LOCKFREE)
             .family(&leaf::LEAVES)
             .ignore_calls(INLINED)
+            // The exe asks this for its own iterator and node pointers too.
+            .local_at(0x0055_9450, 0, 4)
             .max_calls(MAX_CALLS)
     }
 }
@@ -3828,34 +3828,6 @@ fn queue(e: &mut Engine, listed: u32, retired: u32, named: u32, batch: u32) -> Q
     }
 }
 
-/// [`INLINED`] less the queue's thread count (`0044f3e0`) and the leaf getter `00559450`, which the
-/// queue's typed code calls as functions.
-const QUEUE_INLINED: &[u32] = &[
-    0x0040_fbe0,
-    0x0044_b4b0,
-    0x0044_d7f0,
-    0x0044_ddc0,
-    0x0044_de20,
-    0x0044_de40,
-    0x0044_de80,
-    0x0044_dec0,
-    0x0044_df00,
-    0x0044_df20,
-    0x0044_dff0,
-    0x0044_e010,
-    0x0044_edb0,
-    0x0044_ee20,
-    0x0052_9000,
-    0x0053_7e90,
-    0x0066_65a0,
-    0x006e_bde0,
-    0x006e_cba0,
-    0x006e_cd40,
-    0x0072_6070,
-    0x0092_c870,
-    0x0096_a2d0,
-];
-
 /// [`INLINED`] less the count taken (`0092c870`), which [`holder::copy_pointer`] calls itself.
 const HOLDER_INLINED: &[u32] = &[
     0x0040_fbe0,
@@ -3872,10 +3844,8 @@ const HOLDER_INLINED: &[u32] = &[
     0x0044_e010,
     0x0044_edb0,
     0x0044_ee20,
-    0x0044_f3e0,
     0x0052_9000,
     0x0053_7e90,
-    0x0055_9450,
     0x0066_65a0,
     0x006e_bde0,
     0x006e_cba0,
@@ -3891,7 +3861,7 @@ trait QueueCases {
 impl QueueCases for Diff {
     fn queue_case(self) -> Diff {
         self.family(&lockfree::LOCKFREE)
-            .ignore_calls(QUEUE_INLINED)
+            .ignore_calls(INLINED)
             .max_calls(MAX_CALLS)
             .scope_local()
     }
