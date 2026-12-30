@@ -178,12 +178,12 @@ fn eng(e: &mut Engine, name: &str, words: &[u32]) -> u32 {
         .unwrap_or_else(|| panic!("the engine has no {name}"));
     engine_function(e, f, import(name), words).eax
 }
-/// The error the engine's last call on this thread left.
+/// A thread's last error is one for the game and the DLLs: the engine's.
 fn last_error(e: &mut Engine) -> u32 {
-    if e.real.is_some() {
-        return eng(e, "GetLastError", &[]);
-    }
-    e.kernel.last_error
+    eng(e, "GetLastError", &[])
+}
+pub fn error(e: &mut Engine, n: u32) {
+    eng(e, "SetLastError", &[n]);
 }
 /// Whether a `ShellExecuteA` opens a settings file, as nvse_stewie_tweaks does with its own when
 /// left Ctrl, Shift and S are held at the start. Anything else, a program above all, is the
@@ -223,17 +223,6 @@ fn as_a(e: &mut Engine, name: &str, mut w: Vec<u32>, at: &[usize]) -> u32 {
 }
 fn args(e: &Engine, c: &Call, n: u32) -> Vec<u32> {
     (0..n).map(|i| c.arg(e, i)).collect()
-}
-pub fn error(e: &mut Engine, n: u32) {
-    let f = find("nt.dll").unwrap().exports["SetLastError"];
-    let _ = run(e, f, &[n], 0, 0);
-}
-/// The engine's file functions leave their error in its own kernel; the DLLs ask nt.dll's.
-fn file(e: &mut Engine, name: &str, w: &[u32]) -> u32 {
-    let r = eng(e, name, w);
-    let n = last_error(e);
-    error(e, n);
-    r
 }
 fn folder(e: &Engine) -> String {
     let _guard = engine_core::real_threads::kernel_guard(e);
@@ -772,30 +761,24 @@ fn handler(name: &str) -> Option<HostFn> {
         // ---
         "CreateFileA" => |e, c| {
             let w = args(e, c, 7);
-            file(e, "CreateFileA", &w)
+            eng(e, "CreateFileA", &w)
         },
         "CreateFileW" => |e, c| {
             let w = args(e, c, 7);
-            let r = as_a(e, "CreateFileA", w, &[0]);
-            let n = last_error(e);
-            error(e, n);
-            r
+            as_a(e, "CreateFileA", w, &[0])
         },
         "CreateFile2" => |e, c| {
             let w = args(e, c, 5);
-            let r = as_a(
+            as_a(
                 e,
                 "CreateFileA",
                 vec![w[0], w[1], w[2], 0, w[3], 0x80, 0],
                 &[0],
-            );
-            let n = last_error(e);
-            error(e, n);
-            r
+            )
         },
         "ReadFile" | "WriteFile" => |e, c| {
             let w = args(e, c, 5);
-            file(
+            eng(
                 e,
                 if c.name == "ReadFile" {
                     "ReadFile"
@@ -852,7 +835,7 @@ fn handler(name: &str) -> Option<HostFn> {
         },
         "GetFileAttributesA" => |e, c| {
             let w = args(e, c, 1);
-            file(e, "GetFileAttributesA", &w)
+            eng(e, "GetFileAttributesA", &w)
         },
         "GetFileAttributesW" => |e, c| {
             let w = args(e, c, 1);
@@ -882,11 +865,11 @@ fn handler(name: &str) -> Option<HostFn> {
         },
         "FindFirstFileA" => |e, c| {
             let w = args(e, c, 2);
-            file(e, "FindFirstFileA", &w)
+            eng(e, "FindFirstFileA", &w)
         },
         "FindFirstFileExA" => |e, c| {
             let w = args(e, c, 3);
-            file(e, "FindFirstFileA", &[w[0], w[2]])
+            eng(e, "FindFirstFileA", &[w[0], w[2]])
         },
         "FindFirstFileW" | "FindFirstFileExW" => |e, c| {
             let (n, to) = (
@@ -896,8 +879,6 @@ fn handler(name: &str) -> Option<HostFn> {
             e.with_stack(0x140, |e, p| {
                 let p = p.addr();
                 let h = as_a(e, "FindFirstFileA", vec![n, p], &[0]);
-                let n = last_error(e);
-                error(e, n);
                 if h != u32::MAX {
                     find_w(e, p, to);
                 }
@@ -906,13 +887,13 @@ fn handler(name: &str) -> Option<HostFn> {
         },
         "FindNextFileA" => |e, c| {
             let w = args(e, c, 2);
-            file(e, "FindNextFileA", &w)
+            eng(e, "FindNextFileA", &w)
         },
         "FindNextFileW" => |e, c| {
             let w = args(e, c, 2);
             e.with_stack(0x140, |e, p| {
                 let p = p.addr();
-                let h = file(e, "FindNextFileA", &[w[0], p]);
+                let h = eng(e, "FindNextFileA", &[w[0], p]);
                 if h != 0 {
                     find_w(e, p, w[1]);
                 }
@@ -935,7 +916,7 @@ fn handler(name: &str) -> Option<HostFn> {
                 eng(e, "DeleteFileA", &w[..1])
             } else {
                 eng(e, "DeleteFileA", &w[1..]);
-                file(e, "MoveFileA", &w)
+                eng(e, "MoveFileA", &w)
             }
         },
         "MoveFileExW" => |e, c| {
@@ -987,10 +968,7 @@ fn handler(name: &str) -> Option<HostFn> {
             } else {
                 eng(e, "GetFullPathNameA", &w)
             };
-            if n == 0 {
-                let failed = last_error(e);
-                error(e, failed);
-            } else if other && n < room {
+            if n != 0 && other && n < room {
                 e.mem.set_u8(to, theirs);
             }
             n

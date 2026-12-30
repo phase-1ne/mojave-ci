@@ -106,10 +106,16 @@ fn made_code() -> Vec<u8> {
 fn engine(mut code: Vec<u8>) -> (Engine, Vec<Import>, &'static x86::Module) {
     let mut e = Engine::new();
     let mut table = engine_core::units::platform::imports();
-    // This one lies where it does in the game.
-    let input = table.iter().position(|i| i.1 == "DirectInput8Create");
-    let place = (x86::DIRECT_INPUT_PLACE - IMPORTS) / 4;
-    table.swap(input.expect("the engine's DirectInput"), place as usize);
+    // These lie where they do in the game.
+    for (name, place) in [
+        ("DirectInput8Create", x86::DIRECT_INPUT_PLACE),
+        ("GetLastError", 0x00fd_f094),
+        ("SetLastError", 0x00fd_f1dc),
+    ] {
+        let at = table.iter().position(|i| i.1 == name);
+        let place = (place - IMPORTS) / 4;
+        table.swap(at.expect("the engine's function"), place as usize);
+    }
     let imports: Vec<Import> = table
         .into_iter()
         .enumerate()
@@ -1752,6 +1758,38 @@ fn a_leaf_taken_back_on_the_way_answers_whole(e: &mut Engine) {
     }
 }
 
+/// The error that a file or folder call leaves is there for the DLL, whichever way the engine is
+/// called.
+fn a_failed_file_call_says_why(e: &mut Engine, path: &dyn Fn(&str) -> String) {
+    let last = |e: &mut Engine| run(e, nt("GetLastError"), &[]);
+    // One for the game and the DLLs.
+    let set = x86::import("SetLastError");
+    e.call(set, &[5]);
+    assert_eq!(last(e), 5, "the game's, to a DLL");
+    run(e, nt("SetLastError"), &[6]);
+    assert_eq!(e.call(x86::import("GetLastError"), &[]).eax, 6, "a DLL's");
+
+    let (not_found, exists) = (2, 183);
+    for wide in [false, true] {
+        let end = if wide { "W" } else { "A" };
+        let name = |e: &mut Engine, name: &str| {
+            let t = path(&format!("{end}-{name}"));
+            let unit = |b: u8| if wide { vec![b, 0] } else { vec![b] };
+            x86::put(e, &t.bytes().chain([0]).flat_map(unit).collect::<Vec<u8>>())
+        };
+        let call = |e: &mut Engine, what: &str, words: &[u32]| {
+            win::error(e, 7);
+            let done = windows(e, &format!("{what}{end}"), words);
+            (done, if done == 0 { last(e) } else { 0 })
+        };
+        let [folder, gone, other] = ["dir", "gone", "other"].map(|n| name(e, n));
+        assert_eq!(call(e, "CreateDirectory", &[folder, 0]), (1, 0));
+        assert_eq!(call(e, "CreateDirectory", &[folder, 0]), (0, exists));
+        assert_eq!(call(e, "DeleteFile", &[gone]), (0, not_found));
+        assert_eq!(call(e, "MoveFileEx", &[gone, other, 0]), (0, not_found));
+    }
+}
+
 /// What the game or a DLL writes in a run stays in the engine's memory: whoever asks for it by its
 /// name must hear of that, not of what lies on the disk. itr-nvse asks for a save's size so.
 fn a_dll_sees_the_files_of_this_run(e: &mut Engine) {
@@ -1818,6 +1856,8 @@ fn a_dll_sees_the_files_of_this_run(e: &mut Engine) {
     let gone = put(e, &path("other.fos"));
     assert_eq!(windows(e, "DeleteFileA", &[gone]), 1);
     assert_eq!(windows(e, "GetFileAttributesExA", &[gone, 0, to]), 0);
+
+    a_failed_file_call_says_why(e, &path);
 
     // A settings file: its sections and their lines, as they were written.
     std::fs::write(dir.join("set.ini"), b"[Old]\r\na=1\r\n").unwrap();

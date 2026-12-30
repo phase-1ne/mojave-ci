@@ -48,11 +48,11 @@ X void W InitializeSListHead(u32*h){h[0]=h[1]=0;} X void* W InterlockedFlushSLis
 X u32 W InterlockedIncrement(u32*p){return __sync_add_and_fetch(p,1);} X u32 W InterlockedDecrement(u32*p){return __sync_sub_and_fetch(p,1);} X u32 W InterlockedExchange(u32*p,u32 v){return SWAP(p,v);} X u32 W InterlockedCompareExchange(u32*p,u32 v,u32 c){return __sync_val_compare_and_swap(p,c,v);} X u32 W InterlockedExchangeAdd(u32*p,u32 v){return __sync_fetch_and_add(p,v);}
 X void W FlushProcessWriteBuffers(void){}
 // ---- thread storage and last error ----
-static u32 fls[256][512],err[256],fn=1; /* as many as THREADS in x86.rs */
-/* thread storage is the engine's own, through the exe's imports: game and plugins share the numbers */
+static u32 fls[256][512],fn=1; /* as many as THREADS in x86.rs */
+/* thread storage and the last error are the engine's own, through the exe's imports: game and plugins share them */
 X u32 W TlsAlloc(void){return (*(u32 (W**)(void))0xfdf048)();} X u32 W TlsFree(u32 i){return (*(u32 (W**)(u32))0xfdf050)(i);} X u32 W TlsGetValue(u32 i){return (*(u32 (W**)(u32))0xfdf044)(i);} X u32 W TlsSetValue(u32 i,u32 v){return (*(u32 (W**)(u32,u32))0xfdf04c)(i,v);}
 X u32 W FlsAlloc(void*cb){return __sync_fetch_and_add(&fn,1);} X u32 W FlsFree(u32 i){return 1;} X u32 W FlsGetValue(u32 i){return i<512?fls[hSlot()][i]:0;} X u32 W FlsGetValue2(u32 i){return FlsGetValue(i);} X u32 W FlsSetValue(u32 i,u32 v){if(i<512)fls[hSlot()][i]=v;return 1;}
-X u32 W GetLastError(void){return err[hSlot()];} X void W SetLastError(u32 v){err[hSlot()]=v;} X u32 W IsThreadAFiber(void){return 0;}
+X u32 W GetLastError(void){return (*(u32 (W**)(void))0xfdf094)();} X void W SetLastError(u32 v){(*(void (W**)(u32))0xfdf1dc)(v);} X u32 W IsThreadAFiber(void){return 0;}
 // ---- heap: size classes with free lists, under one lock that is never held across a call of the program ----
 static u32 *freel[128];static u8*cur;static u32 left,busy;
 static void hold(void){for(u32 n=0;SWAP(&busy,1);)nap(&n);} static void let(void){SWAP(&busy,0);}
