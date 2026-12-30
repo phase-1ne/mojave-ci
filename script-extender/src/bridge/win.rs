@@ -193,7 +193,15 @@ pub fn opens_settings(e: &Engine, verb: u32, file: u32) -> bool {
 }
 /// The words of a `W` call with the path at argument `i` turned to the engine's code page, given to
 /// the `A` function.
-fn as_a(e: &mut Engine, name: &str, mut w: Vec<u32>, at: &[usize]) -> u32 {
+fn as_a(e: &mut Engine, name: &str, w: Vec<u32>, at: &[usize]) -> u32 {
+    with_a(e, w, at, |e, w| eng(e, name, w))
+}
+fn with_a(
+    e: &mut Engine,
+    mut w: Vec<u32>,
+    at: &[usize],
+    f: impl FnOnce(&mut Engine, &[u32]) -> u32,
+) -> u32 {
     let t: Vec<Vec<u8>> = at
         .iter()
         .map(|&i| {
@@ -218,7 +226,7 @@ fn as_a(e: &mut Engine, name: &str, mut w: Vec<u32>, at: &[usize]) -> u32 {
                 q += t[k].len() as u32;
             }
         }
-        eng(e, name, &w)
+        f(e, &w)
     })
 }
 fn args(e: &Engine, c: &Call, n: u32) -> Vec<u32> {
@@ -519,6 +527,25 @@ fn copy(e: &mut Engine, from: u32, to: u32, n: u32, done: u32) -> u32 {
         error(e, why);
     }
     (why == 0) as u32
+}
+
+/// `MoveFileEx(from, to, flags)`. Without a new name the file goes at once, not when Windows starts
+/// again.
+fn move_file(e: &mut Engine, w: &[u32]) -> u32 {
+    const REPLACE_EXISTING: u32 = 1;
+    const ALREADY_EXISTS: u32 = 183;
+    if w[1] == 0 {
+        return eng(e, "DeleteFileA", &w[..1]);
+    }
+    let moved = eng(e, "MoveFileA", &w[..2]);
+    if moved != 0 || w[2] & REPLACE_EXISTING == 0 || last_error(e) != ALREADY_EXISTS {
+        return moved;
+    }
+    // The file to move is there, and it is another one.
+    if eng(e, "DeleteFileA", &w[1..2]) == 0 {
+        return 0;
+    }
+    eng(e, "MoveFileA", &w[..2])
 }
 
 fn handler(name: &str) -> Option<HostFn> {
@@ -911,18 +938,12 @@ fn handler(name: &str) -> Option<HostFn> {
             as_a(e, a, w[..n].to_vec(), &[0])
         },
         "MoveFileExA" => |e, c| {
-            let w = args(e, c, 2);
-            if w[1] == 0 {
-                eng(e, "DeleteFileA", &w[..1])
-            } else {
-                eng(e, "DeleteFileA", &w[1..]);
-                eng(e, "MoveFileA", &w)
-            }
+            let w = args(e, c, 3);
+            move_file(e, &w)
         },
         "MoveFileExW" => |e, c| {
-            let w = args(e, c, 2);
-            as_a(e, "DeleteFileA", vec![w[1]], &[0]);
-            as_a(e, "MoveFileA", w, &[0, 1])
+            let w = args(e, c, 3);
+            with_a(e, w, &[0, 1], move_file)
         },
         // The engine makes names full in its own drive, by rules measured on Windows. Another
         // drive's name goes the same way under that drive's letter; its current folder is its root.

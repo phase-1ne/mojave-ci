@@ -1759,7 +1759,7 @@ fn a_leaf_taken_back_on_the_way_answers_whole(e: &mut Engine) {
 }
 
 /// The error that a file or folder call leaves is there for the DLL, whichever way the engine is
-/// called.
+/// called, and `MoveFileEx` leaves alone what it may not replace.
 fn a_failed_file_call_says_why(e: &mut Engine, path: &dyn Fn(&str) -> String) {
     let last = |e: &mut Engine| run(e, nt("GetLastError"), &[]);
     // One for the game and the DLLs.
@@ -1782,11 +1782,32 @@ fn a_failed_file_call_says_why(e: &mut Engine, path: &dyn Fn(&str) -> String) {
             let done = windows(e, &format!("{what}{end}"), words);
             (done, if done == 0 { last(e) } else { 0 })
         };
-        let [folder, gone, other] = ["dir", "gone", "other"].map(|n| name(e, n));
+        // The number of bytes; none where there is no such file.
+        let size = |e: &mut Engine, at: u32| {
+            let to = x86::put(e, &[0; 64]);
+            let (there, _) = call(e, "GetFileAttributesEx", &[at, 0, to]);
+            (there != 0).then(|| e.mem.u32(to + 32))
+        };
+        let make = |e: &mut Engine, at: u32, n: u32| {
+            let (file, _) = call(e, "CreateFile", &[at, 0x4000_0000, 0, 0, 2, 0x80, 0]);
+            let (from, got) = (x86::put(e, &[1; 64]), x86::put(e, &[0; 4]));
+            assert_eq!(windows(e, "WriteFile", &[file, from, n, got, 0]), 1);
+            windows(e, "CloseHandle", &[file]);
+        };
+        let [folder, gone, a, b] = ["dir", "gone", "a", "b"].map(|n| name(e, n));
         assert_eq!(call(e, "CreateDirectory", &[folder, 0]), (1, 0));
         assert_eq!(call(e, "CreateDirectory", &[folder, 0]), (0, exists));
         assert_eq!(call(e, "DeleteFile", &[gone]), (0, not_found));
-        assert_eq!(call(e, "MoveFileEx", &[gone, other, 0]), (0, not_found));
+
+        make(e, a, 1);
+        make(e, b, 2);
+        assert_eq!(call(e, "MoveFileEx", &[gone, b, 1]), (0, not_found));
+        assert_eq!(call(e, "MoveFileEx", &[a, b, 0]), (0, exists));
+        assert_eq!(call(e, "MoveFileEx", &[b, b, 1]), (1, 0), "to itself");
+        assert_eq!([a, b].map(|at| size(e, at)), [Some(1), Some(2)]);
+        assert_eq!(call(e, "MoveFileEx", &[a, folder, 1]), (0, 5), "a folder");
+        assert_eq!(call(e, "MoveFileEx", &[a, b, 1]), (1, 0));
+        assert_eq!([a, b].map(|at| size(e, at)), [None, Some(1)]);
     }
 }
 
