@@ -281,6 +281,36 @@ pub fn parse_switch(spec: Option<&str>, families: &[&Family]) -> Result<Vec<Mode
     Ok(modes)
 }
 
+/// Whether 32-bit plugins run in this process. Settled before the first engine: an object cannot go
+/// back to the game's memory once a plugin may have read the poison left in its place.
+static PLUGINS: OnceLock<bool> = OnceLock::new();
+
+/// Says, before the first [`Engine::new`], that 32-bit plugins will run in this process. The game's
+/// objects then stay where the plugins read them, at their offsets (Stewie's Tweaks a lock-free map's
+/// buckets at +0xc): every stage-2 form is refused.
+pub fn keep_objects_for_plugins() {
+    let plugins = *PLUGINS.get_or_init(|| true);
+    assert!(
+        plugins,
+        "an engine was made before the plugins were announced"
+    );
+}
+
+/// Refuses `spec` where it moves objects that plugins read.
+fn check_for_plugins(spec: Option<&str>, families: &[&Family]) -> Result<(), String> {
+    let modes = parse_switch(spec, families)?;
+    for (family, mode) in families.iter().zip(modes) {
+        if matches!(mode, Mode::Dual | Mode::Moved | Mode::Freed) {
+            return Err(format!(
+                "family `{}` can't leave the game's memory while script extender plugins run: they \
+                 read its objects there",
+                family.name
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// The addresses of the game's code (`.text`).
 const GAME_CODE: std::ops::Range<u32> = 0x0040_1000..0x00fd_f000;
 
@@ -692,7 +722,11 @@ pub fn apply(e: &mut Engine) {
     let compared = COMPARED_RUN_VARIABLES
         .iter()
         .any(|name| std::env::var_os(name).is_some());
-    apply_families(e, &families, switch_for(switch_text(), compared));
+    let spec = switch_for(switch_text(), compared);
+    if *PLUGINS.get_or_init(|| false) {
+        check_for_plugins(spec, &families).unwrap_or_else(|why| panic!("NV_TYPED: {why}"));
+    }
+    apply_families(e, &families, spec);
 }
 
 /// The dual run's line for the status line and the run's end: for each family in its dual run on
@@ -1543,6 +1577,69 @@ mod tests {
         // With no table only the words stand.
         assert_eq!(parse_switch(Some("off,all"), &[]), Ok(vec![]));
         assert!(parse_switch(Some("leaf"), &[]).is_err());
+    }
+
+    #[test]
+    fn with_plugins_objects_stay() {
+        let table: &[&Family] = &[&STAND_IN, &PAST_GATE];
+        let check = |spec| check_for_plugins(spec, table);
+        for spec in [None, Some("stand_in"), Some("stand_in:moved,stand_in:off")] {
+            assert_eq!(check(spec), Ok(()), "{spec:?}");
+        }
+        for spec in ["stand_in:dual", "stand_in:moved", "stand_in:freed"] {
+            let why = check(Some(spec)).unwrap_err();
+            assert!(why.contains("`stand_in` can't leave"), "{why}");
+        }
+    }
+
+    /// The boundary holds before the first engine is made, so in processes of its own.
+    #[test]
+    fn the_plugins_are_announced_before_the_first_engine() {
+        for (switch, made) in [
+            ("", true),
+            ("stand_in", true),
+            ("stand_in:freed", false),
+            ("stand_in:dual", false),
+        ] {
+            let out =
+                std::process::Command::new(std::env::current_exe().expect("this test binary"))
+                    .args([
+                        "--ignored",
+                        "--exact",
+                        "--nocapture",
+                        "typed::tests::child_announces_plugins",
+                    ])
+                    .env("NV_TYPED", switch)
+                    .output()
+                    .expect("the child runs");
+            let text = String::from_utf8_lossy(&out.stdout) + String::from_utf8_lossy(&out.stderr);
+            assert_eq!(out.status.success(), made, "{switch}: {text}");
+            let line = if made {
+                "1 passed"
+            } else {
+                "`stand_in` can't leave"
+            };
+            assert!(text.contains(line), "{switch}: {text}");
+        }
+    }
+
+    /// Run only by [`the_plugins_are_announced_before_the_first_engine`].
+    #[test]
+    #[ignore]
+    fn child_announces_plugins() {
+        provide(&STAND_IN);
+        keep_objects_for_plugins();
+        let e = Engine::new();
+        assert!(matches!(e.typed_store(FAMILY), moved::Store::Guest));
+        // Said again: nothing to change.
+        keep_objects_for_plugins();
+    }
+
+    #[test]
+    #[should_panic(expected = "before the plugins were announced")]
+    fn plugins_announced_after_an_engine_stop_the_run() {
+        let _ = Engine::new();
+        keep_objects_for_plugins();
     }
 
     /// Test builds tie the address to the family: what is registered over an address clears the
