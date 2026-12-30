@@ -2081,7 +2081,7 @@ fn a_thread_behind_the_others_displaces_what_stands_there_now() {
     assert!(!child.is_replaced(AT));
 }
 
-/// One thread replaces a function and puts it back while three others call it.
+/// One thread replaces a function and puts it back, again and again, while three others call it.
 #[test]
 fn replacements_during_calls_reach_every_thread() {
     const AT: u32 = 0x0068_15c0;
@@ -2107,6 +2107,8 @@ fn replacements_during_calls_reach_every_thread() {
                 c.put_back(AT, own);
                 assert_eq!(c.call(AT, &[11]).eax, 11, "{n}");
             }
+            // The last one stays, for the callers to meet.
+            c.displace(AT, |_, _| 7u32.into_ret()).unwrap();
         });
         for i in 1..4 {
             s.spawn(move || {
@@ -2115,8 +2117,8 @@ fn replacements_during_calls_reach_every_thread() {
                     let got = c.call(AT, &[11]).eax;
                     assert!(got == 7 || got == 11, "{got}");
                 }
-                assert_eq!(c.call(AT, &[11]).eax, 11);
-                assert!(!c.is_replaced(AT));
+                assert_eq!(c.call(AT, &[11]).eax, 7);
+                assert!(c.is_replaced(AT));
             });
         }
     });

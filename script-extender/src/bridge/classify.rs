@@ -233,6 +233,7 @@ impl Run {
                 self.frame.insert(o, w);
             }
             Some(_) => return None,
+            None if at.of_the_stack() => return None,
             None => self.touched.push(Access::Write(at, w)),
         }
         Some(())
@@ -483,7 +484,7 @@ mod tests {
         assert_eq!(classify(&itself, &[0x90; 32]), Hook, "no end");
     }
 
-    /// `[esp + eax * 4]` can be any word of the frame, also one written just before.
+    /// `[esp + edx * 4]` can be any word of the frame, also one written just before.
     #[test]
     fn an_unknown_place_in_the_stack_is_a_hook() {
         // The word pushed before the read is ECX in one and EDX in the other.
@@ -494,6 +495,14 @@ mod tests {
         let after = [0x89, 0x44, 0x94, 4, 0x8b, 0x44, 0x24, 4, 0xc3];
         let before = [0x8b, 0x4c, 0x24, 4, 0x89, 0x44, 0x94, 4, 0x89, 0xc8, 0xc3];
         assert_eq!(classify(&after, &before), Hook);
+        // A push where ESP itself is unknown: the word popped may be the other one.
+        let popped = [
+            0x51, 0x2b, 0xe0, 0x52, 0x03, 0xe0, 0x83, 0xc4, 4, 0x58, 0xc3,
+        ];
+        let first = [
+            0x51, 0x2b, 0xe0, 0x52, 0x03, 0xe0, 0x83, 0xc4, 8, 0x8b, 0xc1, 0xc3,
+        ];
+        assert_eq!(classify(&popped, &first), Hook);
     }
 
     /// A patch is looked at after each write, so half of one is seen too.
