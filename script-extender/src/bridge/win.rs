@@ -506,6 +506,32 @@ fn code_changed(e: &mut Engine, at: u32, size: u32) {
     x86::take_patches_in(e, at..end);
 }
 
+/// `ReadProcessMemory` and `WriteProcessMemory`: all is copied and the number of bytes told, or
+/// nothing where a page is not there.
+fn copy(e: &mut Engine, from: u32, to: u32, n: u32, done: u32) -> u32 {
+    const PARTIAL_COPY: u32 = 299;
+    const NOACCESS: u32 = 998;
+    let there = |at: u32| {
+        let all = |last: u32| (at >> 12..=last >> 12).all(|page| memory::is_there(e, page << 12));
+        n == 0 || at.checked_add(n - 1).is_some_and(all)
+    };
+    let why = match (there(from), there(to)) {
+        (true, true) => 0,
+        (_, false) => NOACCESS,
+        (false, _) => PARTIAL_COPY,
+    };
+    let n = if why == 0 { n } else { 0 };
+    let b = x86::guest(e, from, n);
+    x86::set_guest(e, to, &b);
+    if done != 0 {
+        e.mem.set_u32(done, n);
+    }
+    if why != 0 {
+        error(e, why);
+    }
+    (why == 0) as u32
+}
+
 fn handler(name: &str) -> Option<HostFn> {
     Some(match name {
         // --- nt.dll's own questions ---
@@ -707,16 +733,16 @@ fn handler(name: &str) -> Option<HostFn> {
             1
         },
         "WriteProcessMemory" => |e, c| {
-            let (to, from, n) = (c.arg(e, 1), c.arg(e, 2), c.arg(e, 3));
-            let f = find("vcruntime140.dll").unwrap().exports["memcpy"];
-            let _ = run(e, f, &[to, from, n], 0, 0);
-            1
+            let (to, from, n, done) = (c.arg(e, 1), c.arg(e, 2), c.arg(e, 3), c.arg(e, 4));
+            let copied = copy(e, from, to, n, done);
+            if copied != 0 {
+                code_changed(e, to, n);
+            }
+            copied
         },
         "ReadProcessMemory" => |e, c| {
-            let (from, to, n) = (c.arg(e, 1), c.arg(e, 2), c.arg(e, 3));
-            let b = x86::guest(e, from, n);
-            e.mem.write(to, &b);
-            1
+            let (from, to, n, done) = (c.arg(e, 1), c.arg(e, 2), c.arg(e, 3), c.arg(e, 4));
+            copy(e, from, to, n, done)
         },
         "OutputDebugStringA" | "OutputDebugStringW" => |_, _| 0,
         "MessageBoxA" => |e, c| {

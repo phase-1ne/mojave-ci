@@ -185,7 +185,7 @@ fn allocation(e: &Engine, at: u32) -> (Range<u32>, Held) {
 }
 
 /// The game's code is there without being the engine's memory.
-fn is_there(e: &Engine, page: u32) -> bool {
+pub fn is_there(e: &Engine, page: u32) -> bool {
     TEXT.contains(&page) || e.mem.is_mapped(page)
 }
 

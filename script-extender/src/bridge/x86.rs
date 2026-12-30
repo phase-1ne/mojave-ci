@@ -137,10 +137,8 @@ pub struct State {
     /// By address and the number of words the engine gave: where the code leaves `this` open, that
     /// number decides.
     convs: HashMap<(u32, Option<u32>), Conv>,
-    /// Game functions registered to run as x86, each with the engine's own version, and the ones
-    /// only x86 code runs as x86.
+    /// Game functions registered to run as x86, each with the engine's own version.
     routed: HashMap<u32, Option<Displaced>>,
-    inner: BTreeSet<u32>,
     entries: u32,
 }
 static FIXED: OnceLock<Fixed> = OnceLock::new();
@@ -361,7 +359,6 @@ pub fn start(e: &mut Engine, code: Vec<u8>, exe: &[u8], lister: Lister) {
         tls: vec![],
         convs: HashMap::new(),
         routed: HashMap::new(),
-        inner: BTreeSet::new(),
         entries: 1,
     }));
     for p in TEXT.start >> 12..TEXT.end >> 12 {
@@ -490,12 +487,38 @@ pub fn bytes(at: u32, n: usize) -> &'static [u8] {
 pub fn is_code(v: u32) -> bool {
     modules().any(|m| m.code.iter().any(|r| r.contains(&v))) || TEXT.contains(&v)
 }
+/// `n` bytes from `at` in up to three pieces: before the game's code, in it (`true`) and behind it.
+/// The code is not the engine's memory.
+fn pieces(at: u32, n: u32) -> impl Iterator<Item = (u32, u32, bool)> {
+    let end = at as u64 + n as u64;
+    let cut = move |c: u32| (c as u64).clamp(at as u64, end);
+    let cuts = [at as u64, cut(TEXT.start), cut(TEXT.end), end];
+    (0..3)
+        .map(move |i| (cuts[i] as u32, (cuts[i + 1] - cuts[i]) as u32, i == 1))
+        .filter(|&(_, n, _)| n != 0)
+}
 pub fn guest(e: &Engine, at: u32, n: u32) -> Vec<u8> {
-    if TEXT.contains(&at) {
-        let i = (at - TEXT.start) as usize;
-        bytes(at, (n as usize).min((TEXT.end - TEXT.start) as usize - i)).to_vec()
-    } else {
-        e.mem.bytes(at, n)
+    let piece = |(at, n, code)| match code {
+        true => bytes(at, n as usize).to_vec(),
+        false => e.mem.bytes(at, n),
+    };
+    pieces(at, n).flat_map(piece).collect()
+}
+pub fn set_guest(e: &Engine, at: u32, b: &[u8]) {
+    let mut left = b;
+    for (at, n, code) in pieces(at, b.len() as u32) {
+        let (now, later) = left.split_at(n as usize);
+        left = later;
+        if code {
+            // A page with translated code may not be written: the fault tells `jit::wrote`.
+            unsafe {
+                jit::base()
+                    .add(at as usize)
+                    .copy_from(now.as_ptr(), now.len())
+            };
+        } else {
+            e.mem.write(at, now);
+        }
     }
 }
 
@@ -1120,27 +1143,35 @@ fn takes_float(back: u32) -> bool {
 }
 
 // ---- game functions as x86 ----
-fn set_allowed(at: u32, end: u32, yes: bool) {
-    for m in &fixed().runs[(at - TEXT.start) as usize..(end - TEXT.start) as usize] {
-        m.store(yes.into(), Relaxed);
-    }
+/// In [`Fixed::runs`]: x86 code runs this byte's function as it stands, because of a hook in it, or
+/// with and without one. A hook taken back leaves the first mark inside the function, where a
+/// thread may still be, and not on its first byte, where a call comes in.
+const HOOKED: u8 = 1;
+const ANYWAY: u8 = 2;
+fn marks(at: u32, end: u32) -> &'static [AtomicU8] {
+    &fixed().runs[(at - TEXT.start) as usize..(end - TEXT.start) as usize]
+}
+fn runs_anyway(s: u32) -> bool {
+    marks(s, s + 1)[0].load(Acquire) & ANYWAY != 0
 }
 impl State {
-    fn allow(&mut self, at: u32, end: u32) {
-        set_allowed(at, end, true);
+    fn allow(&mut self, at: u32, end: u32, why: u8) {
         self.jit.forget(at, end);
+        // The first byte last: who sees its mark without the lock finds the way in free.
+        for m in marks(at, end).iter().rev() {
+            m.fetch_or(why, Release);
+        }
     }
     /// Lets x86 code run the original code of the function that starts at `s`.
     fn original(&mut self, s: u32) -> u32 {
         let end = end_of(s);
-        self.inner.insert(s);
-        self.allow(s, end);
+        self.allow(s, end, ANYWAY);
         end
     }
 }
-/// Lets x86 code run this function's original code.
+/// Lets x86 code run this function's original code, also once a hook in it is taken back.
 pub fn original(s: u32) {
-    if !allowed(s) {
+    if !runs_anyway(s) {
         state().original(s);
     }
 }
@@ -1219,7 +1250,7 @@ impl State {
                             place(s)
                         ));
                     }
-                    self.allow(s, end);
+                    self.allow(s, end, HOOKED);
                     self.routed.insert(s, e.displace(s, entry_any));
                 }
                 // It runs as it stands.
@@ -1229,11 +1260,9 @@ impl State {
                     if let Some(Some(own)) = self.routed.get(&s) {
                         e.put_back(s, *own);
                         self.routed.remove(&s);
-                        // For x86 callers too, unless they ran the original's code before the hook.
-                        if !self.inner.contains(&s) {
-                            set_allowed(s, end, false);
-                            self.jit.forget(s, end);
-                        }
+                        // For x86 callers too, unless they run the original's code anyway.
+                        marks(s, s + 1)[0].fetch_and(!HOOKED, Relaxed);
+                        self.jit.forget(s, s + 1);
                     }
                     if original != now && e.is_registered(s) && !self.routed.contains_key(&s) {
                         note(format!(
@@ -1361,8 +1390,11 @@ fn entry_new(e: &mut Engine, at: u32, n: u32) -> &'static Entry {
             edx: false,
         }
     };
-    let leaf = quick == 0 && !r && jit::is_leaf(at, false);
-    let fp = !leaf && quick == 0 && !r && jit::is_leaf(at, true);
+    let leaf = quick == 0 && !r && jit::is_leaf(at, true);
+    // A hook without the FPU can be taken back before the call arrives, and what it replaced may
+    // answer with a number.
+    let number = k.float != Some(false) && s.routed.contains_key(&at);
+    let fp = leaf && (number || !jit::is_leaf(at, false));
     let f = fixed();
     let index = unsafe { &*f.index.add(at as usize) };
     let first = index.load(Relaxed);
@@ -1373,7 +1405,7 @@ fn entry_new(e: &mut Engine, at: u32, n: u32) -> &'static Entry {
         off,
         k,
         quick,
-        leaf: leaf || fp,
+        leaf,
         fp,
         raw: r,
         row: owner(at),
@@ -1445,6 +1477,10 @@ pub fn entry_any(e: &mut Engine, words: &[u32]) -> Ret {
     if counts::on() {
         counts::add(e.thread_index(), x.row, Work::Calls, 1);
     }
+    enter(e, at, words, x)
+}
+#[inline(always)]
+fn enter(e: &mut Engine, at: u32, words: &[u32], x: &Entry) -> Ret {
     match x.quick {
         0 => {}
         1 => {
@@ -1558,6 +1594,9 @@ pub fn entry_any(e: &mut Engine, words: &[u32]) -> Ret {
             if x.fp {
                 let r = jit::leaf_fp(TEBS + 0x2000 * t as u32, at, sp, ecx, edx);
                 (c.esp, c.engine) = old;
+                if c.thrown != 0 {
+                    rethrow(c);
+                }
                 return Ret {
                     eax: r as u32,
                     edx: (r >> 32) as u32,
@@ -1566,6 +1605,9 @@ pub fn entry_any(e: &mut Engine, words: &[u32]) -> Ret {
             }
             let r = jit::leaf(TEBS + 0x2000 * t as u32, at, sp, ecx, edx);
             (c.esp, c.engine) = old;
+            if c.thrown != 0 {
+                rethrow(c);
+            }
             return Ret {
                 eax: r as u32,
                 edx: (r >> 32) as u32,
@@ -1588,6 +1630,20 @@ fn slot(e: &Engine) -> usize {
     let k = e.thread_index();
     assert!((k as u32) < THREADS, "a stack for thread {k}");
     k
+}
+/// [`entry_any`], with `between` after it has looked at the function and before it calls it: what
+/// another thread may do there.
+#[cfg(test)]
+pub fn entry_with(
+    e: &mut Engine,
+    at: u32,
+    words: &[u32],
+    between: impl FnOnce(&mut Engine),
+) -> Ret {
+    take_patches(e);
+    let x = entry(e, at, words.len() as u32);
+    between(e);
+    enter(e, at, words, x)
 }
 /// Runs x86 code at `at` until it returns.
 pub fn run(e: &mut Engine, at: u32, args: &[u32], ecx: u32, edx: u32) -> Result<Ret, String> {
@@ -1650,10 +1706,7 @@ pub fn run(e: &mut Engine, at: u32, args: &[u32], ecx: u32, edx: u32) -> Result<
     x.engine = old_e;
     if threw {
         e.mem.set_u32(fs, seh);
-        let b = unsafe {
-            Box::from_raw(std::mem::take(&mut x.thrown) as *mut Box<dyn std::any::Any + Send>)
-        };
-        std::panic::resume_unwind(*b);
+        rethrow(x);
     }
     if e.mem.u32(fs) != seh {
         note(format!("{}: left its exception frame", place(at)));
@@ -1841,6 +1894,13 @@ fn cross_engine(e: &mut Engine, x: &mut Ctx, s: &Site) -> bool {
     }
     float
 }
+/// Goes on with what [`threw`] kept.
+#[cold]
+#[inline(never)]
+fn rethrow(x: &mut Ctx) -> ! {
+    let b = std::mem::take(&mut x.thrown) as *mut Box<dyn std::any::Any + Send>;
+    std::panic::resume_unwind(*unsafe { Box::from_raw(b) })
+}
 /// Nothing stands at `eip` yet: a translation or a crossing is put there.
 pub unsafe extern "sysv64" fn miss(x: *mut Ctx) -> u32 {
     let x = unsafe { &mut *x };
@@ -1867,10 +1927,6 @@ pub unsafe extern "sysv64" fn miss(x: *mut Ctx) -> u32 {
 }
 fn site(at: u32, what: What, known: bool) -> u64 {
     Box::leak(Box::new(Site { at, what, known })) as *const Site as u64
-}
-fn range_of(eip: u32) -> std::ops::Range<u32> {
-    let s = start_of(eip);
-    s..end_of(s)
 }
 impl State {
     fn cross_at(&mut self, at: u32, what: What) {
@@ -1911,10 +1967,10 @@ impl State {
             return;
         }
         if TEXT.contains(&eip) {
-            if allowed(eip) {
-                return self.translate(e, eip, range_of(eip));
-            }
             let s = start_of(eip);
+            if allowed(eip) {
+                return self.translate(e, eip, s..end_of(s));
+            }
             let k = if eip == s && e.is_registered(eip) {
                 Some(self.conv(e, eip, None))
             } else {
@@ -1938,7 +1994,7 @@ impl State {
                 // convention): the original code runs.
                 _ => {
                     let end = end_of(s);
-                    if eip >= end || self.inner.contains(&s) {
+                    if eip >= end || runs_anyway(s) {
                         panic!("no code at {} from {}", place(eip), place(back));
                     }
                     note(format!(

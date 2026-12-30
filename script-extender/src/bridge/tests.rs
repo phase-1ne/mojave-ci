@@ -92,6 +92,9 @@ fn made_code() -> Vec<u8> {
     }
     let i = (ITSELF - x86::TEXT.start) as usize;
     code[i..i + ITSELF_CODE.len()].copy_from_slice(&ITSELF_CODE);
+    // `fld1; ret`
+    let i = (NUMBER_LEAF - x86::TEXT.start) as usize;
+    code[i..i + 3].copy_from_slice(&[0xd9, 0xe8, 0xc3]);
     // The original's own bytes: `jmp [00fdf02c]`.
     let i = (x86::DIRECT_INPUT_THUNK - x86::TEXT.start) as usize;
     code[i..i + 6].copy_from_slice(&[0xff, 0x25, 0x2c, 0xf0, 0xfd, 0]);
@@ -117,7 +120,7 @@ fn engine(mut code: Vec<u8>) -> (Engine, Vec<Import>, &'static x86::Module) {
         })
         .collect();
     e.mem.map(IMPORTS, 0x2000);
-    e.mem.map(x86::TEXT.start, x86::TEXT.end - x86::TEXT.start);
+    // As in the game: its code is there, but not as the engine's memory.
     e.register_imports(&imports);
     e.start_real_clock();
     engine_core::real_threads::start(&mut e).expect("real threads");
@@ -171,6 +174,10 @@ const FIRSTS: u32 = WORDS + 0x100;
 const LIST: u32 = WORDS + 0x140;
 const SHARED: u32 = WORDS + 0x180;
 const SHARED_BY: u32 = WORDS + 0x1c0;
+const SET_UP: u32 = WORDS + 0x200;
+const SET_UPS: u32 = WORDS + 0x240;
+/// Two words for each thread.
+const ANSWERS: u32 = WORDS + 0x280;
 
 /// What thread `n` last wrote into its changed function.
 static WROTE: [AtomicU32; THREADS as usize] = [const { AtomicU32::new(0) }; THREADS as usize];
@@ -213,6 +220,20 @@ fn worker(e: &mut Engine, _: &[u32]) -> Ret {
     .map(nt);
     run(e, nt("InitOnceExecuteOnce"), &[FIRST, ONCE, FIRSTS, 0]);
     assert_eq!(e.mem.u32(FIRSTS), 1, "whoever comes back finds it done");
+    // The same in two calls. The first set-up fails, so one of those who wait gets a second go.
+    let (mine, word) = (ANSWERS + 8 * n, ANSWERS + 8 * n + 4);
+    let begin = nt("InitOnceBeginInitialize");
+    while {
+        assert_eq!(run(e, begin, &[SET_UP, 0, mine, word]), 1);
+        e.mem.u32(mine) != 0
+    } {
+        let goes = e.mem.u32(SET_UPS) + 1;
+        std::thread::yield_now();
+        e.mem.set_u32(SET_UPS, goes);
+        let how = if goes == 1 { [4, 0] } else { [0, 0x1230] };
+        assert_eq!(run(e, nt("InitOnceComplete"), &[SET_UP, how[0], how[1]]), 1);
+    }
+    assert_eq!([word, SET_UPS].map(|at| e.mem.u32(at)), [0x1230, 2]);
     let push = nt("InterlockedPushEntrySList");
     for k in 0..TURNS {
         run(e, add, &[COUNT]);
@@ -313,12 +334,14 @@ fn the_mods_code_runs_on_several_threads_at_once() {
     let e = &mut e;
     a_speedup_leaves_the_engine_s_function_in_place(e);
     assert_eq!(methods_get_their_words(e), METHODS.len());
+    a_hook_taken_back_meanwhile_leaves_the_engine_s_function(e);
     each_caller_s_count_counts_for_itself(e);
     an_untouched_import_place_leads_to_the_engine(e);
     a_plugin_s_function_in_the_import_place_is_called(e);
     a_search_for_memory_below_the_game_finds_it(e, helper);
     released_memory_is_given_again(e);
     code_changed_before_a_flush_runs_as_it_is(e);
+    one_time_set_up_answers_as_documented(e);
     a_path_that_is_full_comes_back(e);
     a_call_that_is_not_provided_fails_as_documented(e, helper);
     a_thread_ends_itself(e, &imports);
@@ -326,6 +349,7 @@ fn the_mods_code_runs_on_several_threads_at_once() {
     let numbers = catch_unwind(AssertUnwindSafe(|| numbers_reach_the_x86_code(e)));
     let files = catch_unwind(AssertUnwindSafe(|| a_dll_sees_the_files_of_this_run(e)));
     assert!(numbers.is_ok() && files.is_ok(), "see above");
+    a_leaf_taken_back_on_the_way_answers_whole(e);
     a_mapping_leaves_the_file_where_it_stands(e);
     // The keys are the engine's to answer: Tab, left Ctrl, S and either Shift, by virtual key and
     // scan code. What the game polled, which a DLL may have changed, is not asked.
@@ -435,7 +459,7 @@ fn the_mods_code_runs_on_several_threads_at_once() {
     let answer = run(e, nt("GetACP"), &[]);
     let mut jump = vec![0xe9];
     jump.extend((nt("GetACP").wrapping_sub(CHANGED[0] + 5)).to_le_bytes());
-    e.mem.write(CHANGED[0], &jump);
+    x86::set_guest(e, CHANGED[0], &jump);
     x86::take_patches(e);
     assert_eq!(x86::owner(CHANGED[0]), counts::row(sleep));
     assert_eq!(e.call(CHANGED[0], &[]).eax, answer, "the changed function");
@@ -604,8 +628,8 @@ fn methods_get_their_words(e: &mut Engine) -> usize {
         }
         let mut jump = vec![0xe9];
         jump.extend(hook.wrapping_sub(at + 5).to_le_bytes());
-        let code: Vec<u8> = (0..5).map(|i| e.mem.u8(at + i)).collect();
-        e.mem.write(at, &jump);
+        let code = x86::guest(e, at, 5);
+        x86::set_guest(e, at, &jump);
         x86::take_patches(e);
         for last in [0, 0x3333_0000] {
             let words = &calls(last)[usize::from(!this)..];
@@ -618,7 +642,7 @@ fn methods_get_their_words(e: &mut Engine) -> usize {
             }
         }
         // The hook taken back: x86 code reaches the engine's function again, not the original's.
-        e.mem.write(at, &code);
+        x86::set_guest(e, at, &code);
         x86::take_patches(e);
         GIVEN.lock().unwrap().clear();
         let words = calls(0x4444_0000);
@@ -630,6 +654,55 @@ fn methods_get_their_words(e: &mut Engine) -> usize {
     }
     assert!(wrong.is_empty(), "wrong words:\n{}", wrong.join("\n"));
     crossed
+}
+
+/// Takes the change in the first of [`METHODS`] back while its x86 code waits for this call.
+fn take_back(e: &mut Engine, _: &[u32]) -> Ret {
+    x86::set_guest(e, METHODS[0].0 + 4, &METHOD_KEEPS_THIS);
+    x86::take_patches(e);
+    Ret::default()
+}
+/// `mov [ebp-4], ecx`, the second instruction after the frame in [`made_code`].
+const METHOD_KEEPS_THIS: [u8; 3] = [0x89, 0x4d, 0xfc];
+/// After [`methods_get_their_words`], whose callers it uses. A thread goes back into the middle of
+/// a function whose change is gone by then: it ends there, and the next call from x86 code reaches
+/// the engine's function. Where the original code is wanted anyway, asking for it while the change
+/// stands counts afterwards too.
+fn a_hook_taken_back_meanwhile_leaves_the_engine_s_function(e: &mut Engine) {
+    let caller = |n: u32| METHOD_CODE + 0x100 + 0x80 * n;
+    let words = [0x1111, 0x2222];
+    let given = |e: &mut Engine, n: u32| {
+        GIVEN.lock().unwrap().clear();
+        run(e, caller(n), &words);
+        assert_eq!(e.mem.u32(METHOD_WORDS), e.mem.u32(METHOD_WORDS + 4));
+        GIVEN.lock().unwrap().clone()
+    };
+    let change = |e: &mut Engine, at: u32| {
+        assert_eq!(x86::guest(e, at + 4, 3), METHOD_KEEPS_THIS);
+        x86::set_guest(e, at + 4, &[0x90; 3]);
+        x86::take_patches(e);
+    };
+    // What the first one calls: `push 0; call METHODS[2]; ret`.
+    let (at, taker) = (METHODS[0].0, METHODS[2].0);
+    assert_eq!(given(e, 0), words);
+    let mut b = vec![0x6a, 0, 0xe8];
+    b.extend(taker.wrapping_sub(METHOD_CODE + 7).to_le_bytes());
+    b.push(0xc3);
+    e.mem.write(METHOD_CODE, &b);
+    x86::register(e, taker, take_back);
+    change(e, at);
+    assert_eq!(given(e, 0), [], "the changed code runs");
+    assert_eq!(x86::guest(e, at + 4, 3), METHOD_KEEPS_THIS, "taken back");
+    assert_eq!(given(e, 0), words, "after the change");
+    e.mem.write(METHOD_CODE, &[0xc3]);
+
+    let at = METHODS[3].0;
+    assert_eq!(given(e, 3), words);
+    change(e, at);
+    x86::original(at);
+    x86::set_guest(e, at + 4, &METHOD_KEEPS_THIS);
+    x86::take_patches(e);
+    assert_eq!(given(e, 3), [], "the original code, as asked for");
 }
 
 /// `006815c0` answers `this`, as the game's compiler wrote it.
@@ -650,7 +723,7 @@ fn a_speedup_leaves_the_engine_s_function_in_place(e: &mut Engine) {
     b.extend(ITSELF.wrapping_sub(caller + 9).to_le_bytes());
     e.mem.write(caller, &b);
     let write = |e: &mut Engine, code: &[u8]| {
-        e.mem.write(ITSELF, code);
+        x86::set_guest(e, ITSELF, code);
         x86::take_patches(e);
         let direct = e.typed_direct(leaf::FAMILY, ITSELF);
         assert_eq!(direct, !e.is_replaced(ITSELF));
@@ -673,7 +746,7 @@ fn a_speedup_leaves_the_engine_s_function_in_place(e: &mut Engine) {
     assert_eq!(answers(e), (0x1234, 0x1234));
     // A null check put into `00559450` (the word `this` points at): a typed call runs it.
     let guarded = [0x8b, 0xc1, 0x85, 0xc0, 0x74, 2, 0x8b, 0, 0xc3];
-    e.mem.write(FIRST_WORD, &guarded);
+    x86::set_guest(e, FIRST_WORD, &guarded);
     x86::take_patches(e);
     e.mem.set_u32(caller + 0x100, 0x5678);
     for (this, word) in [(caller + 0x100, 0x5678), (0, 0)] {
@@ -1087,6 +1160,166 @@ fn code_changed_before_a_flush_runs_as_it_is(e: &mut Engine) {
         let now = run(e, caller, &[code, n, protect, INPUT_WORDS + 0x200]);
         assert_eq!(now, n, "the code as it is after VirtualProtect");
     }
+
+    // Written through Windows, by a caller that wants to know how many bytes, and one that doesn't.
+    let (caller, code) = (caller + 0x40, code + 0x2000);
+    e.mem.write(code, &[0xb8, 0, 0, 0, 0, 0xc3]);
+    e.mem.write(
+        caller,
+        &[
+            0x55, 0x8b, 0xec, // push ebp; mov ebp, esp
+            0xff, 0x75, 0x14, 0x6a, 4, // push [ebp+14]; push 4
+            0x8d, 0x45, 0x0c, 0x50, // lea eax, [ebp+c]; push eax
+            0x8b, 0x45, 0x08, 0x40, 0x50, // mov eax, [ebp+8]; inc eax; push eax
+            0x6a, 0xff, 0xff, 0x55, 0x10, // write(-1, code + 1, &n, 4, [ebp+14])
+            0xff, 0x55, 0x08, 0x5d, 0xc3, // call [ebp+8]; pop ebp; ret
+        ],
+    );
+    let write = win::resolve(e, "kernel32.dll", "WriteProcessMemory");
+    let count = INPUT_WORDS + 0x200;
+    for n in 1..=ROUNDS {
+        e.mem.set_u32(count, 0);
+        let told = if n % 2 == 0 { count } else { 0 };
+        let now = run(e, caller, &[code, n, write, told]);
+        assert_eq!(now, n, "the code as it is after WriteProcessMemory");
+        assert_eq!(e.mem.u32(count), if told == 0 { 0 } else { 4 });
+    }
+    let read = win::resolve(e, "kernel32.dll", "ReadProcessMemory");
+    let done = run(e, read, &[u32::MAX, code + 1, count + 4, 4, count]);
+    assert_eq!(
+        [done, e.mem.u32(count), e.mem.u32(count + 4)],
+        [1, 4, ROUNDS]
+    );
+    // Where a page is not there nothing is copied, and the call says so.
+    let nowhere = 0xffff_0000;
+    assert!(!e.mem.is_mapped(nowhere));
+    for (call, words, why) in [
+        (write, [u32::MAX, nowhere, code, 4, count], 998),
+        (write, [u32::MAX, code, nowhere, 4, count], 299),
+        (read, [u32::MAX, nowhere, code, 4, count], 299),
+        (read, [u32::MAX, code, u32::MAX - 1, 4, count], 998),
+    ] {
+        win::error(e, 7);
+        e.mem.set_u32(count, 7);
+        assert_eq!(run(e, call, &words), 0, "{words:08x?}");
+        assert_eq!(run(e, nt("GetLastError"), &[]), why, "{words:08x?}");
+        assert_eq!([count, code + 1].map(|at| e.mem.u32(at)), [0, ROUNDS]);
+    }
+    assert_eq!(run(e, read, &[u32::MAX, nowhere, 0, 0, count]), 1, "none");
+
+    // The game's own code, which is not the engine's memory.
+    let (function, value) = (CHANGED[0], INPUT_WORDS + 0x210);
+    assert!(!e.mem.is_mapped(function));
+    for n in [1, 2, 3] {
+        e.mem.set_u32(value, n);
+        let words = [u32::MAX, function + 1, value, 4, count];
+        assert_eq!(run(e, write, &words), 1);
+        assert_eq!(e.call(function, &[]).eax, n, "the game's code as it is");
+    }
+    e.mem.set_u32(value, 0);
+    let words = [u32::MAX, function + 1, value, 4, 0];
+    assert_eq!(run(e, write, &words), 1);
+    // Across its start, below which lies what the search for memory was given, and its end.
+    let game = x86::TEXT;
+    e.mem.set_u32(game.start - 4, 0x1234_5678);
+    let behind = e.mem.u32(game.end);
+    for (at, want) in [
+        (game.start - 4, [0x1234_5678, 0xcccc_cccc]),
+        (game.end - 4, [0xcccc_cccc, behind]),
+    ] {
+        assert_eq!(run(e, read, &[u32::MAX, at, value, 8, count]), 1);
+        let got = [value, value + 4].map(|at| e.mem.u32(at));
+        assert_eq!(got, want, "from {at:08x}");
+    }
+}
+
+/// What one thread sees of `InitOnceBeginInitialize`, `InitOnceComplete` and their relatives.
+fn one_time_set_up_answers_as_documented(e: &mut Engine) {
+    let [check, several, failed] = [1, 2, 4];
+    let [not_yet, wrong] = [31, 87];
+    let [once, mine, word] = [0, 4, 8].map(|o| INPUT_WORDS + 0x200 + o);
+    // Success, whether the set-up is the caller's, and the word kept; or the error.
+    let begin = |e: &mut Engine, how: u32| {
+        e.mem.write(mine, &[0xff; 8]);
+        match run(e, nt("InitOnceBeginInitialize"), &[once, how, mine, word]) {
+            0 => Err(run(e, nt("GetLastError"), &[])),
+            _ => Ok((e.mem.u32(mine), e.mem.u32(word))),
+        }
+    };
+    let complete = |e: &mut Engine, how: u32, kept: u32| match run(
+        e,
+        nt("InitOnceComplete"),
+        &[once, how, kept],
+    ) {
+        0 => Err(run(e, nt("GetLastError"), &[])),
+        _ => Ok(()),
+    };
+    let none = u32::MAX;
+    // One at a time.
+    run(e, nt("InitOnceInitialize"), &[once]);
+    assert_eq!(complete(e, 0, 0), Err(not_yet), "nobody has begun");
+    assert_eq!(begin(e, check), Err(not_yet));
+    assert_eq!(begin(e, check | several), Err(wrong));
+    assert_eq!(begin(e, 8), Err(wrong));
+    assert_eq!(begin(e, 0), Ok((1, none)));
+    assert_eq!(begin(e, check), Err(not_yet));
+    assert_eq!(begin(e, several), Err(wrong), "begun the other way");
+    assert_eq!(complete(e, several, 0), Err(wrong), "begun the other way");
+    assert_eq!(
+        complete(e, 0, 0x1233),
+        Err(wrong),
+        "a word with its low bits set"
+    );
+    assert_eq!(
+        complete(e, failed, 0x1230),
+        Err(wrong),
+        "a word of no set-up"
+    );
+    assert_eq!(complete(e, failed, 0), Ok(()));
+    assert_eq!(begin(e, 0), Ok((1, none)), "after a failure anew");
+    assert_eq!(complete(e, 0, 0x1230), Ok(()));
+    for how in [0, check, several] {
+        assert_eq!(begin(e, how), Ok((0, 0x1230)), "done");
+    }
+    assert_eq!(complete(e, 0, 0), Err(not_yet), "done before");
+    // Several at a time: the first to finish counts.
+    run(e, nt("InitOnceInitialize"), &[once]);
+    assert_eq!(begin(e, several), Ok((1, none)));
+    assert_eq!(begin(e, several), Ok((1, none)));
+    assert_eq!(begin(e, 0), Err(wrong), "begun the other way");
+    assert_eq!(complete(e, several | failed, 0), Err(wrong));
+    assert_eq!(complete(e, several, 0x4560), Ok(()));
+    assert_eq!(complete(e, several, 0x7890), Err(not_yet), "too late");
+    assert_eq!(begin(e, several), Ok((0, 0x4560)));
+    // In one call, by `mov eax, [esp+12]; mov dword ptr [eax], 0x1230; mov eax, 1; ret 12`, and one
+    // that gives a word with its low bits set.
+    let [set_up, odd] = [(0x6400, 0x30), (0x6420, 0x33)].map(|(at, low)| {
+        let code = [0x8b, 0x44, 0x24, 12, 0xc7, 0, low, 0x12, 0, 0];
+        e.mem.write(INPUT_CODE + at, &code);
+        e.mem
+            .write(INPUT_CODE + at + 10, &[0xb8, 1, 0, 0, 0, 0xc2, 12, 0]);
+        INPUT_CODE + at
+    });
+    let execute = |e: &mut Engine, f: u32, to: u32| {
+        e.mem.set_u32(word, none);
+        let done = run(e, nt("InitOnceExecuteOnce"), &[once, f, 0, to]);
+        (done, e.mem.u32(word))
+    };
+    run(e, nt("InitOnceInitialize"), &[once]);
+    assert_eq!(execute(e, set_up, word), (1, 0x1230), "the first call");
+    assert_eq!(execute(e, set_up, word), (1, 0x1230), "the second call");
+    // The word is kept even if the first caller doesn't ask for it.
+    run(e, nt("InitOnceInitialize"), &[once]);
+    assert_eq!(execute(e, set_up, 0), (1, none));
+    assert_eq!(execute(e, set_up, word), (1, 0x1230));
+    // A function that gives no word, whatever stood in the caller's place: `mov eax, 1; ret 12`.
+    run(e, nt("InitOnceInitialize"), &[once]);
+    assert_eq!(execute(e, set_up + 10, word), (1, 0));
+    // After a wrong word the next caller begins anew.
+    run(e, nt("InitOnceInitialize"), &[once]);
+    assert_eq!(execute(e, odd, word), (0, none));
+    assert_eq!(run(e, nt("GetLastError"), &[]), wrong);
+    assert_eq!(begin(e, 0), Ok((1, none)));
 }
 
 /// `GetFullPathName`: a path on another machine or of a device is full, and one on another drive
@@ -1459,6 +1692,64 @@ fn numbers_reach_the_x86_code(e: &mut Engine) {
         }
     }
     assert!(wrong.is_empty(), "wrong numbers:\n{}", wrong.join("\n"));
+}
+
+fn stop(_: &mut Engine, _: &[u32]) -> Ret {
+    std::panic::resume_unwind(Box::new("a stop"))
+}
+/// A function that answers with a number and calls nothing.
+const NUMBER_LEAF: u32 = 0x0040_19b0;
+fn answer_all(_: &mut Engine, _: &[u32]) -> Ret {
+    Ret {
+        eax: 3,
+        edx: 4,
+        st0: 2.5,
+    }
+}
+/// The engine is about to call a hook that calls nothing, and another thread takes the hook back.
+/// The call reaches the engine's function, or the original code where that calls nothing: its
+/// number must arrive and leave the FPU's stack as it was, more often than that has places, and a
+/// stop in the engine's function must not pass for an answer.
+fn a_leaf_taken_back_on_the_way_answers_whole(e: &mut Engine) {
+    let call = |e: &mut Engine, at: u32, hook: &[u8; 6], back: bool| {
+        let code = x86::guest(e, at, 6);
+        x86::set_guest(e, at, hook);
+        let r = x86::entry_with(e, at, &[0; 4], |e| {
+            if back {
+                x86::set_guest(e, at, &code);
+                x86::take_patches(e);
+            }
+        });
+        x86::set_guest(e, at, &code);
+        x86::take_patches(e);
+        r
+    };
+    let crossing = 0x008b_ebb0;
+    // `mov eax, 7; ret` and `fld1; fchs; ret`: without the FPU and with it.
+    for (hook, own) in [
+        ([0xb8, 7, 0, 0, 0, 0xc3], 0.0),
+        ([0xd9, 0xe8, 0xd9, 0xe0, 0xc3, 0xcc], -1.0),
+    ] {
+        for (at, number) in [(crossing, 2.5), (NUMBER_LEAF, 1.0)] {
+            x86::register(e, at, answer_all);
+            assert_eq!(call(e, at, &hook, false).st0, own, "the hook {hook:02x?}");
+            for _ in 0..9 {
+                let r = call(e, at, &hook, true);
+                assert_eq!(r.st0, number, "{at:08x} after {hook:02x?}");
+                assert!(
+                    at != crossing || (r.eax, r.edx) == (3, 4),
+                    "the other words"
+                );
+            }
+        }
+        // The second one answers without a number.
+        for at in [crossing, METHODS[2].0] {
+            x86::register(e, at, stop);
+            let stopped = catch_unwind(AssertUnwindSafe(|| call(e, at, &hook, true)));
+            let why = stopped.err().expect("the stop comes through");
+            assert_eq!(why.downcast_ref(), Some(&"a stop"));
+        }
+    }
 }
 
 /// What the game or a DLL writes in a run stays in the engine's memory: whoever asks for it by its
