@@ -22,6 +22,11 @@ before the game starts. The program keeps two kinds of files of its own in
 `machine/script-extender` in MCI's folder: what it has worked out about the game's functions, and short-lived
 input for objdump.
 
+objdump is still needed. The program reads by itself how nearly every function takes its values, and asks
+objdump only about code that the two might write down differently, such as instructions with a needless
+prefix: 63 of the game's 70,335 functions and some of the plugins'. Such code can come up at any time in play,
+and a wrong guess there would corrupt the game, so without objdump the mode does not start.
+
 ## How it differs from nv-viewer
 
 - The game's threads run side by side, with a render thread, as in `nv-viewer`, and the same settings turn that
@@ -207,7 +212,8 @@ a changed jump or call to a DLL. This estimate can mistake data for a transfer i
 
 - `src/checks.rs`, `src/play.rs`: what a start needs, and the frame loop.
 - `src/bridge`: `x86.rs` loads the DLLs and passes calls in both directions, `jit.rs` translates,
-  `win.rs` answers Windows calls, `memory.rs` those about the address space, `listing.rs` asks objdump.
+  `win.rs` answers Windows calls, `memory.rs` those about the address space, `listing.rs` lists
+  a function's instructions, for unusual code with objdump.
 - `nt/nt.c`: a small 32-bit helper DLL. `build.rs` builds it with `i686-w64-mingw32-gcc`.
 - `src/tables`: how the game's functions take their arguments. `conv.txt` comes from
   [fnv_decomp](https://github.com/momusdigital/fnv_decomp) (CC0); the names are left out. `code_pops.txt` comes from the game's

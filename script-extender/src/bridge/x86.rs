@@ -17,7 +17,7 @@
 use super::classify::{classify, Patch};
 use super::counts::{self, Failure, Work};
 use super::jit::{self, Ctx, Jit, CTX};
-use super::listing::Lister;
+use super::listing::{self, Lister};
 use super::memory;
 use super::refuse;
 use engine_core::prelude::*;
@@ -776,20 +776,85 @@ fn end_of(at: u32) -> u32 {
 }
 
 // ---- how a function takes its words ----
-/// objdump's lines of the code from here on. Nothing to go on is the end of the run: a guessed
-/// count of words would corrupt the game.
-fn listing(e: &Engine, from: u32, len: u32) -> Vec<String> {
-    let b = if TEXT.contains(&from) {
+/// What a function's code says about the words it takes.
+#[derive(Debug, PartialEq)]
+pub struct Facts {
+    /// Its first instruction is a jump to here.
+    jump: Option<u32>,
+    /// Its first instruction is a jump through this pointer.
+    import: Option<u32>,
+    /// It ends in a jump through this pointer, with as many pushes as pops before.
+    through: Option<u32>,
+    pops: u32,
+    /// The words up to the last one it reads by EBP.
+    deepest: u32,
+    /// Whether the register is read before it is written; None if neither.
+    pub ecx: Option<bool>,
+    edx: Option<bool>,
+    /// `push ecx` before the first call.
+    kept: bool,
+    /// Reads words by ESP.
+    stack: bool,
+}
+impl Facts {
+    /// `l`: its instructions, one a line and at least one, up to the first `ret` or further.
+    pub fn of(l: &[String]) -> Facts {
+        let hex = |x: &str| u32::from_str_radix(x, 16).ok();
+        let pointer = |i: &str| i.strip_prefix("jmp DWORD PTR ds:0x").and_then(hex);
+        let through = l
+            .iter()
+            .position(|i| i.starts_with("ret") || i.starts_with("jmp DWORD PTR ds:0x"))
+            .and_then(|j| {
+                let n = |m: &str| l[..j].iter().filter(|i| i.starts_with(m)).count();
+                pointer(&l[j]).filter(|_| n("push") == n("pop") + n("leave"))
+            });
+        let end = l
+            .iter()
+            .position(|i| i.starts_with("ret"))
+            .unwrap_or(l.len() - 1);
+        let l = &l[..=end];
+        let kept = l
+            .iter()
+            .take_while(|i| !i.starts_with("call"))
+            .any(|i| i == "push ecx");
+        Facts {
+            jump: l[0].strip_prefix("jmp 0x").and_then(hex),
+            import: pointer(&l[0]),
+            through,
+            pops: l[end].strip_prefix("ret 0x").and_then(hex).unwrap_or(0) / 4,
+            deepest: l
+                .iter()
+                .filter_map(|i| hex(i.split("[ebp+0x").nth(1)?.split(']').next()?))
+                .filter(|&n| (8..0x80).contains(&n))
+                .max()
+                .map_or(0, |n| (n - 8) / 4 + 1),
+            ecx: reads(l, "ecx", "cl"),
+            edx: reads(l, "edx", "dl"),
+            kept,
+            stack: l
+                .iter()
+                .any(|i| i.contains("[esp+0x") && !(kept && i.contains("[esp+0x4]"))),
+        }
+    }
+}
+/// The facts of the code from here on: the game's as it was before any DLL changed it. Nothing to
+/// go on is the end of the run: a guessed count of words would corrupt the game.
+fn facts(e: &Engine, from: u32) -> Facts {
+    const MOST: u32 = 0x4000;
+    let code = if TEXT.contains(&from) {
         let i = (from - TEXT.start) as usize;
         let code = &fixed().original;
-        code[i..(i + len as usize).min(code.len())].to_vec()
+        code[i..(i + MOST as usize).min(code.len())].to_vec()
     } else {
-        e.mem.bytes(from, len.min(0xf000_0000 - from))
+        e.mem.bytes(from, MOST.min(0xf000_0000 - from))
     };
-    fixed()
-        .lister
-        .list(&b, from)
-        .unwrap_or_else(|why| panic!("the code at {} could not be read: {why}", place(from)))
+    let lines = listing::read(&code, from).unwrap_or_else(|| {
+        fixed()
+            .lister
+            .list(&code, from)
+            .unwrap_or_else(|why| panic!("the code at {} could not be read: {why}", place(from)))
+    });
+    Facts::of(&lines)
 }
 /// Whether `reg` (its byte name `low`) is read before it is written, before the first call.
 fn reads(l: &[String], reg: &str, low: &str) -> Option<bool> {
@@ -853,95 +918,50 @@ impl State {
         c
     }
     fn conv_new(&mut self, e: &Engine, at: u32, given: Option<u32>) -> Conv {
-        let l = listing(e, at, 0x4000);
-        if let Some(to) = l.first().and_then(|i| i.strip_prefix("jmp 0x")) {
-            let to = u32::from_str_radix(to, 16).unwrap();
+        let f = facts(e, at);
+        if let Some(to) = f.jump {
             if !(STUBS..STUBS + 0x2_0000).contains(&to) {
                 return self.conv(e, to, given);
             }
         }
         // A hook that ends in a jump through a pointer to what it replaced takes its words the same
         // way.
-        if !TEXT.contains(&at) {
-            if let Some(j) = l
-                .iter()
-                .position(|i| i.starts_with("ret") || i.starts_with("jmp DWORD PTR ds:0x"))
-            {
-                if let Some(p) = l[j]
-                    .strip_prefix("jmp DWORD PTR ds:0x")
-                    .and_then(|x| u32::from_str_radix(x, 16).ok())
-                {
-                    let to = if e.mem.is_mapped(p) { e.mem.u32(p) } else { 0 };
-                    if TEXT.contains(&to)
-                        && l[..j].iter().filter(|i| i.starts_with("push")).count()
-                            == l[..j]
-                                .iter()
-                                .filter(|i| i.starts_with("pop") || i.starts_with("leave"))
-                                .count()
-                    {
-                        return self.conv(e, to, given);
-                    }
-                }
+        if let Some(p) = f.through.filter(|_| !TEXT.contains(&at)) {
+            let to = if e.mem.is_mapped(p) { e.mem.u32(p) } else { 0 };
+            if TEXT.contains(&to) {
+                return self.conv(e, to, given);
             }
         }
         // A jump straight into one of the exe's imports: the import's own words.
-        if TEXT.contains(&at) {
-            if let Some(s) = l
-                .first()
-                .and_then(|i| i.strip_prefix("jmp DWORD PTR ds:0x"))
-                .and_then(|x| u32::from_str_radix(x, 16).ok())
-            {
-                if let Some((_, (pop, words))) = fixed().slots.get(&s).cloned() {
-                    let w = native_words(at).map_or(words, |n| n.0);
-                    let c = Conv {
-                        this: false,
-                        words: w,
-                        pops: pop / 4,
-                        float: Some(false),
-                        edx: false,
-                    };
-                    note(format!(
-                        "import thunk {}: {w} words, {} popped",
-                        place(at),
-                        c.pops
-                    ));
-                    return c;
-                }
+        if let Some(s) = f.import.filter(|_| TEXT.contains(&at)) {
+            if let Some((_, (pop, words))) = fixed().slots.get(&s).cloned() {
+                let w = native_words(at).map_or(words, |n| n.0);
+                let c = Conv {
+                    this: false,
+                    words: w,
+                    pops: pop / 4,
+                    float: Some(false),
+                    edx: false,
+                };
+                note(format!(
+                    "import thunk {}: {w} words, {} popped",
+                    place(at),
+                    c.pops
+                ));
+                return c;
             }
         }
-        let end = l
-            .iter()
-            .position(|i| i.starts_with("ret"))
-            .unwrap_or(l.len() - 1);
-        let pops = l[end]
-            .strip_prefix("ret 0x")
-            .map_or(0, |n| u32::from_str_radix(n, 16).unwrap_or(0) / 4);
-        let deepest = l[..=end]
-            .iter()
-            .filter_map(|i| {
-                let s = i.split("[ebp+0x").nth(1)?;
-                u32::from_str_radix(s.split(']').next()?, 16).ok()
-            })
-            .filter(|&n| (8..0x80).contains(&n))
-            .max()
-            .map_or(0, |n| (n - 8) / 4 + 1);
-        let this = reads(&l[..=end], "ecx", "cl").unwrap_or_else(|| {
+        let pops = f.pops;
+        let this = f.ecx.unwrap_or_else(|| {
             // Never touched (a hook that hands it on) or only pushed: the caller's count of words
             // tells.
-            let kept = l[..=end]
-                .iter()
-                .take_while(|i| !i.starts_with("call"))
-                .any(|i| i == "push ecx");
-            let stack = l[..=end]
-                .iter()
-                .any(|i| i.contains("[esp+0x") && !(kept && i.contains("[esp+0x4]")));
             given
                 .or_else(|| native_words(at).map(|n| n.0))
                 .is_some_and(|g| {
                     if pops > 0 {
                         g == pops + 1
                     } else {
-                        !stack && kept && deepest == 0 && g > 0
+                        !f.stack && f.kept && f.deepest == 0 && g > 0
                     }
                 })
         });
@@ -949,18 +969,16 @@ impl State {
         // as many, only code that reads ECX takes `this`, and the engine leaves out the last word.
         let this = match native_words(at) {
             Some((n, _)) if TEXT.contains(&at) && pops > 0 && n == pops + 1 => true,
-            Some((n, _)) if TEXT.contains(&at) && pops > 0 && n == pops => {
-                reads(&l[..=end], "ecx", "cl") == Some(true)
-            }
+            Some((n, _)) if TEXT.contains(&at) && pops > 0 && n == pops => f.ecx == Some(true),
             _ => this,
         };
         // A name that says cdecl or stdcall settles it: no `this`.
         let this = this && !fixed().names.get(&at).is_some_and(|n| n.contains('F'));
-        let edx = this && reads(&l[..=end], "edx", "dl") == Some(true);
+        let edx = this && f.edx == Some(true);
         let words = if pops > 0 {
             pops
         } else {
-            native_words(at).map_or(deepest, |n| n.0.saturating_sub(this as u32))
+            native_words(at).map_or(f.deepest, |n| n.0.saturating_sub(this as u32))
         };
         let c = Conv {
             this,
