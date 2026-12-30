@@ -1,5 +1,4 @@
 program	caller	callee	count	caller_name	callee_name	reason
-engine_fallout_forms	00404dc0	00ec68e4	1	stricmp	stricmp	Observed per invocation in the first recording
 menu_tiles	00a09200	00ad87c0	3	clear_actions	fn_00ad87c0	Observed before the first full joint check
 menu_tiles	00a09330	00ad87c0	3	value_destructor	fn_00ad87c0	Observed before the first full joint check
 menu_tiles	00a09410	00ad87c0	10	calculate_value	fn_00ad87c0	Observed before the first full joint check
