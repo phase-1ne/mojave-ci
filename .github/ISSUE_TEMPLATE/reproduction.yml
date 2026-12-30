@@ -6,7 +6,7 @@ body:
       value: |
         You only need the original PC game for this. You don't have to build or run MCI. One short example that someone else can repeat is enough, such as a dialogue check, a quest outcome or something a mod relies on.
 
-        If a mod needs xNVSE or an NVSE plugin, tell us which one. We welcome those examples as a reference for work after MCI 1.0.
+        If a mod needs xNVSE or an NVSE plugin, tell us which one. These examples help us test mod support for MCI 1.0.
 
         Describe it in your own words. Keep game files, private saves, credentials and personal data out of the report.
   - type: textarea

@@ -12,9 +12,9 @@
 [![Join Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/c4G6PZBrdK)
 
 We're building a native 64-bit Rust engine for Fallout: New Vegas
-that anyone in the community can read and build on. Vanilla New Vegas
-comes first. Our goal for MCI 1.0 is to run it on a clean install and
-load your old saves. Dedicated mod and NVSE support comes after MCI 1.0.
+that anyone in the community can read and build on. Our goal for MCI 1.0
+is to run vanilla New Vegas on a clean install, load your old saves and
+support your mods, including those that need the xNVSE script extender.
 
 [Website](https://mojaveconservationinitiative.org/) · [3D map](https://mojaveconservationinitiative.org/map) · [Roadmap](#roadmap) · [Open issues](https://github.com/phase-1ne/mojave-ci/issues) · [Contributing](CONTRIBUTING.md)
 
@@ -25,8 +25,8 @@ has gigabytes free. MCI runs in 64 bits, but much of the game still
 uses the 32-bit memory layout. We want to remove that limit while
 keeping the file formats that saves and mods rely on.
 
-We use the unmodded PC game as our reference. A normal start doesn't
-match it yet because it still turns on fixes that change gameplay. New
+We use the unmodded PC game as our reference. A normal start still turns
+on fixes of our own for speed, loading, hangs and crashes. New
 mechanics, balance changes and extra content belong in mods.
 
 Whether you're fixing one bug or making a total conversion, you can
@@ -58,14 +58,15 @@ includes the game or its add-ons.
 
 ## Roadmap
 
-Updated 2026-12-30
+Updated 2026-12-31
 
 ### Project Purity: MCI 1.0
 
-Project Purity is our plan to get vanilla New Vegas right, down to
-which dialogue options you get when you load an old save. MCI 1.0
-leaves out the script extender and three of its plugins (JIP LN NVSE,
-JohnnyGuitar NVSE and UI Organizer).
+Project Purity is our plan for MCI 1.0. We want to match vanilla New
+Vegas, down to which dialogue options you get when you load an old save.
+That includes the original game's quirks and bugs, because mods rely on
+them. We also want MCI to load your own copy of xNVSE and your plugins.
+We don't ship either.
 
 Cleaning up the Rust code is part of the release too. We want small
 modules that other people can read, maintain and build on. The
@@ -75,26 +76,27 @@ milestones from Foundations through Release lead to MCI 1.0.
 | --- | --- | --- | --- |
 | Foundations | In progress | 4 of 6 | Agree on what to preserve, how the engine fits together and how people can contribute. |
 | Baseline | In progress | 12 of 16 | Bring in the nv-rs code, map its limits and dependencies, and set up repeatable comparisons with the original game. |
-| Engine review | In progress | 27 of 84 | Review the converted code and split it into readable modules. Remove the script extender, its three plugins and unnecessary dependencies. Move game data beyond the 32-bit memory limit. |
-| Game testing | In progress | 7 of 51 | Play through the game, load old saves, try mods that need no script extender, and check for stutter on the same hardware. |
+| Engine review | In progress | 28 of 84 | Review the converted code and split it into readable modules. Remove unnecessary dependencies. Move game data beyond the 32-bit memory limit. |
+| Game testing | In progress | 8 of 65 | Play through the game, load old saves, try mods with and without xNVSE plugins, and check for stutter on the same hardware. |
 | Release | In progress | 1 of 9 | Test installation and recovery, check credits and licenses, then verify the MCI 1.0 downloads against the build we tested. |
-| After the first release | Planned | 0 of 6 | Add dedicated mod and NVSE support. How it will work is still open. Explore engine modules that players can install separately. |
+| After the first release | Planned | 0 of 4 | Explore optional fixes for the original game's bugs that won't interfere with mods. Explore engine modules that players can install separately. |
 
-### After MCI 1.0: mods and NVSE
+### Mods in MCI 1.0
 
-Once MCI 1.0 is finished, we'll use it as the vanilla reference for
-dedicated mod and NVSE support. How that support will work is still
-open.
+Some Linux builds have an experimental mode for mods that need xNVSE.
+It's off by default. It loads your own copy of xNVSE and your plugins
+and translates their 32-bit code to 64 bits as it runs. Today it needs an
+x86-64 Linux PC and the English GOG version of the game. The public MCI
+playtest leaves this mode out. We haven't decided which other systems
+will support it in MCI 1.0.
 
-Fixes for the original's own bugs and crashes stay out until then,
-because many mods already fix them. Our plan, which isn't built yet:
-when a mod changes the same place in the game's code as one of our
-fixes, our fix turns itself off and the mod wins. A fix comes back only
-after we've tested it with mods.
+MCI 1.0 leaves fixes for the original game's own bugs and crashes to
+mods. After 1.0, we want to try optional fixes of our own. If a mod
+changes the same part of the game, our fix should turn itself off. We'd
+test each fix with mods before bringing it back.
 
-For MCI 1.0 we plan to playtest mods that need no script extender.
 Our [automated load order tests](crates/esm/tests/mods.rs) use small
-plugins made for the tests.
+`.esm` and `.esp` files made for the tests.
 
 Work can overlap. The counts track completed tasks, which vary in size
 and can change as we find problems. They don't predict a release date.
@@ -112,21 +114,20 @@ keeping the file formats that saves and mods expect.
 **Performance.** A frame rate average can hide a long pause when you
 cross into a new area. We want to compare the time each frame takes
 along the same route on the same machine. Faster rendering should not
-change movement, combat or script timing.
+change movement, combat or script timing. We want to move game data out
+of the 32-bit space and use more processor cores before we work on speed
+in other ways.
 
-**Mods.** Full compatibility is a goal. For Project Purity we need to
-check which mods work without a script extender, including what happens
-when you save, quit and come back. Support for mods that need NVSE or
-its plugins comes after MCI 1.0. How they'll run is still open.
+**Mods.** Full compatibility is a goal. We still need to check which mods
+work and whether they keep working after you save, quit and come back.
+Some features that plugins expect from Windows are missing or behave
+differently. MCI also ignores some changes that plugins make to the game.
 
-MCI is built without the script extender and the three plugins, and
-their code is gone from the repository. The nv-rs playtest above has
-the script extender, JIP LN NVSE and UI Organizer built in. In normal play
-MCI can't load external 32-bit plugin DLLs. Some Linux packages have an
-experimental mode that loads your own xNVSE and its plugins, with the
-GOG version of the game only. Their READ ME says how. The public playtest
-package leaves it out. BUILD.txt in each Linux package says so when the
-mode is missing.
+We removed the built-in copies of xNVSE, JIP LN NVSE, JohnnyGuitar NVSE
+and UI Organizer from MCI. The older nv-rs playtest linked above still
+has xNVSE, JIP LN NVSE and UI Organizer built in. If you have an MCI
+Linux package, its BUILD.txt tells you when the experimental mode is
+missing. Its READ ME explains how to use the mode if it's included.
 
 **Maintenance.** As part of Project Purity we're cleaning up the code
 and splitting it into modules so it stays easy to read, maintain and
@@ -225,9 +226,8 @@ that MCI plays like the original.
   many mods fix those problems, and a fix of ours could get in their way.
   When in doubt, keep the original behavior.
 - **Protect saves and mods.** Keep installations, saves and companion files
-  safe across upgrades. Aim for full mod compatibility. Support for mods
-  that need the script extender comes after MCI 1.0. Report which versions
-  work together.
+  safe across upgrades. Aim for full mod compatibility, including mods
+  that need the script extender. Report which versions work together.
 - **Go 64-bit and measure performance.** Move live game data beyond 32-bit limits. Match
   or improve frame times on the same hardware in the same scene. Use
   multiple cores where they help without changing simulation timing.
