@@ -871,7 +871,16 @@ fn facts(e: &Engine, from: u32) -> Facts {
         let code = &fixed().original;
         code[i..(i + MOST as usize).min(code.len())].to_vec()
     } else {
-        e.mem.bytes(from, MOST.min(0xf000_0000 - from))
+        // Up to the first page that is not there: the memory may end behind the code, and the
+        // game's code behind it is not the engine's memory.
+        let first = from & !0xfff;
+        let there = (0..=MOST)
+            .step_by(0x1000)
+            .map_while(|n| first.checked_add(n))
+            .take_while(|&page| e.mem.is_mapped(page))
+            .count() as u32;
+        let n = (there * 0x1000).saturating_sub(from - first);
+        e.mem.bytes(from, n.min(MOST))
     };
     let lines = listing::read(&code, from).unwrap_or_else(|| {
         fixed()

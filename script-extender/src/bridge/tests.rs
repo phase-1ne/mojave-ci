@@ -354,6 +354,7 @@ fn the_mods_code_runs_on_several_threads_at_once() {
     // Both are tried before one of them ends the test.
     let numbers = catch_unwind(AssertUnwindSafe(|| numbers_reach_the_x86_code(e)));
     an_address_names_its_module(e);
+    a_function_at_the_end_of_its_memory_is_called(e);
     a_long_name_is_cut(e);
     let files = catch_unwind(AssertUnwindSafe(|| a_dll_sees_the_files_of_this_run(e)));
     assert!(numbers.is_ok() && files.is_ok(), "see above");
@@ -1788,6 +1789,19 @@ fn an_address_names_its_module(e: &mut Engine) {
             assert_eq!(run(e, nt("GetLastError"), &[]), 126);
         }
     }
+}
+
+/// A plugin's function may end right before memory that is not there. Before the game's code, which
+/// is not the engine's memory either, lies what a search for memory was given.
+fn a_function_at_the_end_of_its_memory_is_called(e: &mut Engine) {
+    let end = x86::TEXT.start;
+    assert!(e.mem.is_mapped(end - 1) && !e.mem.is_mapped(end));
+    // `mov eax, [esp+4]; ret`
+    let code = [0x8b, 0x44, 0x24, 4, 0xc3];
+    let at = end - code.len() as u32;
+    e.mem.write(at, &code);
+    x86::register(e, at, x86::entry_any);
+    assert_eq!(e.call(at, &[7]).eax, 7);
 }
 
 /// `GetModuleFileName` gives as much of a name as there is room for, and says that it is cut.
