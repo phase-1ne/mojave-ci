@@ -1204,15 +1204,15 @@ impl State {
                 Patch::BehavioralHook => {}
                 // Seen half written before, or hooked and the hook taken back.
                 Patch::EquivalentOptimization => {
-                    if original != now {
-                        note(format!(
-                            "patch: {} does the same as before, the engine's own version stays",
-                            place(s)
-                        ));
-                    }
                     if let Some(Some(own)) = self.routed.get(&s) {
                         e.put_back(s, *own);
                         self.routed.remove(&s);
+                    }
+                    if original != now && e.is_registered(s) && !self.routed.contains_key(&s) {
+                        note(format!(
+                            "patch: {} does the same as the original, the engine's own version stays",
+                            place(s)
+                        ));
                     }
                 }
             }
