@@ -487,12 +487,38 @@ pub fn bytes(at: u32, n: usize) -> &'static [u8] {
 pub fn is_code(v: u32) -> bool {
     modules().any(|m| m.code.iter().any(|r| r.contains(&v))) || TEXT.contains(&v)
 }
+/// `n` bytes from `at` in up to three pieces: before the game's code, in it (`true`) and behind it.
+/// The code is not the engine's memory.
+fn pieces(at: u32, n: u32) -> impl Iterator<Item = (u32, u32, bool)> {
+    let end = at as u64 + n as u64;
+    let cut = move |c: u32| (c as u64).clamp(at as u64, end);
+    let cuts = [at as u64, cut(TEXT.start), cut(TEXT.end), end];
+    (0..3)
+        .map(move |i| (cuts[i] as u32, (cuts[i + 1] - cuts[i]) as u32, i == 1))
+        .filter(|&(_, n, _)| n != 0)
+}
 pub fn guest(e: &Engine, at: u32, n: u32) -> Vec<u8> {
-    if TEXT.contains(&at) {
-        let i = (at - TEXT.start) as usize;
-        bytes(at, (n as usize).min((TEXT.end - TEXT.start) as usize - i)).to_vec()
-    } else {
-        e.mem.bytes(at, n)
+    let piece = |(at, n, code)| match code {
+        true => bytes(at, n as usize).to_vec(),
+        false => e.mem.bytes(at, n),
+    };
+    pieces(at, n).flat_map(piece).collect()
+}
+pub fn set_guest(e: &Engine, at: u32, b: &[u8]) {
+    let mut left = b;
+    for (at, n, code) in pieces(at, b.len() as u32) {
+        let (now, later) = left.split_at(n as usize);
+        left = later;
+        if code {
+            // A page with translated code may not be written: the fault tells `jit::wrote`.
+            unsafe {
+                jit::base()
+                    .add(at as usize)
+                    .copy_from(now.as_ptr(), now.len())
+            };
+        } else {
+            e.mem.write(at, now);
+        }
     }
 }
 
