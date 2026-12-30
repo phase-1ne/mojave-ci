@@ -13,6 +13,7 @@ macro_rules! table {
     };
 }
 
+mod classify;
 mod counts;
 mod jit;
 pub mod listing;

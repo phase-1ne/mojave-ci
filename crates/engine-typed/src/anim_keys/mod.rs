@@ -138,7 +138,7 @@ pub fn rounded(value: f64) -> f64 {
 /// notes it (the words a call by address would take: the caller keeps the exe's locals for them);
 /// otherwise the caller calls it by address with them.
 pub(crate) fn runs_in_place(e: &mut Engine, addr: u32, words: &[u32]) -> bool {
-    if !e.typed_direct(FAMILY, addr) {
+    if !e.typed_family_direct(FAMILY) || !e.typed_direct(FAMILY, addr) {
         return false;
     }
     if cfg!(debug_assertions) && e.typed_noting_direct() {
@@ -295,4 +295,21 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     ];
     funcs.extend(run_00a2bde0::funcs());
     funcs
+}
+
+#[cfg(test)]
+mod replacement_tests {
+    use super::*;
+
+    #[test]
+    fn a_replaced_sibling_prevents_in_place_interpolation() {
+        let mut e = Engine::new_untyped_for_test();
+        e.typed_apply_for_test(&[&ANIM_KEYS], "");
+        let interpolate = 0x00a2_6b40;
+        let words = [0; 5];
+        assert!(runs_in_place(&mut e, interpolate, &words));
+        e.register(0x00a4_2050, |_, _| Default::default());
+        assert!(e.typed_direct(FAMILY, interpolate));
+        assert!(!runs_in_place(&mut e, interpolate, &words));
+    }
 }

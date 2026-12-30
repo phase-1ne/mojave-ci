@@ -42,10 +42,8 @@
 //! So the walk's tie-break (an info in several topics, a twin id earlier in a topic, the list's
 //! order and end) is kept: a search reads one or two topics' infos and a table, not the list.
 //!
-//! Registering over `0061a310`, a member of the typed family `topic_search`, turns that family's
-//! direct calls off for the run (a family something is registered over goes by address, so what
-//! was registered runs; `engine_core::typed`): the walk's members are then called by address, and
-//! the index itself calls only `00619e10`, once per noted topic of a search.
+//! Registering over `0061a310` routes that search through the index. Other members of
+//! `topic_search` can still go direct. The index calls `00619e10` once per noted topic.
 //!
 //! `NV_TOPIC_INDEX_CHECK=1` with `NV_TOPIC_INDEX=1` (alone it is a test variable that makes the
 //! run vanilla) runs the original's walk (the translation) beside every search and

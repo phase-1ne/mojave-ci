@@ -90,7 +90,8 @@ fn interpolate(e: &mut Engine, function: u32, t: u32, key: u32, next: u32) -> Op
 /// The key type's function `function` for `(t, key, next)`: in place when known, else called by
 /// address into a stack quaternion.
 fn interpolated(e: &mut Engine, function: u32, t: u32, key: u32, next: u32) -> [u32; 4] {
-    if let Some(q) = interpolate(e, function, t, key, next) {
+    let known = crate::unhooked(e, function);
+    if let Some(q) = interpolate(e, known, t, key, next) {
         return q;
     }
     e.with_stack(0x10, |e, local| {

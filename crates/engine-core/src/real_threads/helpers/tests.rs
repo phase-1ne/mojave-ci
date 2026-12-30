@@ -40,6 +40,7 @@ fn fork_join_runs_helpers_and_survives_barriers() {
     assert_eq!(outside.load(Ordering::SeqCst), 0);
     assert_eq!((e.mem.heap_available(), e.mem.heap_top()), heap);
     local_registrations(&mut e);
+    replacements_wait_for_the_end_of_a_job(&mut e);
     caller_panic_waits_for_a_running_helper(&mut e);
     // Each helper runs with the caller's x87 control word, the engine's copy too: the CRT's
     // `fabs` saves and restores it through `_ctrlfp` (00ec6cde), so the culling walkers keep
@@ -429,6 +430,47 @@ fn local_registrations(e: &mut Engine) {
     assert!(caller_swap(&mut typed, SLOT, answer::<22>).is_none());
     assert!(typed.typed_family_direct(family.id));
     assert_eq!(typed.call(SLOT, &[]).eax, 11);
+}
+
+/// What another thread registers during a parallel job cannot displace the functions swapped in for
+/// it, on the caller or on a helper. A function at a new address is there at once.
+fn replacements_wait_for_the_end_of_a_job(e: &mut Engine) {
+    const SWAPPED: u32 = 0x0040_7100;
+    const NEW: u32 = 0x0040_7200;
+    fn answer<const N: u32>(_: &mut Engine, _: &[u32]) -> Ret {
+        Ret {
+            eax: N,
+            ..Ret::default()
+        }
+    }
+    e.register(SWAPPED, answer::<1>);
+    let ran = with_caller_swaps(e, &[(SWAPPED, answer::<2>)], |e, swapped| {
+        assert!(swapped);
+        register_on_another_thread_for_tests(e, SWAPPED, answer::<3>);
+        assert_eq!(e.call(SWAPPED, &[]).eax, 2);
+        let ran = fork_join(e, 1, &|w, n| {
+            if n == 1 {
+                assert_eq!(w.call(SWAPPED, &[]).eax, 3);
+                assert!(helper_register(w, SWAPPED, answer::<2>));
+                register_on_another_thread_for_tests(w, SWAPPED, answer::<4>);
+                register_on_another_thread_for_tests(w, NEW, answer::<5>);
+                assert_eq!(w.call(NEW, &[]).eax, 5);
+                assert_eq!(w.call(SWAPPED, &[]).eax, 2);
+            }
+        });
+        assert_eq!(e.call(SWAPPED, &[]).eax, 2);
+        ran
+    });
+    assert!(ran);
+    assert_eq!(e.call(SWAPPED, &[]).eax, 4);
+    assert!(fork_join(e, 1, &|w, _| {
+        assert_eq!(w.call(SWAPPED, &[]).eax, 4);
+    }));
+    assert!(!with_caller_swaps(
+        e,
+        &[(NEW + 4, answer::<2>)],
+        |_, all| all
+    ));
 }
 
 fn caller_panic_waits_for_a_running_helper(e: &mut Engine) {

@@ -11,15 +11,14 @@
 //! - **[`apply`]** runs at the end of [`Engine::new`], after every registration: it registers each
 //!   family that is on over the translation, with [`Engine::register`].
 //! - **[`typed_call!`](crate::typed_call)** is a call between typed functions: a Rust call when
-//!   the family's direct flag is set ([`Engine::typed_direct`]), else a call by address. The two
-//!   agree but for one thing: an `f32` result by address goes through the uniform form's `f64`,
-//!   which quiets a signalling NaN (as the exe's `FLD` does), and a direct one keeps its bits.
+//!   the member is direct ([`Engine::typed_direct`]), else a call by address. A direct call
+//!   returns the same bits with or without a sibling replaced. The uniform form's extra
+//!   conversion through `f64` quiets a signalling `f32` NaN (as the exe's `FLD` does).
 //! - **The direct flag** is per engine (two engines in one test process can differ, and doubles
 //!   and diagnostics belong to one engine). It is clear while [`Engine`] has any per-call
 //!   diagnostic on, so a trace, a hook or a profile sees every call, and for good on a family once
-//!   anything is registered over one of its addresses (a test double, a built-in fix): that keeps
-//!   the double in the path whichever crate's code calls it, also from a crate below the one under
-//!   test, which is not built with `cfg(test)`.
+//!   anything is registered over one of its addresses. In that case ordinary typed calls check
+//!   the individual address. Shortcuts that combine several calls still need the whole family.
 //!
 //! [`Engine::dispatch`]'s fast path is not touched: a call by address costs what it cost before,
 //! whatever the switch says. The flag follows the diagnostics in [`Engine::call_full`], the path
@@ -282,6 +281,69 @@ pub fn parse_switch(spec: Option<&str>, families: &[&Family]) -> Result<Vec<Mode
     Ok(modes)
 }
 
+/// Whether 32-bit plugins run in this process. Settled before the first engine: an object cannot go
+/// back to the game's memory once a plugin may have read the poison left in its place.
+static PLUGINS: OnceLock<bool> = OnceLock::new();
+
+/// Says, before the first [`Engine::new`], that 32-bit plugins will run in this process. The game's
+/// objects then stay where the plugins read them, at their offsets (Stewie's Tweaks a lock-free map's
+/// buckets at +0xc): every stage-2 form is refused.
+pub fn keep_objects_for_plugins() {
+    let plugins = *PLUGINS.get_or_init(|| true);
+    assert!(
+        plugins,
+        "an engine was made before the plugins were announced"
+    );
+}
+
+/// Refuses `spec` where it moves objects that plugins read.
+fn check_for_plugins(spec: Option<&str>, families: &[&Family]) -> Result<(), String> {
+    let modes = parse_switch(spec, families)?;
+    for (family, mode) in families.iter().zip(modes) {
+        if matches!(mode, Mode::Dual | Mode::Moved | Mode::Freed) {
+            return Err(format!(
+                "family `{}` can't leave the game's memory while script extender plugins run: they \
+                 read its objects there",
+                family.name
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The addresses of the game's code (`.text`).
+const GAME_CODE: std::ops::Range<u32> = 0x0040_1000..0x00fd_f000;
+
+/// One bit per address, allocating only the 64 KiB regions containing replacements.
+/// A thread starts with the template's pages and copies a page on its first local change.
+#[derive(Clone, Default)]
+struct Replacements(Vec<Option<std::sync::Arc<[u64; 1024]>>>);
+
+impl Replacements {
+    fn insert(&mut self, addr: u32) {
+        let page = (addr >> 16) as usize;
+        if page >= self.0.len() {
+            self.0.resize(page + 1, None);
+        }
+        let bits = self.0[page].get_or_insert_with(|| std::sync::Arc::new([0; 1024]));
+        std::sync::Arc::make_mut(bits)[(addr as usize >> 6) & 1023] |= 1 << (addr & 63);
+    }
+
+    fn remove(&mut self, addr: u32) {
+        if let Some(Some(bits)) = self.0.get_mut((addr >> 16) as usize) {
+            std::sync::Arc::make_mut(bits)[(addr as usize >> 6) & 1023] &= !(1 << (addr & 63));
+        }
+    }
+
+    #[inline(always)]
+    fn contains(&self, addr: u32) -> bool {
+        self.0
+            .get((addr >> 16) as usize)
+            .and_then(Option::as_ref)
+            .is_some_and(|bits| bits[(addr as usize >> 6) & 1023] & (1 << (addr & 63)) != 0)
+    }
+}
+
 /// The per-engine state of the seam ([`Engine`]'s `typed` field).
 #[derive(Default)]
 pub(crate) struct State {
@@ -290,6 +352,10 @@ pub(crate) struct State {
     pub(crate) direct: FamilyBits,
     /// The families that are on and that nothing has been registered over.
     allowed: FamilyBits,
+    /// Families with replacements, and those currently permitted to call unchanged members.
+    partial: FamilyBits,
+    partial_direct: FamilyBits,
+    replacements: Replacements,
     /// The families the switch put on `dual`.
     dual: FamilyBits,
     /// The families the switch put on `moved` (K1) and on `freed` (K2).
@@ -331,7 +397,7 @@ impl State {
     /// [`Engine::call_full`]: crate::Engine
     #[inline(always)]
     pub(crate) fn any_allowed(&self) -> bool {
-        self.allowed != 0
+        self.allowed | self.partial != 0
     }
 
     /// The same families for a real thread's engine (`crate::real_threads`): what is on and
@@ -342,6 +408,9 @@ impl State {
         State {
             direct: self.direct,
             allowed: self.allowed,
+            partial: self.partial,
+            partial_direct: self.partial_direct,
+            replacements: self.replacements.clone(),
             dual: self.dual,
             moved: self.moved,
             freed: self.freed,
@@ -351,34 +420,47 @@ impl State {
         }
     }
 
-    /// Whether `addr` is a member of a family that may go direct on this engine: registering over
-    /// it would send the whole family by address ([`State::replaced`]).
+    /// A temporary swap may cost a member its direct calls, but never an intact family.
     pub(crate) fn would_disable_family(&self, addr: u32) -> bool {
         self.members
             .get(&addr)
             .is_some_and(|&bit| self.allowed & bit != 0)
     }
 
-    /// Something was registered over `addr`. A member's family then goes by address for the rest
-    /// of this engine's life, so what was registered is what runs.
+    /// The whole-family shortcut is lost on the first replacement. Record every later one too, and
+    /// those of game functions in no family: typed code may do one's work in place
+    /// ([`Engine::is_replaced`]).
     #[inline]
     pub(crate) fn replaced(&mut self, addr: u32) {
         #[cfg(any(test, feature = "test-support"))]
         if let Some(log) = &mut self.registered_log {
             log.push(addr);
         }
-        if self.allowed != 0 {
-            if let Some(&bit) = self.members.get(&addr) {
-                self.allowed &= !bit;
-                self.direct &= !bit;
+        let Some(&bit) = self.members.get(&addr) else {
+            if !self.members.is_empty() && GAME_CODE.contains(&addr) {
+                self.replacements.insert(addr);
             }
+            return;
+        };
+        if (self.allowed | self.partial) & bit != 0 && !self.replacements.contains(addr) {
+            self.replacements.insert(addr);
+            self.partial |= bit;
+            self.partial_direct |= self.direct & bit;
+            self.allowed &= !bit;
+            self.direct &= !bit;
         }
+    }
+
+    /// `addr` holds the function the families were applied with again. Its family stays one with
+    /// replacements: only the shortcuts through a whole family are lost for the run.
+    pub(crate) fn put_back(&mut self, addr: u32) {
+        self.replacements.remove(addr);
     }
 }
 
 impl Engine {
     /// Whether a [`typed_call!`](crate::typed_call) of `family` at `addr` is a Rust call now. In a
-    /// play or release build one load and one test, and `addr` isn't read. A build with debug
+    /// play or release build an intact family needs only one load and test. A build with debug
     /// assertions (the tests) also stops when `addr` isn't in `family`, and asks
     /// [`Engine::diagnosing`] itself, so a test that turns a diagnostic on sees the very next typed
     /// call by address; the others see it from the next call by address on
@@ -389,17 +471,22 @@ impl Engine {
     pub fn typed_direct(&self, family: FamilyId, addr: u32) -> bool {
         #[cfg(any(test, feature = "test-support"))]
         self.typed.asked_direct.set(true);
-        if self.typed.direct & family.bit() == 0 {
+        if self.typed.direct & family.bit() == 0 && !self.typed_partial_direct(family, addr) {
             return false;
         }
         !cfg!(debug_assertions) || self.typed_direct_checked(family, addr)
     }
 
+    // Keep the address lookup out of each typed_call! expansion.
+    #[inline(never)]
+    fn typed_partial_direct(&self, family: FamilyId, addr: u32) -> bool {
+        self.typed.partial_direct & family.bit() != 0 && !self.typed.replacements.contains(addr)
+    }
+
     /// [`Engine::typed_direct`]'s checks in a build with debug assertions, with the flag set.
     ///
-    /// The address has to be in the named family: what is registered over an address clears the
-    /// family that holds it ([`State::replaced`]), so a call naming another family would go on
-    /// past an override, and one at an address in no family would never see one.
+    /// The family bit selects the fast path. Naming the wrong family could skip the address
+    /// check after a replacement, and an address outside the table never gets a replacement bit.
     #[inline(never)]
     fn typed_direct_checked(&self, family: FamilyId, addr: u32) -> bool {
         match self.typed.members.get(&addr).copied() {
@@ -422,6 +509,19 @@ impl Engine {
             ),
         }
         self.typed.forced || !self.diagnosing_direct()
+    }
+
+    /// Whether something was registered over the game function at `addr` since the families were
+    /// applied: a plugin's hook, a fix. Code that does the function's work in place asks this first,
+    /// or the hook is missed. One load and test while nothing is replaced.
+    #[inline(always)]
+    pub fn is_replaced(&self, addr: u32) -> bool {
+        !self.typed.replacements.0.is_empty() && self.typed_replaced(addr)
+    }
+
+    #[inline(never)]
+    fn typed_replaced(&self, addr: u32) -> bool {
+        self.typed.replacements.contains(addr)
     }
 
     /// Whether the differential test's direct run is on: a build with debug assertions asks at each
@@ -485,10 +585,9 @@ impl Engine {
     /// test, once its family is on.
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn typed_register_under_test(&mut self, addr: u32, f: AbiFn) {
-        let (allowed, direct) = (self.typed.allowed, self.typed.direct);
+        let members = std::mem::take(&mut self.typed.members);
         self.register(addr, f);
-        self.typed.allowed = allowed;
-        self.typed.direct = direct;
+        self.typed.members = members;
     }
 
     /// Whether `family` runs with both forms live (`NV_TYPED=<family>:dual`).
@@ -503,9 +602,9 @@ impl Engine {
         self.typed.dual != 0
     }
 
-    /// Whether `family`'s typed calls are Rust calls now (its direct bit): false while the switch
-    /// sends it by address, and once a fix row or a wrap is registered over any of its members
-    /// (`State::replaced`). The drawing thread draws serially unless every family the draw
+    /// Whether all of `family`'s typed calls are Rust calls now (its direct bit): false while the switch
+    /// sends it by address, and once any member is replaced (`State::replaced`); its unchanged members
+    /// still go direct then (`typed_partial_direct`). The drawing thread draws serially unless every family the draw
     /// needs is direct (`crate::draw_thread`).
     #[inline]
     pub fn typed_family_direct(&self, family: FamilyId) -> bool {
@@ -572,11 +671,9 @@ impl Engine {
         if self.typed.forced {
             return;
         }
-        self.typed.direct = if self.diagnosing_direct() {
-            0
-        } else {
-            self.typed.allowed
-        };
+        let diagnosing = self.diagnosing_direct();
+        self.typed.direct = if diagnosing { 0 } else { self.typed.allowed };
+        self.typed.partial_direct = if diagnosing { 0 } else { self.typed.partial };
     }
 }
 
@@ -625,7 +722,11 @@ pub fn apply(e: &mut Engine) {
     let compared = COMPARED_RUN_VARIABLES
         .iter()
         .any(|name| std::env::var_os(name).is_some());
-    apply_families(e, &families, switch_for(switch_text(), compared));
+    let spec = switch_for(switch_text(), compared);
+    if *PLUGINS.get_or_init(|| false) {
+        check_for_plugins(spec, &families).unwrap_or_else(|why| panic!("NV_TYPED: {why}"));
+    }
+    apply_families(e, &families, spec);
 }
 
 /// The dual run's line for the status line and the run's end: for each family in its dual run on
@@ -693,6 +794,8 @@ fn switch_on(e: &mut Engine, on: &[(&Family, Mode)]) {
         }
     }
     e.typed.allowed = allowed;
+    e.typed.partial = 0;
+    e.typed.replacements = Replacements::default();
     e.typed.dual = dual;
     e.typed.moved = moved;
     e.typed.freed = freed;
@@ -774,10 +877,11 @@ impl Engine {
 
 /// A call between typed functions: `typed_call!(FAMILY, ADDR, path::f(e, a, b))`, where `e` is the
 /// `&mut Engine` in scope and `ADDR` the exe address `f` is registered at. A Rust call when the
-/// family's direct flag is set, else [`Engine::call`] with the same words; the result has `f`'s
+/// member is direct, else [`Engine::call`] with the same words; the result has `f`'s
 /// type either way. The arguments are evaluated once, first, in order, so they may read through
-/// `e`, and their types are `Copy`, as every argument type is. The branches agree but for a signalling
-/// NaN in an `f32` result, which only the by-address branch quiets.
+/// `e`, and their types are `Copy`, as every argument type is. Only the by-address branch
+/// converts the result through the uniform form, which can round extended registers and quiet
+/// a signalling NaN in an `f32` result.
 ///
 /// Nothing here can check that `ADDR` is `f`'s address at compile time. The repository's hygiene
 /// test does: the literal has to be registered under that name. A test build also stops when `ADDR`
@@ -1111,7 +1215,127 @@ mod tests {
         assert_eq!(e.typed.direct, 0);
     }
 
-    /// A double (or a built-in fix) registered over a member stays in the path: the family goes by
+    fn pair() -> Family {
+        Family {
+            funcs: || vec![(LEAF, funcs()[0].1), (CALLER, typed())],
+            ..STAND_IN
+        }
+    }
+
+    #[test]
+    fn caller_swap_protects_only_an_intact_family() {
+        use crate::real_threads::caller_swap;
+        let e = &mut engine(typed());
+        let family = Family {
+            funcs: || vec![(LEAF, funcs()[0].1), (CALLER, typed()), (OTHER, plain())],
+            ..STAND_IN
+        };
+        apply_families(e, &[&family], Some("stand_in"));
+        assert!(caller_swap(e, CALLER, plain()).is_none());
+        assert!(e.typed_family_direct(FAMILY));
+        e.register(LEAF, |_, _| 7u32.into_ret());
+        assert!(e.typed_direct(FAMILY, CALLER));
+        let old = caller_swap(e, CALLER, plain()).expect("already partly replaced");
+        assert!(!e.typed_direct(FAMILY, CALLER));
+        assert!(caller_swap(e, CALLER, old).is_some());
+        assert!(!e.typed_direct(FAMILY, CALLER));
+        assert!(e.typed_direct(FAMILY, OTHER));
+    }
+
+    #[test]
+    fn only_replaced_members_go_by_address() {
+        let e = &mut engine(typed());
+        apply_families(e, &[&pair(), &WIDE], Some("stand_in,wide_40"));
+        assert_eq!(e.call(CALLER, &[5]).eax, 3015);
+        e.register(LEAF, |_, a| (a[0] + 7).into_ret());
+        assert!(!e.typed_family_direct(FAMILY));
+        assert!(!e.typed_direct(FAMILY, LEAF));
+        assert!(e.typed_direct(FAMILY, CALLER));
+        let same: u32 = crate::typed_call!(FAMILY, CALLER, typed_caller(e, 5u32));
+        assert_eq!(same, 36);
+        assert_eq!(
+            observe(e),
+            (
+                36,
+                vec![CALLER, LEAF, OTHER],
+                vec![(CALLER, vec![5]), (LEAF, vec![5]), (OTHER, vec![12])]
+            )
+        );
+        assert!(!e.typed_direct(FAMILY, CALLER));
+
+        e.typed_sync();
+        assert!(e.typed_direct(FAMILY, CALLER));
+        e.register_double(CALLER, |_, _| 77u32.into_ret());
+        let second: u32 = crate::typed_call!(FAMILY, CALLER, typed_caller(e, 5u32));
+        assert_eq!(second, 77);
+        assert!(!e.typed_direct(FAMILY, LEAF));
+
+        let mut off = engine(typed());
+        apply_families(&mut off, &[&pair(), &WIDE], Some("wide_40"));
+        off.register(LEAF, |_, _| 9u32.into_ret());
+        assert!(!off.typed_direct(FAMILY, CALLER));
+        assert_eq!(off.call(CALLER, &[5]).eax, 27);
+    }
+
+    #[test]
+    fn replacements_of_game_functions_are_known_in_and_out_of_families() {
+        const OUTSIDE: u32 = 0x0040_1230;
+        const IMPORT: u32 = 0x7000_0000;
+        let e = &mut engine(typed());
+        // What the setup registers is the game as MCI runs it.
+        e.register(OUTSIDE, |_, _| Ret::default());
+        apply_families(e, &[&pair()], Some("stand_in"));
+        for addr in [LEAF, OUTSIDE, IMPORT] {
+            assert!(!e.is_replaced(addr), "{addr:08x}");
+            e.register(addr, |_, _| Ret::default());
+        }
+        assert!(e.is_replaced(LEAF) && e.is_replaced(OUTSIDE));
+        assert!(!e.is_replaced(IMPORT) && !e.is_replaced(CALLER));
+        // The function under test is registered over the family's own.
+        e.typed_register_under_test(CALLER, typed());
+        assert!(!e.is_replaced(CALLER));
+        let thread = e.typed.for_thread();
+        assert!(thread.replacements.contains(OUTSIDE));
+    }
+
+    #[test]
+    fn a_replacement_that_ends_leaves_the_member_direct() {
+        let e = &mut engine(typed());
+        apply_families(e, &[&pair()], Some("stand_in"));
+        let own = e.displace(LEAF, |_, _| 9u32.into_ret()).unwrap();
+        // A second plugin over the first: its end leaves the first in place.
+        let first = e.displace(LEAF, |_, _| 8u32.into_ret()).unwrap();
+        e.put_back(LEAF, first);
+        assert!(e.is_replaced(LEAF) && !e.typed_direct(FAMILY, LEAF));
+        assert_eq!(e.call(LEAF, &[5]).eax, 9);
+        e.put_back(LEAF, own);
+        assert!(!e.is_replaced(LEAF) && e.typed_direct(FAMILY, LEAF));
+        assert!(!e.typed_family_direct(FAMILY));
+        assert!(e.displace(0x0040_1230, |_, _| Ret::default()).is_none());
+    }
+
+    #[test]
+    fn only_replaced_members_go_by_address_across_families() {
+        let e = &mut engine(typed());
+        let other = Family {
+            funcs: || vec![(OTHER, |_, a| (a[0] * 2).into_ret()), (LEAF, funcs()[0].1)],
+            ..STAND_IN
+        };
+        let callers = Family {
+            funcs: || vec![(CALLER, typed())],
+            ..WIDE
+        };
+        apply_families(e, &[&other, &callers], Some("stand_in,wide_40"));
+        e.typed_register_under_test(CALLER, typed());
+        e.register_double(LEAF, |_, a| (a[0] + 9).into_ret());
+        let answer: u32 = crate::typed_call!(WIDE_ID, CALLER, typed_caller(e, 5u32));
+        assert_eq!(answer, 42);
+        assert!(e.typed_direct(WIDE_ID, CALLER));
+        assert!(e.typed_direct(FAMILY, OTHER));
+        assert!(!e.typed_direct(FAMILY, LEAF));
+    }
+
+    /// A double (or a built-in fix) registered over a member stays in the path: the member goes by
     /// address for good on that engine, with no `cfg(test)` needed, so also from a crate below the
     /// one under test.
     #[test]
@@ -1353,6 +1577,69 @@ mod tests {
         // With no table only the words stand.
         assert_eq!(parse_switch(Some("off,all"), &[]), Ok(vec![]));
         assert!(parse_switch(Some("leaf"), &[]).is_err());
+    }
+
+    #[test]
+    fn with_plugins_objects_stay() {
+        let table: &[&Family] = &[&STAND_IN, &PAST_GATE];
+        let check = |spec| check_for_plugins(spec, table);
+        for spec in [None, Some("stand_in"), Some("stand_in:moved,stand_in:off")] {
+            assert_eq!(check(spec), Ok(()), "{spec:?}");
+        }
+        for spec in ["stand_in:dual", "stand_in:moved", "stand_in:freed"] {
+            let why = check(Some(spec)).unwrap_err();
+            assert!(why.contains("`stand_in` can't leave"), "{why}");
+        }
+    }
+
+    /// The boundary holds before the first engine is made, so in processes of its own.
+    #[test]
+    fn the_plugins_are_announced_before_the_first_engine() {
+        for (switch, made) in [
+            ("", true),
+            ("stand_in", true),
+            ("stand_in:freed", false),
+            ("stand_in:dual", false),
+        ] {
+            let out =
+                std::process::Command::new(std::env::current_exe().expect("this test binary"))
+                    .args([
+                        "--ignored",
+                        "--exact",
+                        "--nocapture",
+                        "typed::tests::child_announces_plugins",
+                    ])
+                    .env("NV_TYPED", switch)
+                    .output()
+                    .expect("the child runs");
+            let text = String::from_utf8_lossy(&out.stdout) + String::from_utf8_lossy(&out.stderr);
+            assert_eq!(out.status.success(), made, "{switch}: {text}");
+            let line = if made {
+                "1 passed"
+            } else {
+                "`stand_in` can't leave"
+            };
+            assert!(text.contains(line), "{switch}: {text}");
+        }
+    }
+
+    /// Run only by [`the_plugins_are_announced_before_the_first_engine`].
+    #[test]
+    #[ignore]
+    fn child_announces_plugins() {
+        provide(&STAND_IN);
+        keep_objects_for_plugins();
+        let e = Engine::new();
+        assert!(matches!(e.typed_store(FAMILY), moved::Store::Guest));
+        // Said again: nothing to change.
+        keep_objects_for_plugins();
+    }
+
+    #[test]
+    #[should_panic(expected = "before the plugins were announced")]
+    fn plugins_announced_after_an_engine_stop_the_run() {
+        let _ = Engine::new();
+        keep_objects_for_plugins();
     }
 
     /// Test builds tie the address to the family: what is registered over an address clears the
@@ -1639,7 +1926,8 @@ mod tests {
         e.call(0x0040_10b0, &[]);
         assert_eq!(e.typed.direct, low | wide | last);
 
-        // A wrap over a member of 40 sends 40 by address for good, and leaves 3 and 63 direct.
+        // A wrap over a member of 40 ends "the whole family is direct" for 40 for good, and leaves
+        // 3 and 63 as they are.
         e.register(WIDE_LEAF, |_, a| Ret {
             eax: a[0] + 7,
             ..Ret::default()
@@ -1994,9 +2282,9 @@ mod tests {
     /// A setup that applied a family itself leaves the engine other than as it was made, so the
     /// differential test's families go on through [`apply_families`] and the worked-out table is
     /// never made. Three setups: one whose family is on and has a member (both of the guard's
-    /// checks send it there), the same with its member registered over, which sends that family by
-    /// address (only the members check does), and one whose family is on with no member (only the
-    /// check of the families on does). The setup's members stay.
+    /// checks send it there), the same with its member registered over, so that the
+    /// family is no longer direct as a whole (only the members check does it), and one whose family
+    /// is on with no member (only the check of the families on does). The setup's members stay.
     #[test]
     fn families_after_a_setup_that_applied_one_go_on_through_apply_families() {
         let families: [&'static Family; 1] = [&WIDE];

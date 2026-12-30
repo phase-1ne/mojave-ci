@@ -5,8 +5,22 @@ directly, the mod's version doesn't run. The game can keep working until a
 player tries the mod.
 
 In experimental script extender mode, the engine registers a plugin's
-replacement at the original address. The family that owns that address
-then goes through the dispatcher for the rest of the run.
+replacement at the original address. Calls to that address then go through
+the dispatcher. Other members of the family can still be called directly.
+A shortcut that combines several functions must check that every family
+it relies on is intact with `typed_family_direct`.
+
+A plugin can also write a faster version of a function that does exactly
+the same. The engine's version then stays, as it is faster still.
+[classify.rs](../script-extender/src/bridge/classify.rs) compares both
+versions: results, stack and each access to the game's memory. A changed
+null check, a jump, a call or anything it can't read counts as a
+replacement. It looks at the whole function again after each write, so a
+later hook runs and a hook taken back ends.
+
+A replacement reaches every thread at that thread's next call by address,
+and its direct calls from then on. During a parallel job the job's own
+functions stay until it ends.
 
 ## What to keep
 
@@ -27,9 +41,17 @@ then goes through the dispatcher for the rest of the run.
    fixtures too. `ignore_calls`, `compares_calls_to_stand_ins` and
    `translation_calls_plainly` each hide calls from the comparison.
    `compare_calls` brings back calls hidden by `ignore_calls`.
+   If you do a function's work in place after comparing its address,
+   take the address from `slot_target` or `unhooked` in
+   [lib.rs](../crates/engine-typed/src/lib.rs). They answer 0 for a
+   replaced function, so your code goes on to the real call.
 4. **Keep names and ordinals.** Preserve family membership, table order, DLL
    names, export names, ordinals and paths used outside the crate. Keep
    the overridable table and its readers intact.
+5. **Keep objects where plugins read them.** Plugins read the game's
+   objects at their offsets in 32-bit memory. While plugins run, a family
+   cannot move data out of it: the `NV_TYPED` switch refuses that before
+   the first engine starts.
 
 Test-only code can call a subject directly. The two memory file routes in
 `crates/host/src/game_file.rs` would call themselves if they dispatched
@@ -64,6 +86,11 @@ cargo test --locked -p nvinspect
   Skip the 48 `fdiv_registers` rows marked `SKIP:`. The original jumps
   through a table with live x87 operands. An ordinary call would change
   how those operands reach the destination.
+- **`compares with the function ...`** means that a replacement of that
+  function is missed. Take the address from `slot_target` or `unhooked`,
+  or call the function in that branch with `typed_call!` or `e.call`. If
+  no replacement can be missed, add a row with the reason to
+  [address-tests.tsv](../research/mod-support/address-tests.tsv).
 - **`ignored N times, allowed M`** means that the differential test now
   leaves out more calls than before. Take back the exception or restore
   the call. See the recording instructions below.
@@ -146,6 +173,15 @@ a call, the list names the outer function: `00706e10` calls `00706e20`,
 which calls `004dc200`, and the row says `00706e10`, `004dc200`. Look the
 call up in the original before you restore it. The harness skips generated variations. While
 the list is partial, its first line names the programs covered.
+
+Four of the listed helpers are known to be changed by plugins in ways that
+matter only for a null object: `00559450` by JIP LN, and `0043d4d0`,
+`00403e20` and `00408d60` by Stewie's Tweaks. Calls to them reach the
+plugin's version. The reads done in place don't. For Stewie's three the
+original passes a fixed setting there, so the result is the same. For
+`00559450` 148 of the 529 calls in the listed callers pass a pointer that
+could be null. MCI then stops as the original does without JIP LN.
+Use `typed_call!` for these helpers in new code.
 
 Record only the program that failed. Use a fresh folder, run every test
 in that program and merge only after success. For example, from the root:

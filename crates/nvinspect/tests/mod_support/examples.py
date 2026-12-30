@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import calls
 import registration as reg
+import shortcuts
 
 move = runpy.run_path("scripts/check-move")
 permissions = runpy.run_path("research/mod-support/permissions.py")
@@ -279,6 +280,58 @@ class Moves(unittest.TestCase):
         for use, call in [("use engine_typed::other as new;", "new::free"),
                           ("use engine_typed::example::new;", "new::other")]:
             self.assertNotEqual(old, items(use, call), call)
+
+
+class Shortcuts(unittest.TestCase):
+    HOOKED = 0x00401230
+    NAMED = {"EQUAL": {HOOKED}, "FLAG": {0x00401000}, "CASE": {HOOKED}}
+
+    def found(self, body, before=""):
+        code = f"{before}\nfn walk(e: &mut Engine, f: u32) -> [u32; 2] {{ {body} }}"
+        return [(owner, addr) for _, owner, addr in shortcuts.findings(code, {self.HOOKED}, self.NAMED)]
+
+    def test_comparisons(self):
+        missed = [("walk", "00401230")]
+        for body in (
+            "if e.mem.u32(at) == 0x0040_1230 { x }",
+            "if 0x0040_1230 == f { x }",
+            "if f != refs::EQUAL { x }",
+            "let known = f == EQUAL && y;",
+            "let word = e.mem.u32(at); if word == EQUAL { x }",
+            "match f { 0 => 1, EQUAL => x, _ => y }",
+            "match f { 0 | EQUAL if y => { x } _ => y }",
+            "match f { 1 => match g { EQUAL => x, _ => y }, _ => y }",
+            "matches!(f, 0 | EQUAL)",
+            "if f == EQUAL { x } else { e.call(EQUAL, &[]) }",
+        ):
+            self.assertEqual(self.found(body), missed, body)
+
+    def test_ways_that_reach_a_hook(self):
+        for body in (
+            "if unhooked(e, f) == EQUAL { x }",
+            "if crate::slot_target(e, object, 8) == EQUAL { x }",
+            "let own = crate::slot_target(e, object, 8); if own == EQUAL { x }",
+            "match crate::unhooked(e, e.mem.u32(at)) { EQUAL => x, _ => y }",
+            "matches!(slot_target(e, object, 8), 0 | EQUAL)",
+            "if f == EQUAL { typed_call!(FAMILY, 0x0040_1230, equal(e)) }",
+            "match f { EQUAL => { e.call(EQUAL, &[]) } _ => y }",
+            "match f { EQUAL => typed_call!(\nFAMILY,\nEQUAL,\nequal(e)\n), _ => y }",
+        ):
+            self.assertEqual(self.found(body), [], body)
+
+    def test_numbers_that_are_no_functions(self):
+        for body in ("if flags & 0x0040_1230 != 0 { x }", "if f == FLAG { x }", "if f == u32::MAX { x }",
+                     "const CASE: u32 = 2; match f { CASE => x, _ => y }", "// f == EQUAL\nx"):
+            self.assertEqual(self.found(body), [], body)
+        self.assertEqual(self.found("if f == CASE { x }", "const CASE: i32 = 2;"), [])
+        self.assertEqual(self.found("", "#[cfg(test)]\nmod tests { fn t() { f == EQUAL; } }"), [])
+
+    def test_the_check_itself(self):
+        text = (reg.TYPED / "lib.rs").read_text(encoding="utf-8")
+        self.assertFalse(list(shortcuts.entry_points(text)))
+        for asks in ("unhooked(e, ", "e.is_replaced("):
+            self.assertIn(asks, text)
+            self.assertTrue(list(shortcuts.entry_points(text.replace(asks, "other("))))
 
 
 if __name__ == "__main__":

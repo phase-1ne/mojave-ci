@@ -52,7 +52,7 @@ pub(crate) fn gen_interp_at(
     let function = e
         .mem
         .u32(INTERPOLATIONS.wrapping_add(key_type.wrapping_mul(4)));
-    let value = if function == STEP {
+    let value = if crate::unhooked(e, function) == STEP {
         let chosen = step_key(f32::from_bits(t), key, next);
         e.mem.u8(chosen.wrapping_add(VALUE))
     } else {

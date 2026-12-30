@@ -115,8 +115,8 @@ pub enum Kind {
 }
 
 impl Kind {
-    fn of(target: u32) -> Kind {
-        match target {
+    fn of(e: &Engine, target: u32) -> Kind {
+        match crate::unhooked(e, target) {
             NODE_ON_VISIBLE => Kind::Node,
             GEOMETRY_ON_VISIBLE => Kind::Geometry,
             FADE_ON_VISIBLE => Kind::Fade,
@@ -171,7 +171,7 @@ fn word(e: &Engine, a: u32) -> Option<u32> {
 /// word it reads is not mapped (the copy is then built again, or the walk is the real one).
 fn read_item(e: &Engine, object: u32) -> Option<Item> {
     let vtable = word(e, object.wrapping_add(VTABLE))?;
-    let kind = Kind::of(word(e, vtable.wrapping_add(0xd4))?);
+    let kind = Kind::of(e, word(e, vtable.wrapping_add(0xd4))?);
     let bound = word(e, object.wrapping_add(WORLD_BOUND))?;
     let (center, radius) = if bound != 0 {
         (
@@ -534,10 +534,12 @@ pub fn check_counts() -> CheckCounts {
     CHECK.lock().map(|c| *c).unwrap_or_default()
 }
 
-/// The process's `Process` slot (0x44) holds `BSCullingProcess::Process` and no compound frustum
-/// holds operations: the walks the copy covers.
+/// The process's `Process` slot (0x44) holds `BSCullingProcess::Process`, no compound frustum holds
+/// operations and nothing of the family is replaced (the copy's walk does several of its functions
+/// at once): the walks the copy covers.
 fn covered(e: &Engine, process: u32) -> bool {
-    if crate::slot_target(e, process, 0x44) != 0x00c4_ee90 {
+    if !e.typed_family_direct(super::FAMILY) || crate::slot_target(e, process, 0x44) != 0x00c4_ee90
+    {
         return false;
     }
     let frustum = e.get(
@@ -691,4 +693,22 @@ fn walk_covered(e: &mut Engine, scene: u32, process: u32, mode: Mode, track: Arc
         }
     })
     .is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_replaced_member_sends_the_walk_to_the_real_objects() {
+        let mut e = Engine::new_untyped_for_test();
+        e.typed_apply_for_test(&[&super::super::CULLING], "");
+        let vtable = e.mem.alloc(0x50);
+        e.mem.set_u32(vtable + 0x44, 0x00c4_ee90);
+        let process = e.mem.alloc(0x200);
+        e.mem.set_u32(process, vtable);
+        assert!(covered(&e, process));
+        e.register(NODE_ON_VISIBLE, |_, _| Default::default());
+        assert!(!covered(&e, process));
+    }
 }

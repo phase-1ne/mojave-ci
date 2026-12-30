@@ -758,7 +758,7 @@ pub struct World {
     barrier: Mutex<()>,
     barrier_moved: Condvar,
     /// Functions registered after the start, in order ([`registered`]).
-    late: Mutex<Vec<(u32, AbiFn)>>,
+    late: Mutex<Vec<Late>>,
     late_count: AtomicUsize,
     /// The import slots and their names (the kernel table's, copied at the start).
     import_names: AddrMap<u32, &'static str>,
@@ -1062,6 +1062,8 @@ pub struct Ctx {
     locked: Locked,
     /// How many of [`World::late`] this engine has taken.
     late_seen: usize,
+    /// Replacements by other threads wait ([`hold_replacements`]).
+    held: bool,
     /// Events and semaphores this thread looked up, by handle (`None`: not one), while
     /// [`World::sync_epoch`] is [`Ctx::sync_seen`].
     sync_cache: AddrMap<u32, Option<std::sync::Arc<sync::Object>>>,
@@ -1148,6 +1150,7 @@ impl Ctx {
             suspend: std::sync::Arc::new(AtomicBool::new(false)),
             locked: self.locked.clone(),
             late_seen: self.late_seen,
+            held: false,
             sync_cache: AddrMap::default(),
             sync_seen: u64::MAX,
             world: self.world,
@@ -1307,6 +1310,7 @@ pub fn start(e: &mut Engine) -> Result<(), String> {
         suspend: std::sync::Arc::new(AtomicBool::new(false)),
         locked,
         late_seen: 0,
+        held: false,
         sync_cache: AddrMap::default(),
         sync_seen: u64::MAX,
         world,
@@ -1405,8 +1409,7 @@ fn run_thread(engine: SendEngine, world: &'static World, i: usize, start: u32, p
     let id = e.real.as_ref().map_or(0, |r| r.id);
     GAME_ID.with(|g| g.set(id));
     crate::thread_cpu::register(world.run, id, start);
-    // What was registered since the template was made, replacements included (a call finds only
-    // a missing function by itself).
+    // What was registered since the template was made: typed calls look at nothing by themselves.
     sync_registered(&mut e);
     world.enter_guest();
     let tls = e.new_tls_block();
@@ -1725,9 +1728,14 @@ pub fn register_on_another_thread_for_tests(e: &Engine, addr: u32, f: AbiFn) {
         return;
     };
     std::thread::spawn(move || {
-        let mut late = guard(&world.late);
-        late.push((addr, f));
-        world.late_count.store(late.len(), Ordering::Release);
+        publish(
+            world,
+            Late {
+                addr,
+                f,
+                own: false,
+            },
+        );
     })
     .join()
     .expect("the other thread's registration");
@@ -1877,7 +1885,7 @@ pub fn device_lock_held(e: &Engine) -> bool {
 
 /// `f` registered at `addr` on `e`, as real threads keep it: behind the kernel lock when it is a
 /// platform function there.
-fn install(e: &mut Engine, addr: u32, f: AbiFn) {
+fn install(e: &mut Engine, Late { addr, f, own }: Late) {
     if let (Some(real), true) = (real_fls(addr), e.real.is_some()) {
         e.register_here(addr, real);
         return;
@@ -1892,37 +1900,90 @@ fn install(e: &mut Engine, addr: u32, f: AbiFn) {
         };
         e.register_here(addr, wrapper);
     } else {
-        e.register_here(addr, f);
+        e.put_back_here(addr, f, own);
     }
+}
+
+/// A function registered after the start.
+#[derive(Clone, Copy)]
+struct Late {
+    addr: u32,
+    f: AbiFn,
+    /// The end of a replacement ([`Engine::put_back`]).
+    own: bool,
+}
+
+/// Moved on by every registration of a real thread, in any run ([`late_epoch`]). Alone on its cache
+/// line: every call by address reads it.
+#[repr(align(64))]
+struct LateEpoch(AtomicUsize);
+
+static LATE_EPOCH: LateEpoch = LateEpoch(AtomicUsize::new(0));
+
+/// How many functions real threads have registered. An engine that has seen this many has nothing to
+/// take ([`Engine::late_epoch`]).
+#[inline(always)]
+pub(crate) fn late_epoch() -> usize {
+    LATE_EPOCH.0.load(Ordering::Relaxed)
+}
+
+/// Hands `registration` to every engine of the run: each takes it at its next call by address.
+fn publish(world: &World, registration: Late) {
+    let mut late = guard(&world.late);
+    late.push(registration);
+    world.late_count.store(late.len(), Ordering::Release);
+    // After the function is in the list: who sees the new epoch finds it there.
+    LATE_EPOCH.0.fetch_add(1, Ordering::Release);
+}
+
+/// While `held`, this engine keeps the functions it has: what other threads register at an address
+/// that has one waits, so it cannot displace a function swapped in for a parallel job. A function at a
+/// new address is taken at once. Answers what it was, for the end of a hold inside another.
+fn hold_replacements(e: &mut Engine, held: bool) -> bool {
+    let Some(r) = &mut e.real else { return false };
+    let was = std::mem::replace(&mut r.held, held);
+    if !held {
+        sync_registered(e);
+    }
+    was
 }
 
 /// `Engine::register` on a real thread's engine: kept there (under the kernel lock when it is a
 /// platform function) and handed to every other engine ([`sync_registered`]).
-pub(crate) fn registered(e: &mut Engine, addr: u32, f: AbiFn) {
+pub(crate) fn registered(e: &mut Engine, addr: u32, f: AbiFn, own: bool) {
+    let Some(r) = &e.real else { return };
+    let held = r.held;
+    let registration = Late { addr, f, own };
+    publish(r.world, registration);
+    // Take our own registration in order too. Advancing late_seen here could skip another
+    // thread's replacement published between our last sync and taking the lock.
     sync_registered(e);
-    install(e, addr, f);
-    let Some(r) = &mut e.real else { return };
-    let mut late = guard(&r.world.late);
-    late.push((addr, f));
-    r.late_seen = late.len();
-    r.world.late_count.store(late.len(), Ordering::Release);
-    drop(late);
-    native_look_again();
+    // Our own waits for nothing ([`hold_replacements`]).
+    if held {
+        install(e, registration);
+    }
 }
 
 /// Takes the functions other engines registered since this one last looked; answers whether
 /// there were any.
 pub(crate) fn sync_registered(e: &mut Engine) -> bool {
+    e.took_registrations(LATE_EPOCH.0.load(Ordering::Acquire));
     let Some(r) = &mut e.real else { return false };
-    let new: Vec<(u32, AbiFn)> = {
+    let held = r.held;
+    let mut new: Vec<Late> = {
         let late = guard(&r.world.late);
         let new = late[r.late_seen.min(late.len())..].to_vec();
-        r.late_seen = late.len();
+        if !held {
+            r.late_seen = late.len();
+        }
         new
     };
+    if held {
+        new.retain(|l| !e.is_registered(l.addr));
+    }
     let any = !new.is_empty();
-    for (addr, f) in new {
-        install(e, addr, f);
+    for registration in new {
+        install(e, registration);
     }
     // Only a registration changes what the device entry's look found (the slots' functions).
     if any {
@@ -2757,9 +2818,11 @@ pub(crate) fn main_stopped(e: &Engine, why: &str) {
 }
 
 mod helpers;
+#[cfg(test)]
+pub(crate) use helpers::caller_swap;
 pub use helpers::{
-    caller_swap, draw_posted, finish_draw_at_exit, fork_join, fork_join_first, helper_register,
-    join_draw, on_draw_helper, post_draw, wait_draw, DrawAtExit,
+    draw_posted, finish_draw_at_exit, fork_join, fork_join_first, helper_register, join_draw,
+    on_draw_helper, post_draw, wait_draw, with_caller_swaps, DrawAtExit,
 };
 
 /// The most helpers a pool can have: the slots of [`crate::mem::HELPER_AREA`] but the last, the

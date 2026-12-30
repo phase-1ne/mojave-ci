@@ -127,7 +127,7 @@ fn value(
     let function = e
         .mem
         .u32(INTERPOLATIONS.wrapping_add(key_type.wrapping_mul(4)));
-    if let Some(value) = interpolate(e, function, t, key, next) {
+    if let Some(value) = interpolate(e, crate::unhooked(e, function), t, key, next) {
         return value;
     }
     e.with_stack(4, |e, out| {

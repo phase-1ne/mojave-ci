@@ -1,6 +1,6 @@
 //! Small functions that natives of several crates call: addresses inside an object, which one body
 //! gives for many classes, and the float check. They are no members of `leaves`, so a test that
-//! stands in for one of them leaves that family's direct calls on.
+//! stands in for one of them leaves that family intact.
 
 use super::{Family, FamilyId, Threads};
 use crate::abi::{AbiFn, OneWord};

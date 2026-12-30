@@ -702,7 +702,11 @@ pub(crate) fn logs_subtree(e: &mut Engine, object: u32, flags: u32) -> bool {
 /// Whether every typed pass a helper runs is direct on this engine (its family on and nothing
 /// registered over it).
 fn typed_passes(e: &Engine) -> bool {
-    e.typed_direct(dispatch::FAMILY, NODE_DOWNWARD)
+    e.typed_family_direct(dispatch::FAMILY)
+        && e.typed_family_direct(scene::FAMILY)
+        && e.typed_family_direct(culling::FAMILY)
+        && e.typed_family_direct(collision::FAMILY)
+        && e.typed_direct(dispatch::FAMILY, NODE_DOWNWARD)
         && e.typed_direct(scene::FAMILY, OBJECT_DOWNWARD)
         && e.typed_direct(scene::FAMILY, FADE_DOWNWARD)
         && e.typed_direct(scene::FAMILY, 0x00a8_6530)
@@ -818,7 +822,7 @@ pub(crate) fn reads_body(e: &mut Engine, object: u32) -> bool {
 /// check before the walk their controllers are still on).
 fn classify(e: &mut Engine, object: u32, detached: &[u32]) -> Class {
     let downward = slot_target(e, object, SLOT_DOWNWARD);
-    let head = downward == HEAD_DOWNWARD;
+    let head = is_head(e, object);
     if !head && !matches!(downward, NODE_DOWNWARD | OBJECT_DOWNWARD | FADE_DOWNWARD) {
         return Class::Barrier(Barrier::Class);
     }
@@ -923,8 +927,7 @@ fn order_check(e: &Engine, root: u32, roots: &[u32]) -> Option<Barrier> {
     while i < order.len() {
         let w = &order[i];
         let downward = slot_target(e, w.object, SLOT_DOWNWARD);
-        if downward == HEAD_DOWNWARD
-            || (downward == OBJECT_DOWNWARD && e.mem.u32(w.object + 0x20) == 0)
+        if is_head(e, w.object) || (downward == OBJECT_DOWNWARD && e.mem.u32(w.object + 0x20) == 0)
         {
             deferred.push((i, w.end));
             i = w.end;
@@ -1167,10 +1170,18 @@ fn children(e: &Engine, node: u32) -> Vec<u32> {
 
 /// Whether `object` is a node the downward pass walks the children of.
 fn has_children(e: &Engine, object: u32) -> bool {
-    matches!(
-        slot_target(e, object, SLOT_DOWNWARD),
-        NODE_DOWNWARD | FADE_DOWNWARD | HEAD_DOWNWARD
-    )
+    is_head(e, object)
+        || matches!(
+            slot_target(e, object, SLOT_DOWNWARD),
+            NODE_DOWNWARD | FADE_DOWNWARD
+        )
+}
+
+/// Whether `object` is a FaceGen head. Its pass is always called, on main, so a replacement of it runs
+/// there too and the address is compared as it stands.
+fn is_head(e: &Engine, object: u32) -> bool {
+    let vtable = e.mem.u32(object);
+    e.mem.u32(vtable.wrapping_add(SLOT_DOWNWARD)) == HEAD_DOWNWARD
 }
 
 /// The check before a stretch: every object of the actor's tree, a subtree that will be logged
@@ -1198,7 +1209,7 @@ fn barrier_in(
             euler_keys_of(e, object, euler);
         }
         if has_children(e, object) {
-            let head = in_head || slot_target(e, object, SLOT_DOWNWARD) == HEAD_DOWNWARD;
+            let head = in_head || is_head(e, object);
             stack.extend(children(e, object).into_iter().map(|c| (c, head)));
         }
     }
@@ -1928,4 +1939,32 @@ fn set_controllers(e: &mut Engine, object: u32, controllers: u32) {
         0x00a5_c000,
         scene::node::set_controllers(e, Ptr::new(object), controllers)
     );
+}
+
+#[cfg(test)]
+mod replacement_tests {
+    use super::*;
+
+    #[test]
+    fn helper_passes_require_each_family_to_be_intact() {
+        let families = [
+            &dispatch::DISPATCH,
+            &scene::SCENE,
+            &culling::CULLING,
+            &collision::COLLISION,
+        ];
+        // None of these targets is a pass named by typed_passes.
+        for (family, addr) in
+            families
+                .iter()
+                .zip([0x009f_f340, 0x00c1_ad90, 0x004b_6160, 0x00a6_df40])
+        {
+            let mut e = Engine::new_untyped_for_test();
+            e.typed_apply_for_test(&families, "");
+            assert!(typed_passes(&e));
+            assert!(e.typed_direct(family.id, addr));
+            e.register(addr, |_, _| Default::default());
+            assert!(!typed_passes(&e), "{}", family.name);
+        }
+    }
 }

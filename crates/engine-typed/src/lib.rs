@@ -71,6 +71,8 @@ pub mod sky;
 pub mod speedtree;
 pub(crate) mod stream_io;
 pub mod task_queue;
+#[cfg(test)]
+mod unhooked_tests;
 pub mod varargs;
 pub(crate) mod viewer_strings;
 pub mod wrapped;
@@ -110,11 +112,24 @@ pub(crate) fn word_as<P: engine_core::abi::Arg>(value: impl engine_core::abi::On
 /// the slot and makes that call a `typed_call!`, a Rust call while the callee's family is direct and
 /// a call at the same address, with the same words, otherwise; any other target goes through
 /// `Engine::vcall` as before. The target decides, so a class whose slot holds something else is
-/// called as the exe calls it.
+/// called as the exe calls it. So is a function a plugin replaced: it answers 0 ([`unhooked`]).
 #[inline(always)]
 pub(crate) fn slot_target(e: &engine_core::Engine, this: u32, slot: u32) -> u32 {
     let vtable = e.mem.u32(this);
-    e.mem.u32(vtable.wrapping_add(slot))
+    unhooked(e, e.mem.u32(vtable.wrapping_add(slot)))
+}
+
+/// `target`, or 0 when something is registered over it ([`engine_core::Engine::is_replaced`]). Compare
+/// a function the game keeps as an address (a vtable's, a table's, an argument) through this before
+/// doing its work in place: 0 is no function, so a replaced one takes the call instead. Call the
+/// address itself, not this answer.
+#[inline(always)]
+pub(crate) fn unhooked(e: &engine_core::Engine, target: u32) -> u32 {
+    if e.is_replaced(target) {
+        0
+    } else {
+        target
+    }
 }
 
 /// Declares a class of the game once: a marker type with its PC size and fields at their PC offsets

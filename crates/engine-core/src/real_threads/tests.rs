@@ -1,5 +1,102 @@
 use super::*;
+use crate::abi::RetVal;
 use crate::args;
+
+#[test]
+fn only_replaced_members_go_by_address_on_a_real_thread() {
+    use crate::typed::leaf;
+    const FIRST: u32 = 0x00ac_bb70;
+    const SECOND: u32 = 0x0068_15c0;
+    const THIRD: u32 = 0x00e7_cd40;
+    let mut e = Engine::new_untyped();
+    e.typed_apply_for_test(&[&leaf::LEAVES], "leaves");
+    e.register(FIRST, |_, _| Ret {
+        eax: 22,
+        ..Ret::default()
+    });
+    start(&mut e).unwrap();
+    let world = e.real.as_ref().unwrap().world;
+    let (ready, wait) = std::sync::mpsc::channel();
+    let (resume, next) = std::sync::mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        let child = &mut world.context(2, 1);
+        let first: u32 =
+            crate::typed_call!(leaf::FAMILY, 0x00ac_bb70, leaf::zero_of_this(child, 11u32));
+        assert_eq!(first, 22);
+        assert_eq!(child.call(SECOND, &[11]).eax, 11);
+        ready.send(()).unwrap();
+        next.recv().unwrap();
+        assert!(sync_registered(child));
+        let second: u32 =
+            crate::typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(child, 11u32));
+        assert_eq!(second, 33);
+        assert!(!child.typed_family_direct(leaf::FAMILY));
+        assert!(child.typed_direct(leaf::FAMILY, THIRD));
+    });
+    wait.recv().unwrap();
+    e.register(SECOND, |_, _| Ret {
+        eax: 33,
+        ..Ret::default()
+    });
+    resume.send(()).unwrap();
+    worker.join().unwrap();
+}
+
+/// Another thread replaces a function this one has called before: the next call by address runs the
+/// replacement, with no Windows or device call in between, and typed calls follow. The same when a
+/// replacement ends.
+#[test]
+fn a_replacement_reaches_a_running_thread_at_its_next_call() {
+    use crate::typed::leaf;
+    const REPLACED: u32 = 0x0068_15c0;
+    const OTHER: u32 = 0x00e7_cd40;
+    let mut e = Engine::new_untyped();
+    e.typed_apply_for_test(&[&leaf::LEAVES], "leaves");
+    start(&mut e).unwrap();
+    let world = e.real.as_ref().unwrap().world;
+    let (ready, wait) = std::sync::mpsc::channel();
+    let (resume, next) = std::sync::mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        let child = &mut world.context(2, 1);
+        assert_eq!(child.call(REPLACED, &[11]).eax, 11);
+        assert_eq!(child.call(OTHER, &[11]).eax, 0);
+        for expected in [33, 44] {
+            ready.send(()).unwrap();
+            next.recv().unwrap();
+            // A typed call looks at nothing by itself: the call before it takes the replacement.
+            assert_eq!(child.call(OTHER, &[11]).eax, 0);
+            let typed: u32 =
+                crate::typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(child, 11u32));
+            assert_eq!(typed, expected);
+            assert_eq!(child.call(REPLACED, &[11]).eax, expected);
+        }
+        ready.send(()).unwrap();
+        next.recv().unwrap();
+        assert_eq!(child.call(REPLACED, &[11]).eax, 55);
+        assert!(!child.typed_direct(leaf::FAMILY, REPLACED));
+        ready.send(()).unwrap();
+        next.recv().unwrap();
+        child.take_registrations();
+        assert!(child.typed_direct(leaf::FAMILY, REPLACED));
+        assert_eq!(child.call(REPLACED, &[11]).eax, 11);
+    });
+    let replacements: [AbiFn; 3] = [
+        |_, _| 33u32.into_ret(),
+        |_, _| 44u32.into_ret(),
+        |_, _| 55u32.into_ret(),
+    ];
+    let mut own = None;
+    for f in replacements {
+        wait.recv().unwrap();
+        let was = e.displace(REPLACED, f);
+        own = own.or(was);
+        resume.send(()).unwrap();
+    }
+    wait.recv().unwrap();
+    e.put_back(REPLACED, own.unwrap());
+    resume.send(()).unwrap();
+    worker.join().unwrap();
+}
 
 #[test]
 fn start_installs_every_sync_import_in_its_slot() {
@@ -1960,4 +2057,85 @@ fn a_diagnostic_keeps_threads_stepped() {
     e.call_log = Some(Vec::new());
     assert!(start(&mut e).is_err());
     assert!(e.real.is_none());
+}
+
+/// A thread that has not taken the end of a replacement yet replaces the function again: what it
+/// answers for [`Engine::put_back`] is the engine's own function, not the replacement.
+#[test]
+fn a_thread_behind_the_others_displaces_what_stands_there_now() {
+    const AT: u32 = 0x0068_15c0;
+    let mut e = Engine::new_untyped();
+    e.typed_apply_for_test(&[&crate::typed::leaf::LEAVES], "leaves");
+    start(&mut e).unwrap();
+    let world = e.real.as_ref().unwrap().world;
+    let child = &mut world.context(2, 1);
+    let own = e.displace(AT, |_, _| 33u32.into_ret()).unwrap();
+    child.take_registrations();
+    e.put_back(AT, own);
+    let was = child.displace(AT, |_, _| 44u32.into_ret()).unwrap();
+    e.take_registrations();
+    assert_eq!(e.call(AT, &[11]).eax, 44);
+    e.put_back(AT, was);
+    child.take_registrations();
+    assert_eq!(child.call(AT, &[11]).eax, 11);
+    assert!(!child.is_replaced(AT));
+}
+
+/// One thread replaces a function and puts it back, again and again, while three others call it.
+#[test]
+fn replacements_during_calls_reach_every_thread() {
+    const AT: u32 = 0x0068_15c0;
+    let mut e = Engine::new_untyped();
+    e.typed_apply_for_test(&[&crate::typed::leaf::LEAVES], "leaves");
+    start(&mut e).unwrap();
+    let world = e.real.as_ref().unwrap().world;
+    let stop = &AtomicBool::new(false);
+    /// The callers end also when the thread that replaces fails.
+    struct Stop<'a>(&'a AtomicBool);
+    impl Drop for Stop<'_> {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::Release);
+        }
+    }
+    std::thread::scope(|s| {
+        s.spawn(move || {
+            let _stop = Stop(stop);
+            let c = &mut world.context(2, 1);
+            for n in 0..4000 {
+                let own = c.displace(AT, |_, _| 7u32.into_ret()).unwrap();
+                assert_eq!(c.call(AT, &[11]).eax, 7, "{n}");
+                c.put_back(AT, own);
+                assert_eq!(c.call(AT, &[11]).eax, 11, "{n}");
+            }
+            // The last one stays, for the callers to meet.
+            c.displace(AT, |_, _| 7u32.into_ret()).unwrap();
+        });
+        for i in 1..4 {
+            s.spawn(move || {
+                let c = &mut world.context(2 + i, 1 + i as usize);
+                while !stop.load(Ordering::Acquire) {
+                    let got = c.call(AT, &[11]).eax;
+                    assert!(got == 7 || got == 11, "{got}");
+                }
+                assert_eq!(c.call(AT, &[11]).eax, 7);
+                assert!(c.is_replaced(AT));
+            });
+        }
+    });
+}
+
+/// The end of a swap inside a swap does not let a waiting replacement displace the outer one.
+#[test]
+fn a_swap_inside_a_swap_keeps_the_outer_one() {
+    const AT: u32 = 0x0040_7100;
+    let mut e = Engine::new_untyped();
+    start(&mut e).unwrap();
+    e.register(AT, |_, _| 1u32.into_ret());
+    with_caller_swaps(&mut e, &[(AT, |_, _| 2u32.into_ret())], |e, all| {
+        assert!(all);
+        register_on_another_thread_for_tests(e, AT, |_, _| 3u32.into_ret());
+        with_caller_swaps(e, &[], |_, _| ());
+        assert_eq!(e.call(AT, &[]).eax, 2);
+    });
+    assert_eq!(e.call(AT, &[]).eax, 3);
 }

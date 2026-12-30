@@ -632,7 +632,7 @@ pub fn array_find(e: &mut Engine, this: Ptr, argument: u32, start: u32, matches:
         let buffer = e.mem.u32(a.wrapping_add(4));
         if buffer != 0 {
             let element = buffer.wrapping_add(index.wrapping_mul(4));
-            let hit = if matches == WORDS_EQUAL {
+            let hit = if crate::unhooked(e, matches) == WORDS_EQUAL {
                 e.mem.u32(element) == e.mem.u32(argument)
             } else {
                 e.call(matches, &args![element, argument]).bool()

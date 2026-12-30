@@ -249,6 +249,14 @@ const DIAG_PROFILE: u8 = 32;
 /// direct ([`Engine::diagnosing_direct`]).
 const DIAG_CALL_COUNT: u8 = 64;
 
+/// The function a replacement stands in for ([`Engine::displace`]).
+#[derive(Clone, Copy)]
+pub struct Displaced {
+    f: AbiFn,
+    /// It was a replacement itself.
+    replaced: bool,
+}
+
 /// The game's memory plus every translated function, by exe address.
 pub struct Engine {
     pub mem: Mem,
@@ -262,6 +270,12 @@ pub struct Engine {
     /// address they change, so it always answers as `funcs` does. A fixed-size array: the set
     /// needs no bounds check.
     call_cache: Box<[CacheSet; CALL_CACHE_SETS]>,
+    /// [`crate::real_threads::late_epoch`] when this engine last took the functions other threads
+    /// registered. The call cache answers for them only while the two are equal.
+    late_epoch: usize,
+    /// [`Engine::late_epoch`] while [`Engine::diag`] is 0, else a count no run reaches: the fast path
+    /// tests this one word for both.
+    quiet_epoch: usize,
     /// Which of the per-call diagnostics kept on the engine are on, a bit each (`DIAG_*`): the
     /// budget, the call profile, the call hook, the nv-trace record, the return trace and
     /// `NV_PROFILE`. Their setters keep it ([`Engine::set_call_hook`] and the others), so
@@ -591,6 +605,8 @@ impl Engine {
             funcs,
             doubles: AddrMap::default(),
             call_cache: empty_call_cache(),
+            late_epoch: 0,
+            quiet_epoch: 0,
             diag: 0,
             count_calls: crate::call_count::on(),
             call_log: None,
@@ -929,7 +945,48 @@ impl Engine {
         self.typed.replaced(addr);
         if self.real.is_some() {
             // Real threads: every thread's engine gets it (`crate::real_threads::registered`).
-            crate::real_threads::registered(self, addr, f);
+            crate::real_threads::registered(self, addr, f, false);
+        }
+    }
+
+    /// [`Engine::register`] over a game function, answering what stood there for
+    /// [`Engine::put_back`]: `None` when that was nothing or a test double.
+    pub fn displace(&mut self, addr: u32, f: AbiFn) -> Option<Displaced> {
+        // What another thread displaced or put back there counts, not what this one knew.
+        self.take_registrations();
+        let was = self.registered_fn(addr).map(|f| Displaced {
+            f,
+            replaced: self.is_replaced(addr),
+        });
+        self.register(addr, f);
+        was
+    }
+
+    /// Ends a replacement ([`Engine::displace`]) on every thread: the function that stood there is
+    /// back, and typed code calls it directly again if it did before.
+    pub fn put_back(&mut self, addr: u32, was: Displaced) {
+        let own = !was.replaced;
+        self.put_back_here(addr, was.f, own);
+        if self.real.is_some() {
+            crate::real_threads::registered(self, addr, was.f, own);
+        }
+    }
+
+    /// [`Engine::register_here`], and with `own` (the function the families were applied with) no
+    /// longer a replacement.
+    pub(crate) fn put_back_here(&mut self, addr: u32, f: AbiFn, own: bool) {
+        self.register_here(addr, f);
+        if own {
+            self.typed.put_back(addr);
+        }
+    }
+
+    /// Takes the functions other threads registered now. Calls by address do so by themselves
+    /// ([`Engine::dispatch`]); typed calls go by what this engine took last.
+    #[inline(always)]
+    pub fn take_registrations(&mut self) {
+        if self.registrations_waiting() {
+            crate::real_threads::sync_registered(self);
         }
     }
 
@@ -1021,6 +1078,8 @@ impl Engine {
                 .collect(),
             doubles: AddrMap::default(),
             call_cache: empty_call_cache(),
+            late_epoch: 0,
+            quiet_epoch: 0,
             diag: 0,
             count_calls: self.count_calls,
             call_log: None,
@@ -1104,13 +1163,14 @@ impl Engine {
 
     /// [`Engine::call`]'s body, also inlined into [`Engine::vcall`].
     ///
-    /// The fast path: a plain function in the cache, no diagnostic on, the time slice not used
-    /// up and room on the call stack. It counts the slice down, pushes the call stack, calls
-    /// and pops, with the one call to the function in its body. The rest is out of line and
-    /// does the same in the same order: a used-up slice in [`Engine::call_at_slice_end`] (the
-    /// hook, then the call), a full call stack, a diagnostic or a cache miss in
-    /// [`Engine::call_full`]. So the fast path keeps few registers across the call (on Windows
-    /// every register a function uses anywhere is saved on entry).
+    /// The fast path: a plain function in the cache, nothing newly registered on another thread,
+    /// no diagnostic on, the time slice not used up and room on the call stack. It counts the slice
+    /// down, pushes the call stack, calls and pops, with the one call to the function in its body.
+    /// The rest is out of line and does the same in the same order: a used-up slice in
+    /// [`Engine::call_at_slice_end`] (the hook, then the call), a full call stack, a new
+    /// registration, a diagnostic or a cache miss in [`Engine::call_full`]. So the fast path keeps
+    /// few registers across the call (on Windows every register a function uses anywhere is saved on
+    /// entry).
     #[inline(always)]
     fn dispatch(&mut self, addr: u32, args: &[u32], step: bool) -> Ret {
         debug_assert_eq!(
@@ -1120,7 +1180,7 @@ impl Engine {
             self.diag
         );
         if let Some(f) = self.cached(addr) {
-            if !self.diagnosing() {
+            if self.undisturbed() {
                 // None means a stepped call has exhausted the slice. An inline helper
                 // keeps Some(0) so its next stepped call still meets the hook.
                 let left = self
@@ -1156,7 +1216,10 @@ impl Engine {
         typed: impl FnOnce(&mut Engine) -> u32,
     ) -> Ret {
         if let Some(f) = self.cached(addr) {
-            if crate::abi::same_fn(f, expect) && !self.diagnosing_direct() {
+            if crate::abi::same_fn(f, expect)
+                && !self.registrations_waiting()
+                && !self.diagnosing_direct()
+            {
                 let left = self
                     .slice_left
                     .checked_sub(u64::from(self.slice_hook.is_some()));
@@ -1204,6 +1267,28 @@ impl Engine {
         let ret = f(self, args);
         self.call_stack.pop();
         ret
+    }
+
+    /// Whether a thread registered a function since this engine last took them. One load of a word
+    /// that only a registration writes, so the threads share its cache line.
+    #[inline(always)]
+    fn registrations_waiting(&self) -> bool {
+        self.late_epoch != crate::real_threads::late_epoch()
+    }
+
+    /// Whether a call may take the fast path: no registration waits and no diagnostic is on
+    /// ([`Engine::diagnosing`]).
+    #[inline(always)]
+    fn undisturbed(&self) -> bool {
+        self.quiet_epoch == crate::real_threads::late_epoch()
+            && !self.mem.block_check_on()
+            && self.call_log.is_none()
+    }
+
+    /// This engine has the functions registered up to `epoch`.
+    pub(crate) fn took_registrations(&mut self, epoch: usize) {
+        self.late_epoch = epoch;
+        self.quiet_epoch = if self.diag == 0 { epoch } else { usize::MAX };
     }
 
     /// Whether any per-call diagnostic is on (the call log, budget, profile, hook, nv-trace
@@ -1262,6 +1347,7 @@ impl Engine {
             // Set once, before the first engine is made, and never changed after.
             | bit(crate::profile::on(), DIAG_PROFILE)
             | bit(self.count_calls, DIAG_CALL_COUNT);
+        self.took_registrations(self.late_epoch);
     }
 
     /// The call budget ([`Engine::set_call_budget`]): how many more calls may run.
@@ -1356,6 +1442,7 @@ impl Engine {
     #[cold]
     #[inline(never)]
     fn call_full(&mut self, addr: u32, args: &[u32], step: bool) -> Ret {
+        self.take_registrations();
         // Every call takes this path while a diagnostic is on: typed calls go by address from
         // here on, so the diagnostic sees them ([`crate::typed`]).
         if self.typed.any_allowed() {
@@ -1369,14 +1456,6 @@ impl Engine {
         }
         if crate::profile::on() {
             crate::profile::cache_miss();
-        }
-        if self.real.is_some()
-            && !self.funcs.contains_key(&addr)
-            && crate::real_threads::sync_registered(self)
-            && self.funcs.contains_key(&addr)
-        {
-            // Registered on another thread's engine since this one last looked.
-            return self.call_full(addr, args, step);
         }
         let Some(f) = self.funcs.get(&addr).copied() else {
             if let Some(row) = crate::static_exit::row(addr) {
