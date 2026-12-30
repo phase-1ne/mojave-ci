@@ -654,10 +654,11 @@ pub fn item_mod_menu_do_enter(e: &mut Engine, this: Ptr, id: i32, _unused_2: u32
         0
     };
     if e.global::<i32>(LAST_ROW) != row {
-        let step = setting::float_at(e, KNOB_STEP_SETTING);
         let step = if e.global::<i32>(LAST_ROW) < row {
+            let step = setting::float_at(e, KNOB_STEP_SETTING);
             x87_quiet_bits(e.mem.u32(step))
         } else {
+            let step = setting::float_at(e, KNOB_STEP_SETTING);
             x87_store32(-x87_load32(e.mem.u32(step)))
         };
         let time = setting::float_at(e, KNOB_TIME_SETTING);
