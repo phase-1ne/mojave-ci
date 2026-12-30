@@ -139,6 +139,8 @@ struct Run {
     st0: Option<usize>,
     touched: Vec<Access>,
 }
+/// The largest frame that is followed: a larger one could reach past the end of the stack.
+const FRAME: i32 = 0x1000;
 /// What the callee gives back as it was.
 const KEPT: [Register; 4] = [Register::EBX, Register::ESI, Register::EDI, Register::EBP];
 
@@ -188,6 +190,12 @@ impl Run {
         kept.unwrap_or_else(|| Word::unknown(Unknown::Entry(r)))
     }
     fn set(&mut self, r: Register, w: Word) -> Option<()> {
+        if r == Register::ESP {
+            // What lies below ESP is lost: a signal or the next call may write there.
+            if let Some(top) = self.own(&w) {
+                self.frame.retain(|&o, _| o >= top);
+            }
+        }
         r.is_gpr32().then(|| {
             self.registers.insert(r, w);
         })
@@ -228,9 +236,12 @@ impl Run {
     }
     fn write(&mut self, at: Word, w: Word) -> Option<()> {
         match self.own(&at) {
-            // Its own words below the return address, never part of one.
+            // Its own words between ESP and the return address, never part of one.
             Some(o) if o < 0 && o % 4 == 0 => {
-                self.frame.insert(o, w);
+                let top = self.own(&self.get(Register::ESP))?;
+                (-FRAME..=o)
+                    .contains(&top)
+                    .then(|| self.frame.insert(o, w))?;
             }
             Some(_) => return None,
             None if at.of_the_stack() => return None,
@@ -247,8 +258,9 @@ impl Run {
         let top = self.get(Register::ESP);
         // Its own words only: the return address and the arguments stay.
         self.own(&top).filter(|&o| o < 0)?;
-        self.set(Register::ESP, top.clone().add(&Word::number(4), 1))?;
-        self.read(top)
+        let w = self.read(top.clone())?;
+        self.set(Register::ESP, top.add(&Word::number(4), 1))?;
+        Some(w)
     }
     /// A 32-bit operand.
     fn word(&mut self, i: &Instruction, n: u32) -> Option<Word> {
@@ -290,7 +302,8 @@ impl Run {
                 let w = self.pop()?;
                 self.set(to, w)
             }
-            Mnemonic::Leave => {
+            // `66 c9` takes two bytes.
+            Mnemonic::Leave if i.code() == Code::Leaved => {
                 let frame = self.get(Register::EBP);
                 self.set(Register::ESP, frame)?;
                 let w = self.pop()?;
@@ -503,6 +516,40 @@ mod tests {
             0x51, 0x2b, 0xe0, 0x52, 0x03, 0xe0, 0x83, 0xc4, 8, 0x8b, 0xc1, 0xc3,
         ];
         assert_eq!(classify(&popped, &first), Hook);
+    }
+
+    #[test]
+    fn a_leave_of_two_bytes_is_a_hook() {
+        let itself = method(ITSELF);
+        let with = |leave: &[u8]| [&itself[..10], leave, &[0xc3]].concat();
+        assert_eq!(classify(&itself, &with(&[0xc9])), Same);
+        assert_eq!(classify(&itself, &with(&[0x66, 0xc9])), Hook);
+    }
+
+    /// Only the words from ESP up to the return address are the function's own.
+    #[test]
+    fn a_place_outside_the_frame_is_a_hook() {
+        let itself = method(ITSELF);
+        for (patch, is) in [
+            // `mov [esp - 0x1000000], eax`, `mov [esp - 4], eax`
+            (
+                &[0x89, 0x84, 0x24, 0, 0, 0, 0xff, 0x8b, 0xc1, 0xc3][..],
+                Hook,
+            ),
+            (&[0x89, 0x44, 0x24, 0xfc, 0x8b, 0xc1, 0xc3], Hook),
+            // `push ecx; pop eax`, and `eax` read once more from below ESP
+            (&[0x51, 0x58, 0xc3], Same),
+            (&[0x51, 0x58, 0x8b, 0x44, 0x24, 0xfc, 0xc3], Hook),
+        ] {
+            assert_eq!(classify(&itself, patch), is, "{patch:02x?}");
+        }
+        // `sub esp, N; mov [esp], ecx; mov eax, [esp]; add esp, N`: a page at most.
+        for (size, is) in [(0x1000_u32, Same), (0x1004, Hook)] {
+            let n = size.to_le_bytes();
+            let mut b = [&[0x81, 0xec][..], &n, &[0x89, 0x0c, 0x24]].concat();
+            b.extend([&[0x8b, 0x04, 0x24, 0x81, 0xc4][..], &n, &[0xc3]].concat());
+            assert_eq!(classify(&itself, &b), is, "{size:x}");
+        }
     }
 
     /// A patch is looked at after each write, so half of one is seen too.

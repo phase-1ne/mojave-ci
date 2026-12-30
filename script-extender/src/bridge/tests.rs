@@ -540,8 +540,8 @@ fn methods_by_the_tables() -> Vec<u32> {
 
 /// Calls each of [`METHODS`] as the game's code does, and as the engine does once a plugin has
 /// changed it: each side must get the words that the original's caller hands over, with an empty
-/// last word and with one that is not, and the stack must be as the original leaves it. Returns
-/// how many crossed.
+/// last word and with one that is not, and the stack must be as the original leaves it. With the
+/// change taken back the game's code reaches the engine's function again. Returns how many crossed.
 fn methods_get_their_words(e: &mut Engine) -> usize {
     let kind: Vec<u32> = METHODS[1..].iter().map(|m| m.0).collect();
     let (before, after) = (METHOD_WORDS, METHOD_WORDS + 4);
@@ -603,6 +603,7 @@ fn methods_get_their_words(e: &mut Engine) -> usize {
         }
         let mut jump = vec![0xe9];
         jump.extend(hook.wrapping_sub(at + 5).to_le_bytes());
+        let code: Vec<u8> = (0..5).map(|i| e.mem.u8(at + i)).collect();
         e.mem.write(at, &jump);
         x86::take_patches(e);
         for last in [0, 0x3333_0000] {
@@ -614,6 +615,16 @@ fn methods_get_their_words(e: &mut Engine) -> usize {
             if got != words {
                 wrong.push(format!("{at:08x} from Rust: {got:x?} of {words:x?}"));
             }
+        }
+        // The hook taken back: x86 code reaches the engine's function again, not the original's.
+        e.mem.write(at, &code);
+        x86::take_patches(e);
+        GIVEN.lock().unwrap().clear();
+        let words = calls(0x4444_0000);
+        run(e, caller, &words);
+        let got = GIVEN.lock().unwrap().clone();
+        if got != words[usize::from(!this)..] {
+            wrong.push(format!("{at:08x} after the hook: {got:x?} of {words:x?}"));
         }
     }
     assert!(wrong.is_empty(), "wrong words:\n{}", wrong.join("\n"));

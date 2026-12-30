@@ -1101,11 +1101,14 @@ fn takes_float(back: u32) -> bool {
 }
 
 // ---- game functions as x86 ----
+fn set_allowed(at: u32, end: u32, yes: bool) {
+    for m in &fixed().runs[(at - TEXT.start) as usize..(end - TEXT.start) as usize] {
+        m.store(yes.into(), Relaxed);
+    }
+}
 impl State {
     fn allow(&mut self, at: u32, end: u32) {
-        for m in &fixed().runs[(at - TEXT.start) as usize..(end - TEXT.start) as usize] {
-            m.store(1, Relaxed);
-        }
+        set_allowed(at, end, true);
         self.jit.forget(at, end);
     }
     /// Lets x86 code run the original code of the function that starts at `s`.
@@ -1207,6 +1210,11 @@ impl State {
                     if let Some(Some(own)) = self.routed.get(&s) {
                         e.put_back(s, *own);
                         self.routed.remove(&s);
+                        // For x86 callers too, unless they ran the original's code before the hook.
+                        if !self.inner.contains(&s) {
+                            set_allowed(s, end, false);
+                            self.jit.forget(s, end);
+                        }
                     }
                     if original != now && e.is_registered(s) && !self.routed.contains_key(&s) {
                         note(format!(
