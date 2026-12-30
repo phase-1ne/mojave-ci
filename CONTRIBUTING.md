@@ -2,8 +2,9 @@
 
 MCI 1.0 aims to reproduce the original PC game, including its quirks.
 We welcome reports of differences, even if you don't have a fix.
-Cleanups that make modules easier to read are welcome too. NVSE and
-plugin features come after MCI 1.0.
+Cleanups that make modules easier to read are welcome too. Support for
+your own copy of xNVSE and its plugins is part of MCI 1.0. The team is
+working on it. Reports about mods that don't work help us.
 [Project Purity](README.md#roadmap) covers the work toward 1.0.
 
 ## Where to start
