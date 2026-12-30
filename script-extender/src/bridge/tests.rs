@@ -353,6 +353,7 @@ fn the_mods_code_runs_on_several_threads_at_once() {
     a_thread_ends_itself(e, &imports);
     // Both are tried before one of them ends the test.
     let numbers = catch_unwind(AssertUnwindSafe(|| numbers_reach_the_x86_code(e)));
+    an_address_names_its_module(e);
     let files = catch_unwind(AssertUnwindSafe(|| a_dll_sees_the_files_of_this_run(e)));
     assert!(numbers.is_ok() && files.is_ok(), "see above");
     a_leaf_taken_back_on_the_way_answers_whole(e);
@@ -1754,6 +1755,36 @@ fn a_leaf_taken_back_on_the_way_answers_whole(e: &mut Engine) {
             let stopped = catch_unwind(AssertUnwindSafe(|| call(e, at, &hook, true)));
             let why = stopped.err().expect("the stop comes through");
             assert_eq!(why.downcast_ref(), Some(&"a stop"));
+        }
+    }
+}
+
+/// `GetModuleHandleEx` tells the module that an address lies in, and fails for memory of no module.
+fn an_address_names_its_module(e: &mut Engine) {
+    const FROM_ADDRESS: u32 = 4;
+    let to = x86::put(e, &[0; 4]);
+    let game = x86::TEXT.start;
+    let helper = x86::module_at(nt("GetACP")).expect("the helper DLL").base;
+    // One of the engine's: no DLL's code, but Windows' for the DLLs.
+    let answered = win::resolve(e, "kernel32.dll", "GetModuleHandleExA");
+    let (data, start_menu) = (x86::TEXT.end + 0x1000, 0x011d_aac0);
+    for name in ["GetModuleHandleExA", "GetModuleHandleExW"] {
+        for (at, base) in [
+            (nt("GetACP"), helper),
+            (answered, helper),
+            (game + 0x1234, game),
+            (data, game),
+            (start_menu, game),
+            (0, game),
+        ] {
+            assert_eq!(windows(e, name, &[FROM_ADDRESS, at, to]), 1, "{at:08x}");
+            assert_eq!(e.mem.u32(to), base, "{at:08x}");
+        }
+        for at in [1, to] {
+            win::error(e, 7);
+            assert_eq!(windows(e, name, &[FROM_ADDRESS, at, to]), 0, "{at:08x}");
+            assert_eq!(e.mem.u32(to), 0, "{at:08x}");
+            assert_eq!(run(e, nt("GetLastError"), &[]), 126);
         }
     }
 }

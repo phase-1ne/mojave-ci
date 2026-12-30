@@ -458,7 +458,7 @@ pub fn stub(name: &str, pop: u32, what: Do) -> u32 {
     s.by_name.insert(name.into(), at);
     at
 }
-fn stub_at(at: u32) -> Option<&'static Stub> {
+pub fn stub_at(at: u32) -> Option<&'static Stub> {
     fixed()
         .stubs
         .get((at.checked_sub(STUBS)? / 8) as usize)?

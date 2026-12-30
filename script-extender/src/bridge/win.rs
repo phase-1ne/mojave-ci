@@ -336,6 +336,20 @@ fn module(e: &Engine, name: &str) -> u32 {
     note(format!("no module {name}"));
     0
 }
+/// The module that an address lies in; 0 without one.
+fn module_of(at: u32) -> u32 {
+    if let Some(m) = x86::module_at(at) {
+        return m.base;
+    }
+    // A function of Windows that this program answers itself lies in no DLL's code.
+    if x86::stub_at(at).is_some() {
+        return find("nt.dll").unwrap().base;
+    }
+    if memory::IMAGE.contains(&at) {
+        return memory::IMAGE.start;
+    }
+    0
+}
 /// Loads a DLL unless it is there. One thread at a time, as under Windows' loader lock; the thread
 /// that loads may load more on the way (`DllMain`, imports).
 fn library(e: &mut Engine, name: &str) -> u32 {
@@ -646,13 +660,15 @@ fn handler(name: &str) -> Option<HostFn> {
             module(e, &t)
         },
         "GetModuleHandleExW" | "GetModuleHandleExA" => |e, c| {
+            const FROM_ADDRESS: u32 = 4;
+            const MOD_NOT_FOUND: u32 = 126;
             let (f, n, to) = (c.arg(e, 0), c.arg(e, 1), c.arg(e, 2));
-            let m = if f & 4 != 0 {
-                x86::module_at(n).map_or(0x0040_0000, |m| m.base)
+            let m = if n == 0 {
+                module(e, "")
+            } else if f & FROM_ADDRESS != 0 {
+                module_of(n)
             } else {
-                let t = if n == 0 {
-                    String::new()
-                } else if c.name.ends_with('W') {
+                let t = if c.name.ends_with('W') {
                     wide(e, n)
                 } else {
                     text(e, n)
@@ -660,6 +676,9 @@ fn handler(name: &str) -> Option<HostFn> {
                 module(e, &t)
             };
             e.mem.set_u32(to, m);
+            if m == 0 {
+                error(e, MOD_NOT_FOUND);
+            }
             (m != 0) as u32
         },
         "LoadLibraryA" | "LoadLibraryExA" => |e, c| {
