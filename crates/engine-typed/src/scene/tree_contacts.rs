@@ -9,6 +9,7 @@ use super::trees::{self, pointer, SLOT_LEAF_NODE};
 use super::FAMILY;
 use crate::crt::low_byte;
 use crate::havok::maths::{load, store};
+use crate::setting;
 use crate::{ai, collision, dispatch, extra_data, havok, pathing, slot_target, speedtree};
 use engine_core::ptr::Ptr;
 use engine_core::sse::mulps;
@@ -35,11 +36,11 @@ const PROXY_MARK_READ: u32 = 0x00c8_9720;
 const PHANTOM_RTTI: u32 = 0x0126_8230;
 /// `"~CF"`, which in a SpeedTree's user data stands before the digit of its own collision frequency.
 const TEXT_FREQUENCY: u32 = 0x0106_6a7c;
-/// The values of the settings `iCollFreq`, `fUpdateInterval`, `iLowDamp` and `iHighDamp`.
-const COLLISION_FREQUENCY: u32 = 0x011d_5ea4;
-const UPDATE_INTERVAL: u32 = 0x011d_5e68;
-const LOW_DAMP: u32 = 0x011d_5e5c;
-const HIGH_DAMP: u32 = 0x011d_5e98;
+/// The settings `iCollFreq`, `fUpdateInterval`, `iLowDamp` and `iHighDamp`.
+const COLLISION_FREQUENCY: u32 = 0x011d_5ea0;
+const UPDATE_INTERVAL: u32 = 0x011d_5e64;
+const LOW_DAMP: u32 = 0x011d_5e58;
+const HIGH_DAMP: u32 = 0x011d_5e94;
 
 /// `BSTreeModel::Update` and `bhkWorldObject::GethkWorld`.
 const SLOT_MODEL_UPDATE: u32 = 8;
@@ -148,8 +149,8 @@ pub fn leaf_phantom(e: &mut Engine, this: Ptr<BSTreeNode>) -> u32 {
 /// `BSTreeNode::UpdateBSTreeNode` (`thiscall(this, time)`, `RET 4`): the model's level of detail, and
 /// when the node's timer fires, what is in the leaves.
 pub fn update(e: &mut Engine, this: Ptr<BSTreeNode>, time: f32) {
-    let model = e.mem.u32(model_pointer(this));
-    if model != 0 {
+    if crate::setting::first_word(e, model_pointer(this)) != 0 {
+        let model = crate::setting::first_word(e, model_pointer(this));
         if slot_target(e, model, SLOT_MODEL_UPDATE) == 0x0066_9a10 {
             typed_call!(
                 FAMILY,
@@ -215,7 +216,7 @@ pub fn update(e: &mut Engine, this: Ptr<BSTreeNode>, time: f32) {
 
 /// The bits of the chance, in percent, that a body in the leaves is thrown at this update.
 fn throw_chance(e: &mut Engine, this: Ptr<BSTreeNode>) -> u32 {
-    let model = e.mem.u32(model_pointer(this));
+    let model = crate::setting::first_word(e, model_pointer(this));
     let tree = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, model));
     let text = typed_call!(
         speedtree::FAMILY,
@@ -229,11 +230,11 @@ fn throw_chance(e: &mut Engine, this: Ptr<BSTreeNode>) -> u32 {
     ))
     .addr();
     let frequency = if tag == 0 {
-        e.mem.i32(COLLISION_FREQUENCY)
+        setting::integer(e, COLLISION_FREQUENCY).cast_signed()
     } else {
         i32::from(e.mem.i8(tag.wrapping_add(3))) - i32::from(b'0')
     };
-    let interval = x87_load32(e.mem.u32(UPDATE_INTERVAL));
+    let interval = x87_load32(setting::float_bits(e, UPDATE_INTERVAL));
     x87_store32(x87_mul(x87_mul(interval, f64::from(frequency)), 100.0))
 }
 
@@ -413,8 +414,8 @@ impl Contact {
 
         let work = self.frame + LINEAR_WORK;
         if let Some(speed) = speed_above_one(e, linear, work) {
-            let high = e.mem.u32(HIGH_DAMP);
-            let low = e.mem.u32(LOW_DAMP);
+            let high = setting::integer(e, HIGH_DAMP);
+            let low = setting::integer(e, LOW_DAMP);
             let loss = x87_div(random_integer(e, low, high), 100.0);
             let speed = x87_store32(x87_mul(x87_sub(1.0, loss), speed));
             let velocity = random_velocity(e, speed, work);
@@ -466,7 +467,7 @@ impl Contact {
     /// The material of the shape in the leaves, 0 without a wrapper.
     fn material(self, e: &mut Engine) -> u8 {
         let collidable = self.collidable(e);
-        let shape = e.mem.u32(collidable);
+        let shape = crate::setting::first_word(e, collidable);
         match typed_call!(
             crate::cell_refs::FAMILY,
             0x004a_3a40,

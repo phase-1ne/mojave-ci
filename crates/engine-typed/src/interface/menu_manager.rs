@@ -218,9 +218,9 @@ fn tile_float(e: &mut Engine, tile: u32, id: i32) -> f32 {
 
 /// The first node of the menus root's tile list (`004b7210`, `00586150`, its `+4`, `00559450`).
 #[inline]
-fn first_menu_node(e: &Engine) -> u32 {
+fn first_menu_node(e: &mut Engine) -> u32 {
     let root = menus_root(e, manager(e));
-    e.mem.u32(root.wrapping_add(4))
+    crate::setting::first_word(e, root.wrapping_add(4))
 }
 
 // Typed from 0071e290

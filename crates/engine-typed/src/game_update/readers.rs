@@ -98,7 +98,7 @@ pub fn ticks(e: &mut Engine) -> u32 {
 // Typed from 0045c670
 /// The world's root node: the word at `011deb7c`.
 pub fn world_root(e: &mut Engine) -> u32 {
-    e.mem.u32(WORLD_ROOT)
+    crate::setting::first_word(e, WORLD_ROOT)
 }
 
 // Typed from 00558310

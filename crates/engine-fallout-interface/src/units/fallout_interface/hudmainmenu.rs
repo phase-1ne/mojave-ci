@@ -5204,12 +5204,12 @@ pub fn blink_tile(e: &mut Engine, tile: Ptr, mut period: f32, amplitude: f32) {
     let alpha_down = e.mem.u32(0x011d_9e54);
     let state = e.call(0x00a0_11b0, &args![tile, alpha_down]).f32();
     let timing = if below_breakpoint {
-        let start = blink_setting(e, 0x011d_3c94);
         let end = blink_setting(e, 0x011d_30f0);
+        let start = blink_setting(e, 0x011d_3c94);
         blink_interpolate(e, start, end, breakpoint, minimum, period)
     } else {
-        let start = blink_setting(e, 0x011d_2bd4);
         let end = blink_setting(e, 0x011d_3c94);
+        let start = blink_setting(e, 0x011d_2bd4);
         blink_interpolate(e, start, end, maximum, breakpoint, period)
     };
     let max_alpha = e.mem.f32(0x011d_979c);
@@ -5236,12 +5236,12 @@ pub fn blink_tile(e: &mut Engine, tile: Ptr, mut period: f32, amplitude: f32) {
         hud_trait(e, tile.addr(), alpha_down, 3);
     } else if current_alpha < 0.0 {
         let delay = if below_breakpoint {
-            let start = blink_setting(e, 0x011d_46cc);
             let end = blink_setting(e, 0x011d_3924);
+            let start = blink_setting(e, 0x011d_46cc);
             blink_interpolate(e, start, end, breakpoint, minimum, period)
         } else {
-            let start = blink_setting(e, 0x011d_24f0);
             let end = blink_setting(e, 0x011d_46cc);
+            let start = blink_setting(e, 0x011d_24f0);
             blink_interpolate(e, start, end, maximum, breakpoint, period)
         };
         e.call(0x00a0_12d0, &args![tile, 0xfa9_u32, 0.0_f32, 1_u32]);

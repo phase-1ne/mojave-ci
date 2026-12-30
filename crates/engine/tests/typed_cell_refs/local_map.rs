@@ -909,9 +909,6 @@ fn take_local_map_picture() {
     .picture_families()
     .family(&scene::SCENE)
     .family(&culling::CULLING)
-    // The scene family's trees setting reads its value in place where its translation asks the
-    // setting's getter.
-    .ignore_calls(&[0x0040_8d60])
     .max_cases(SEEDS.len())
     .inputs(&[Input::Of(SEEDS)])
     .expect_stops(|case| Picture::draw(case.word(0)).fails_to_draw())

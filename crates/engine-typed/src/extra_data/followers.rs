@@ -176,7 +176,7 @@ fn set_handle(e: &mut Engine, list: u32, kind: u8, value: u32, construct: u32) {
 }
 
 /// The handle getters: the word the `NiPointer` at +0xc of the first extra data of `kind` holds
-/// (`00559450`, in place), or 0.
+/// (`00559450`), or 0.
 #[inline]
 fn handle_word(e: &mut Engine, list: u32, kind: u8) -> u32 {
     match first_of_kind(e, list, kind) {

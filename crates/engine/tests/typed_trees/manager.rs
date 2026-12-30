@@ -486,8 +486,6 @@ fn manager_switches_of_a_new_manager() {
         Diff::new(entry)
             .manager()
             .ignore_calls(LOCK_FREE_IN_PLACE)
-            // The trees setting's reader, done in place.
-            .ignore_calls(&[0x0040_8d60])
             .inputs(&[Input::Of(&[1, 0, 0x80]), Input::Of(&[0x0101_0100, 1, 0x80])])
             .setup(|e, case| {
                 construct_world(e, 0, case.word(1), 9);

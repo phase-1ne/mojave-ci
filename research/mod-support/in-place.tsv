@@ -15,10 +15,8 @@ typed_ai_actor	005f0cc0	00401170	1	get_sex	byte_at_4	Observed before the first f
 typed_ai_actor	005f0cc0	00461580	1	get_sex	tesdatahandler_get_offset	Observed before the first full joint check
 typed_ai_actor	008a5580	00483710	3	speech_update	nothing_1	Observed before the first full joint check
 typed_ai_actor	008a8f60	005d43c0	1	reset_followers_procedure	tesscriptfunctions_member_address_at_44	Observed before the first full joint check
-typed_ai_actor	008a9020	00408d60	1	save_size_old	setting_byte	Observed before the first full joint check
 typed_ai_actor	008a9020	00862110	1	save_size_old	tes_save_load_game_use_save_game_blocks	Observed before the first full joint check
 typed_ai_actor	008a9020	008df040	9	save_size_old	highprocess_read_u8_at_80	Observed before the first full joint check
-typed_ai_actor	008a9380	00408d60	2	save_game_old	setting_byte	Observed before the first full joint check
 typed_ai_actor	008a9380	00825c00	7	save_game_old	word_at_14	Observed before the first full joint check
 typed_ai_actor	008a9380	00862110	2	save_game_old	tes_save_load_game_use_save_game_blocks	Observed before the first full joint check
 typed_ai_actor	008a9380	008df040	9	save_game_old	highprocess_read_u8_at_80	Observed before the first full joint check
@@ -31,12 +29,10 @@ typed_ai_actor	008aaee0	004280f0	1	clear_change_flag_without_animation	has_any	O
 typed_ai_actor	008aaee0	00428110	1	clear_change_flag_without_animation	save_kind_to	Observed before the first full joint check
 typed_ai_actor	008bd7b0	00430830	1	heading	angles_of	Observed before the first full joint check
 typed_ai_actor	00931d70	00430830	1	looking	angles_of	Observed before the first full joint check
-typed_ai_actor	00931d90	00403e20	1	set_looking	setting_float	Observed before the first full joint check
 typed_ai_actor	00937760	006815c0	1	modifier_of	same_word	Observed before the first full joint check
 typed_ai_actor	0096abc0	00877a30	24	find	array_element	Observed before the first full joint check
 typed_ai_actor	009d5000	006815c0	2	create	same_word	Observed before the first full joint check
 typed_ai_actor	009d5000	008d6f30	1	create	word_at_40	Observed before the first full joint check
-typed_ai_actor	009d7d00	00559450	1	request_path	word_at_0	Observed before the first full joint check
 typed_ai_actor	009d7d00	006815c0	1	request_path	same_word	Observed before the first full joint check
 typed_ai_actor	009d7d00	0084e3a0	1	request_path	word_at_c	Observed before the first full joint check
 typed_ai_actor	009db090	00425fd0	1	start_pathing	cell_is_interior	Observed before the first full joint check
@@ -46,7 +42,6 @@ typed_ai_actor	009db090	0048d150	2	start_pathing	rotate_of	Observed before the f
 typed_ai_actor	009db090	00505c00	1	start_pathing	read_u8_at_99	Observed before the first full joint check
 typed_ai_actor	009db090	00507e10	1	start_pathing	read_f32_at_8c	Observed before the first full joint check
 typed_ai_actor	009db090	0051b860	1	start_pathing	float_70	Observed before the first full joint check
-typed_ai_actor	009db090	00559450	7	start_pathing	word_at_0	Observed before the first full joint check
 typed_ai_actor	009db090	005c3420	4	start_pathing	copy_position_words	Observed before the first full joint check
 typed_ai_actor	009db090	006a9520	1	start_pathing	is_valid	Observed before the first full joint check
 typed_ai_actor	009db090	006a9540	3	start_pathing	at_34	Observed before the first full joint check
@@ -62,17 +57,14 @@ typed_ai_actor	009dbc90	006e2b50	1	fill_request	set_cant_open_doors	Observed bef
 typed_ai_actor	009dbc90	006e2b70	1	fill_request	set_can_swim	Observed before the first full joint check
 typed_ai_actor	009dbc90	006e2b90	1	fill_request	set_can_fly	Observed before the first full joint check
 typed_ai_actor	009dbdc0	00441110	1	take_path	world_space	Observed before the first full joint check
-typed_ai_actor	009dbdc0	00559450	7	take_path	word_at_0	Observed before the first full joint check
 typed_ai_actor	009dbdc0	005a4320	1	take_path	fn_005a4320	Observed before the first full joint check
 typed_ai_actor	009dbdc0	008b6800	1	take_path	count_at_20	Observed before the first full joint check
 typed_ai_actor	009dbdc0	009611e0	1	take_path	word_at_18	Observed before the first full joint check
 typed_ai_actor	009dc120	0045cd60	1	update	word_at_28	Observed before the first full joint check
-typed_ai_actor	009dc120	00559450	1	update	word_at_0	Observed before the first full joint check
 typed_ai_actor	009dc120	008d8520	1	update	word_at_68	Observed before the first full joint check
 typed_ai_actor	009dc530	006b05d0	1	path_is_usable	byte_at_40	Observed before the first full joint check
 typed_ai_actor	009dc530	0076b610	2	path_is_usable	word_8_is_zero	Observed before the first full joint check
 typed_ai_actor	009dc5e0	00441110	1	handle_result	world_space	Observed before the first full joint check
-typed_ai_actor	009dc5e0	00559450	6	handle_result	word_at_0	Observed before the first full joint check
 typed_ai_actor	009dc5e0	005c3420	1	handle_result	copy_position_words	Observed before the first full joint check
 typed_ai_actor	009dc5e0	006b05d0	1	handle_result	byte_at_40	Observed before the first full joint check
 typed_ai_actor	009dc5e0	00717e50	1	handle_result	address_plus_4	Observed before the first full joint check
@@ -80,18 +72,13 @@ typed_ai_actor	009dc5e0	008b6800	1	handle_result	count_at_20	Observed before the
 typed_ai_actor	009dc5e0	009b0bd0	2	handle_result	explosion_read_f32_at_74	Observed before the first full joint check
 typed_ai_actor	009dc7f0	0042ce10	1	react_to_process_level	flag_2_of_244	Observed before the first full joint check
 typed_ai_actor	009dc7f0	008d8520	3	react_to_process_level	word_at_68	Observed before the first full joint check
-typed_ai_actor	009dc980	00559450	3	advance_node	word_at_0	Observed before the first full joint check
 typed_ai_actor	009dc980	005a4320	1	advance_node	fn_005a4320	Observed before the first full joint check
 typed_ai_actor	009dc980	006e2330	1	advance_node	flags_2330	Observed before the first full joint check
 typed_ai_actor	009dc980	008b6800	1	advance_node	count_at_20	Observed before the first full joint check
 typed_ai_actor	009dc980	008d8520	1	advance_node	word_at_68	Observed before the first full joint check
 typed_ai_actor	009dcae0	00450ff0	1	is_actor_in_loaded_area	cell_is_loaded	Observed before the first full joint check
 typed_ai_actor	009dcae0	008d6f30	2	is_actor_in_loaded_area	word_at_40	Observed before the first full joint check
-typed_ai_actor	009dcb30	00559450	2	handler_slot_3c	word_at_0	Observed before the first full joint check
-typed_ai_actor	009dcb90	00559450	2	handler_slot_40	word_at_0	Observed before the first full joint check
-typed_ai_actor	009dccf0	00559450	2	handler_slot_44	word_at_0	Observed before the first full joint check
 typed_ai_actor	009dd2d0	00441110	1	rebuild_handler	world_space	Observed before the first full joint check
-typed_ai_actor	009dd2d0	00559450	11	rebuild_handler	word_at_0	Observed before the first full joint check
 typed_ai_actor	009dd2d0	005a4320	2	rebuild_handler	fn_005a4320	Observed before the first full joint check
 typed_ai_actor	009dd2d0	005c3420	2	rebuild_handler	copy_position_words	Observed before the first full joint check
 typed_ai_actor	009dd2d0	006a9560	1	rebuild_handler	allow_incomplete_path	Observed before the first full joint check
@@ -99,28 +86,20 @@ typed_ai_actor	009dd2d0	006b05d0	1	rebuild_handler	byte_at_40	Observed before th
 typed_ai_actor	009dd2d0	00717e50	2	rebuild_handler	address_plus_4	Observed before the first full joint check
 typed_ai_actor	009dd2d0	009611e0	1	rebuild_handler	word_at_18	Observed before the first full joint check
 typed_ai_actor	009ddc00	0050d4a0	1	compute_move_delta	flag_10	Observed before the first full joint check
-typed_ai_actor	009de0a0	00559450	1	next_node_location	word_at_0	Observed before the first full joint check
-typed_ai_actor	009de110	00559450	1	node_location	word_at_0	Observed before the first full joint check
-typed_ai_actor	009de2b0	00559450	3	path_end_position	word_at_0	Observed before the first full joint check
 typed_ai_actor	009de2b0	005c3420	1	path_end_position	copy_position_words	Observed before the first full joint check
 typed_ai_actor	009de2b0	00717e50	1	path_end_position	address_plus_4	Observed before the first full joint check
-typed_ai_actor	009de330	00559450	3	path_end_location	word_at_0	Observed before the first full joint check
 typed_ai_actor	009de330	00717e50	1	path_end_location	address_plus_4	Observed before the first full joint check
 typed_ai_actor	009de3a0	0084e3a0	1	set_detection_door	word_at_c	Observed before the first full joint check
-typed_ai_actor	009de3e0	00559450	2	is_path_valid	word_at_0	Observed before the first full joint check
-typed_ai_actor	009de420	00559450	2	path_byte_40	word_at_0	Observed before the first full joint check
 typed_ai_actor	009de420	006b05d0	1	path_byte_40	byte_at_40	Observed before the first full joint check
 typed_ai_actor	009de460	006a9520	1	failed_path_destination	is_valid	Observed before the first full joint check
 typed_ai_actor	009de490	00425fd0	1	set_pathing_failed	cell_is_interior	Observed before the first full joint check
 typed_ai_actor	009de490	0048d150	3	set_pathing_failed	rotate_of	Observed before the first full joint check
-typed_ai_actor	009de490	00559450	7	set_pathing_failed	word_at_0	Observed before the first full joint check
 typed_ai_actor	009de490	005c3420	4	set_pathing_failed	copy_position_words	Observed before the first full joint check
 typed_ai_actor	009de490	006a9540	3	set_pathing_failed	at_34	Observed before the first full joint check
 typed_ai_actor	009de490	00825c00	4	set_pathing_failed	word_at_14	Observed before the first full joint check
 typed_ai_actor	009de490	008d6f30	2	set_pathing_failed	word_at_40	Observed before the first full joint check
 typed_ai_actor	009de8b0	004181e0	2	unstick	save_form	Observed before the first full joint check
 typed_ai_actor	009de8b0	0048d150	1	unstick	rotate_of	Observed before the first full joint check
-typed_ai_actor	009de8b0	00559450	7	unstick	word_at_0	Observed before the first full joint check
 typed_ai_actor	009de8b0	005c3420	1	unstick	copy_position_words	Observed before the first full joint check
 typed_ai_actor	009de8b0	006815c0	1	unstick	same_word	Observed before the first full joint check
 typed_ai_actor	009de8b0	006a9540	2	unstick	at_34	Observed before the first full joint check
@@ -136,16 +115,12 @@ typed_ai_actor	009de8b0	008d6f30	1	unstick	word_at_40	Observed before the first 
 typed_ai_actor	009de8b0	008df1c0	1	unstick	highprocess_write_u8_at_a1	Observed before the first full joint check
 typed_ai_actor	009de8b0	009b0bd0	1	unstick	explosion_read_f32_at_74	Observed before the first full joint check
 typed_ai_actor	009df010	008d6f30	1	move_actor_to_location	word_at_40	Observed before the first full joint check
-typed_ai_actor	009df100	00559450	7	save_game	word_at_0	Observed before the first full joint check
 typed_ai_actor	009df100	00825c00	1	save_game	word_at_14	Observed before the first full joint check
-typed_ai_actor	009df3d0	00559450	11	load_game	word_at_0	Observed before the first full joint check
 typed_ai_actor	009df3d0	005a4320	4	load_game	fn_005a4320	Observed before the first full joint check
 typed_ai_actor	009df3d0	006ca830	3	load_game	node_has_flag_1	Observed before the first full joint check
 typed_ai_actor	009df3d0	00717e50	3	load_game	address_plus_4	Observed before the first full joint check
 typed_ai_actor	009df3d0	00825c00	1	load_game	word_at_14	Observed before the first full joint check
 typed_ai_actor	009df3d0	008d8520	2	load_game	word_at_68	Observed before the first full joint check
-typed_ai_actor	009df8c0	00559450	5	init_load_game	word_at_0	Observed before the first full joint check
-typed_ai_actor	009dfa00	00559450	3	finish_load_game	word_at_0	Observed before the first full joint check
 typed_ai_actor_frame	0056ae60	00401170	1	base_respawns	byte_at_4	Observed before the first full joint check
 typed_ai_actor_frame	0056af40	005d43c0	1	leveled_or_templated	tesscriptfunctions_member_address_at_44	Observed before the first full joint check
 typed_ai_actor_frame	0087d6a0	004f8960	1	life_state_is_1	word_108	Observed before the first full joint check
@@ -160,16 +135,13 @@ typed_ai_actor_frame	00884560	008d8540	1	knocked	knock_state	Observed before the
 typed_ai_actor_frame	008845a0	004181e0	1	can_knock_down	save_form	Observed before the first full joint check
 typed_ai_actor_frame	008845a0	008da230	1	can_knock_down	anim_action	Observed before the first full joint check
 typed_ai_actor_frame	008845a0	00acb7e0	2	can_knock_down	eof_of_none	Observed before the first full joint check
-typed_ai_actor_frame	00886360	00408d60	1	update	setting_byte	Observed before the first full joint check
 typed_ai_actor_frame	00886360	0041ca90	1	update	package_type	Observed before the first full joint check
-typed_ai_actor_frame	00886360	0043d4d0	3	update	setting_value	Observed before the first full joint check
 typed_ai_actor_frame	00886360	0044ddc0	1	update	word_at_8	Observed before the first full joint check
 typed_ai_actor_frame	00886360	0045cd60	3	update	word_at_28	Observed before the first full joint check
 typed_ai_actor_frame	00886360	0047c850	1	update	answers_false	Observed before the first full joint check
 typed_ai_actor_frame	00886360	00483710	2	update	nothing_1	Observed before the first full joint check
 typed_ai_actor_frame	00886360	00493bb0	1	update	byte_at_104	Observed before the first full joint check
 typed_ai_actor_frame	00886360	004f8960	2	update	word_108	Observed before the first full joint check
-typed_ai_actor_frame	00886360	00526100	1	update	reset_time_setting	Observed before the first full joint check
 typed_ai_actor_frame	00886360	005d43c0	3	update	tesscriptfunctions_member_address_at_44	Observed before the first full joint check
 typed_ai_actor_frame	00886360	007af430	1	update	word_at_20	Observed before the first full joint check
 typed_ai_actor_frame	00886360	0084d030	1	update	float_at_c	Observed before the first full joint check
@@ -184,13 +156,11 @@ typed_ai_actor_frame	00887b90	0045cd60	1	non_player_step	word_at_28	Observed bef
 typed_ai_actor_frame	00887b90	007af430	1	non_player_step	word_at_20	Observed before the first full joint check
 typed_ai_actor_frame	00887b90	008d6f30	1	non_player_step	word_at_40	Observed before the first full joint check
 typed_ai_actor_frame	00887b90	00acbb70	1	non_player_step	zero_of_this	Observed before the first full joint check
-typed_ai_actor_frame	00888070	00403e20	1	animation_step	setting_float	Observed before the first full joint check
 typed_ai_actor_frame	00888070	0044ddc0	1	animation_step	word_at_8	Observed before the first full joint check
 typed_ai_actor_frame	00888070	00453700	2	animation_step	fn_00453700	Observed before the first full joint check
 typed_ai_actor_frame	00888070	0047c850	2	animation_step	answers_false	Observed before the first full joint check
 typed_ai_actor_frame	00888070	00483710	2	animation_step	nothing_1	Observed before the first full joint check
 typed_ai_actor_frame	00888070	00493bb0	1	animation_step	byte_at_104	Observed before the first full joint check
-typed_ai_actor_frame	00888070	00559450	1	animation_step	word_at_0	Observed before the first full joint check
 typed_ai_actor_frame	00888070	007af430	1	animation_step	word_at_20	Observed before the first full joint check
 typed_ai_actor_frame	00888070	0084d030	2	animation_step	float_at_c	Observed before the first full joint check
 typed_ai_actor_frame	00888070	0087d7d0	1	animation_step	set_lip_synch_start_time	Observed before the first full joint check
@@ -201,21 +171,15 @@ typed_ai_actor_frame	00888070	00915d40	1	animation_step	weapon_drawn	Observed be
 typed_ai_actor_frame	00888070	009611e0	1	animation_step	word_at_18	Observed before the first full joint check
 typed_ai_actor_frame	008b70d0	00602150	1	actor_animation	process_animation	Observed before the first full joint check
 typed_ai_actor_frame	008d8310	008d83e0	1	is_running_run_once	run_once_package	Observed before the first full joint check
-typed_ai_actor_frame	008d83e0	00559450	1	run_once_package	word_at_0	Observed before the first full joint check
-typed_ai_actor_frame	008d8480	00559450	1	process_char_controller	word_at_0	Observed before the first full joint check
 typed_ai_actor_frame	008f69e0	0047c850	1	update_3d_model	answers_false	Observed before the first full joint check
 typed_ai_actor_frame	009002b0	00404040	1	high_process_actor_value	float_floor	Observed before the first full joint check
 typed_ai_actor_frame	009002b0	00ec62c0	1	high_process_actor_value	ftol2_sse	Observed before the first full joint check
 typed_ai_actor_frame	0091eec0	008d83e0	2	package_that_is_running	run_once_package	Observed before the first full joint check
-typed_ai_actor_frame	00936ef0	00403e20	1	within_notice_limit	setting_float	Observed before the first full joint check
 typed_ai_actor_frame	00936f50	004534f0	1	notice_target	nothing_2	Observed before the first full joint check
 typed_ai_actor_frame	00936fb0	00456630	1	notice_flag	flags_at_30_any	Observed before the first full joint check
 typed_ai_actor_frame	0096e870	0045cd60	1	add_to_temp_change_list	word_at_28	Observed before the first full joint check
-typed_ai_actor_frame	009bb080	00559450	1	flash_update	word_at_0	Observed before the first full joint check
 typed_ai_actor_frame	009dc530	006b05d0	1	path_is_usable	byte_at_40	Observed before the first full joint check
 typed_ai_actor_frame	009dc530	0076b610	1	path_is_usable	word_8_is_zero	Observed before the first full joint check
-typed_ai_actor_frame	009dcb90	00559450	2	handler_slot_40	word_at_0	Observed before the first full joint check
-typed_ai_combat_threat_map	008d8480	00559450	1	process_char_controller	word_at_0	Observed before the first full joint check
 typed_ai_combat_utilities	00931d70	00430830	1	looking	angles_of	Observed before the first full joint check
 typed_ai_low_process	0056add0	005d43c0	1	package_start_location_coord	tesscriptfunctions_member_address_at_44	Observed before the first full joint check
 typed_ai_low_process	0056ae10	005d43c0	1	set_package_start_location	tesscriptfunctions_member_address_at_44	Observed before the first full joint check
@@ -264,7 +228,6 @@ typed_ai_low_process	00907d90	007af430	4	evaluate_order_acquire_list	word_at_20	
 typed_ai_low_process	00907d90	008e30e0	1	evaluate_order_acquire_list	highprocess_test_bit_8_at_24	Observed before the first full joint check
 typed_ai_low_process	00907d90	008e3100	1	evaluate_order_acquire_list	highprocess_test_bit_9_at_24	Observed before the first full joint check
 typed_ai_low_process	00907d90	008e3120	1	evaluate_order_acquire_list	highprocess_test_bit_10_at_24	Observed before the first full joint check
-typed_ai_low_process	009089c0	00403e20	1	get_location_for_package	setting_float	Observed before the first full joint check
 typed_ai_low_process	009089c0	0055b980	1	get_location_for_package	word_at_2c	Observed before the first full joint check
 typed_ai_low_process	009089c0	00678ca0	3	get_location_for_package	package_location_get_loc_type	Observed before the first full joint check
 typed_ai_low_process	009089c0	0067efd0	1	get_location_for_package	is_missable	Observed before the first full joint check
@@ -301,7 +264,6 @@ typed_ai_low_process	00909320	0041ca90	1	process_remove_worn	package_type	Observ
 typed_ai_low_process	00909320	00441b00	1	process_remove_worn	modelloader_test_bit_21_at_1c	Observed before the first full joint check
 typed_ai_low_process	00909320	007af430	2	process_remove_worn	word_at_20	Observed before the first full joint check
 typed_ai_low_process	00909430	0044ddc0	1	process_escort	word_at_8	Observed before the first full joint check
-typed_ai_low_process	00909430	00559450	4	process_escort	word_at_0	Observed before the first full joint check
 typed_ai_low_process	00909430	0055b980	2	process_escort	word_at_2c	Observed before the first full joint check
 typed_ai_low_process	00909430	00671d10	2	process_escort	word_at_30	Observed before the first full joint check
 typed_ai_low_process	00909430	0067f390	2	process_escort	location_reference	Observed before the first full joint check
@@ -312,7 +274,6 @@ typed_ai_low_process	00909c90	00907260	1	process_flee	get_time_delta	Observed be
 typed_ai_low_process	00909d00	0044ddc0	1	process_flee_non_combat	word_at_8	Observed before the first full joint check
 typed_ai_low_process	00909d00	00671d10	2	process_flee_non_combat	word_at_30	Observed before the first full joint check
 typed_ai_low_process	00909de0	0041ca90	1	process_follow	package_type	Observed before the first full joint check
-typed_ai_low_process	00909de0	0043d4d0	1	process_follow	setting_value	Observed before the first full joint check
 typed_ai_low_process	00909de0	0055b980	1	process_follow	word_at_2c	Observed before the first full joint check
 typed_ai_low_process	00909de0	00674d40	1	process_follow	is_created	Observed before the first full joint check
 typed_ai_low_process	00909de0	008a6290	1	process_follow	package_flag_10000	Observed before the first full joint check
@@ -340,7 +301,6 @@ typed_ai_low_process	0090cdc0	006815c0	10	clear_form_from_acquire_list	same_word
 typed_ai_low_process	0090cdc0	00726070	4	clear_form_from_acquire_list	word_at_4	Observed before the first full joint check
 typed_ai_low_process	0090cdc0	0084e3a0	7	clear_form_from_acquire_list	word_at_c	Observed before the first full joint check
 typed_ai_low_process	0090cfa0	009611e0	1	is_wandering	word_at_18	Observed before the first full joint check
-typed_ai_low_process	0090d000	00403e20	1	process_combat	setting_float	Observed before the first full joint check
 typed_ai_low_process	0090d000	00493bb0	8	process_combat	byte_at_104	Observed before the first full joint check
 typed_ai_low_process	0090d000	005c1a00	1	process_combat	tesscriptfunctions_initialize_field_654	Observed before the first full joint check
 typed_ai_low_process	0090d000	008d8520	2	process_combat	word_at_68	Observed before the first full joint check
@@ -373,7 +333,6 @@ typed_ai_low_process	0090dd80	0044ddc0	4	acquire_callback	word_at_8	Observed bef
 typed_ai_low_process	0090dd80	0045cd60	1	acquire_callback	word_at_28	Observed before the first full joint check
 typed_ai_low_process	0090dd80	0046f070	1	acquire_callback	tesdatahandler_test_bit_1_at_a8	Observed before the first full joint check
 typed_ai_low_process	0090dd80	00493bb0	1	acquire_callback	byte_at_104	Observed before the first full joint check
-typed_ai_low_process	0090dd80	00559450	2	acquire_callback	word_at_0	Observed before the first full joint check
 typed_ai_low_process	0090dd80	005d43c0	4	acquire_callback	tesscriptfunctions_member_address_at_44	Observed before the first full joint check
 typed_ai_low_process	0090dd80	006815c0	2	acquire_callback	same_word	Observed before the first full joint check
 typed_ai_low_process	0090dd80	00717e50	1	acquire_callback	address_plus_4	Observed before the first full joint check
@@ -495,7 +454,6 @@ typed_ai_low_process	009130f0	008d7fc0	1	save_package_to_extra_data	low_process_
 typed_ai_low_process	009130f0	008d8000	1	save_package_to_extra_data	low_process_is_package_done_once	Observed before the first full joint check
 typed_ai_low_process	009130f0	008d8520	3	save_package_to_extra_data	word_at_68	Observed before the first full joint check
 typed_ai_low_process	00913250	004534f0	1	load_package_from_extra_data	nothing_2	Observed before the first full joint check
-typed_ai_low_process	00913250	00559450	1	load_package_from_extra_data	word_at_0	Observed before the first full joint check
 typed_ai_low_process	00913250	005d43c0	1	load_package_from_extra_data	tesscriptfunctions_member_address_at_44	Observed before the first full joint check
 typed_ai_low_process	00913250	008d03c0	1	load_package_from_extra_data	set_current_procedure_index	Observed before the first full joint check
 typed_ai_low_process	00913250	008d7de0	1	load_package_from_extra_data	low_process_set_current_action_complete	Observed before the first full joint check
@@ -528,7 +486,6 @@ typed_ai_low_process	00937760	006815c0	4	modifier_of	same_word	Observed before t
 typed_ai_low_process	00937760	00726070	2	modifier_of	word_at_4	Observed before the first full joint check
 typed_ai_low_process	00937760	009373f0	2	modifier_of	byte_at_0	Observed before the first full joint check
 typed_ai_low_process	009db090	0048d150	1	start_pathing	rotate_of	Observed before the first full joint check
-typed_ai_low_process	009db090	00559450	5	start_pathing	word_at_0	Observed before the first full joint check
 typed_ai_low_process	009db090	006a9520	1	start_pathing	is_valid	Observed before the first full joint check
 typed_ai_low_process	009db090	006a9540	2	start_pathing	at_34	Observed before the first full joint check
 typed_ai_low_process	009db090	008d6f30	1	start_pathing	word_at_40	Observed before the first full joint check
@@ -542,18 +499,15 @@ typed_ai_middle_low_process	008a8f60	005d43c0	1	reset_followers_procedure	tesscr
 typed_ai_middle_low_process	0090a070	00440d80	1	reset_target	form_flag_20	Observed before the first full joint check
 typed_ai_middle_low_process	0090a070	00671d10	3	reset_target	word_at_30	Observed before the first full joint check
 typed_ai_middle_low_process	0090a070	00680020	2	reset_target	targ_reference	Observed before the first full joint check
-typed_ai_middle_low_process	0092cab0	00403e20	1	process_combat	setting_float	Observed before the first full joint check
 typed_ai_middle_low_process	0092cab0	00440d80	1	process_combat	form_flag_20	Observed before the first full joint check
 typed_ai_middle_low_process	0092cab0	00440da0	1	process_combat	form_flag_800	Observed before the first full joint check
 typed_ai_middle_low_process	0092cab0	0045cd60	5	process_combat	word_at_28	Observed before the first full joint check
 typed_ai_middle_low_process	0092cab0	008d8520	7	process_combat	word_at_68	Observed before the first full joint check
-typed_ai_middle_low_process	0092cc90	00403e20	1	process_combat_one_hour	setting_float	Observed before the first full joint check
 typed_ai_middle_low_process	0092cc90	008d8520	1	process_combat_one_hour	word_at_68	Observed before the first full joint check
 typed_ai_middle_low_process	0092ce70	00406d70	1	temp_mod_actor_value	value_has_flag	Observed before the first full joint check
 typed_ai_middle_low_process	0092cec0	00406d70	1	temp_mod_actor_value_float	value_has_flag	Observed before the first full joint check
 typed_ai_middle_low_process	0092cf30	00406d70	2	damage_mod_actor_value_ov2	value_has_flag	Observed before the first full joint check
 typed_ai_middle_low_process	0092cfd0	00867da0	1	checkfor_new_package	calendar_get_hour	Observed before the first full joint check
-typed_ai_middle_low_process	0092d050	00403e20	1	update	setting_float	Observed before the first full joint check
 typed_ai_middle_low_process	0092d050	0041ca90	2	update	package_type	Observed before the first full joint check
 typed_ai_middle_low_process	0092d050	0041d8a0	1	update	package_time_stamp	Observed before the first full joint check
 typed_ai_middle_low_process	0092d050	00425fd0	1	update	cell_is_interior	Observed before the first full joint check
@@ -608,7 +562,6 @@ typed_ai_move	00886cb0	0045bb80	1	step	world_translate	Observed before the first
 typed_ai_move	00886cb0	0047c850	1	step	answers_false	Observed before the first full joint check
 typed_ai_move	00886cb0	00483710	2	step	nothing_1	Observed before the first full joint check
 typed_ai_move	00886cb0	00493bb0	1	step	byte_at_104	Observed before the first full joint check
-typed_ai_move	00886cb0	00559450	8	step	word_at_0	Observed before the first full joint check
 typed_ai_move	00886cb0	006815c0	12	step	same_word	Observed before the first full joint check
 typed_ai_move	00886cb0	00726070	4	step	word_at_4	Observed before the first full joint check
 typed_ai_move	00886cb0	007af430	1	step	word_at_20	Observed before the first full joint check
@@ -620,21 +573,16 @@ typed_ai_move	00886cb0	008d8520	1	step	word_at_68	Observed before the first full
 typed_ai_move	00886cb0	0094df60	1	step	is_sleeping_or_resting	Observed before the first full joint check
 typed_ai_move	008879d0	00629670	1	set_flag_40000	fn_00629670	Observed before the first full joint check
 typed_ai_move	00887a10	0084e3a0	1	handle_target	word_at_c	Observed before the first full joint check
-typed_ai_move	008a62b0	00403e20	6	actor_move	setting_float	Observed before the first full joint check
 typed_ai_move	008a62b0	004181e0	1	actor_move	save_form	Observed before the first full joint check
-typed_ai_move	008a62b0	0043d4d0	2	actor_move	setting_value	Observed before the first full joint check
 typed_ai_move	008a62b0	00483710	2	actor_move	nothing_1	Observed before the first full joint check
 typed_ai_move	008bd7b0	004181e0	1	heading	save_form	Observed before the first full joint check
 typed_ai_move	008bd7b0	00430830	2	heading	angles_of	Observed before the first full joint check
 typed_ai_move	008bd7b0	0047c850	1	heading	answers_false	Observed before the first full joint check
 typed_ai_move	008bd7b0	008d0360	1	heading	answers_true	Observed before the first full joint check
-typed_ai_move	008d8480	00559450	1	process_char_controller	word_at_0	Observed before the first full joint check
-typed_ai_move	0092f260	00403e20	2	move_by	setting_float	Observed before the first full joint check
 typed_ai_move	0092f260	00416870	1	move_by	point3_new	Observed before the first full joint check
 typed_ai_move	0092f260	00430830	5	move_by	angles_of	Observed before the first full joint check
 typed_ai_move	0092f260	00436aa0	1	move_by	position	Observed before the first full joint check
 typed_ai_move	0092f260	0043c490	1	move_by	modelloader_member_address_at_58	Observed before the first full joint check
-typed_ai_move	0092f260	0043d4d0	2	move_by	setting_value	Observed before the first full joint check
 typed_ai_move	0092f260	00458b20	1	move_by	zero_vector	Observed before the first full joint check
 typed_ai_move	0092f260	0045bb80	1	move_by	world_translate	Observed before the first full joint check
 typed_ai_move	0092f260	0047c850	1	move_by	answers_false	Observed before the first full joint check
@@ -671,7 +619,6 @@ typed_ai_move	00930570	00621270	1	flag_40000	flags_masked	Observed before the fi
 typed_ai_move	009305a0	00621270	1	flag_2000000	flags_masked	Observed before the first full joint check
 typed_ai_move	009305d0	00621270	1	flag_4000000	flags_masked	Observed before the first full joint check
 typed_ai_move	00931530	00629670	1	set_flag_400000	fn_00629670	Observed before the first full joint check
-typed_ai_move	00931580	00559450	1	word_at_434	word_at_0	Observed before the first full joint check
 typed_ai_move	0096db30	0047c850	1	movement_pass	answers_false	Observed before the first full joint check
 typed_ai_move	0096db30	005725b0	1	movement_pass	kind_3d_to_40_or_69	Observed before the first full joint check
 typed_ai_move	0096db30	00717e50	1	movement_pass	address_plus_4	Observed before the first full joint check
@@ -695,7 +642,6 @@ typed_ai_movement	00931b60	008d0360	1	set_heading	answers_true	Observed before t
 typed_ai_movement	00931b60	008d8800	1	set_heading	attached_arrow_list	Observed before the first full joint check
 typed_ai_movement	00931b60	008d8b80	1	set_heading	middle_high_process_get_current_furniture	Observed before the first full joint check
 typed_ai_movement	00931d70	00430830	1	looking	angles_of	Observed before the first full joint check
-typed_ai_movement	00931d90	00403e20	1	set_looking	setting_float	Observed before the first full joint check
 typed_ai_movement	00931d90	008d0360	1	set_looking	answers_true	Observed before the first full joint check
 typed_ai_movement	00931d90	008d8800	1	set_looking	attached_arrow_list	Observed before the first full joint check
 typed_ai_movement	00933630	009ee020	2	first_process_vector	middle_high_process_get_bs_bound	Observed before the first full joint check
@@ -726,9 +672,7 @@ typed_ai_process	008c6b20	008c6b00	1	finish_load_game	flag	Observed before the f
 typed_ai_process	008d03c0	0041fd00	1	set_current_procedure_index	non_actor_magic_caster_set_current_spell	Observed before the first full joint check
 typed_ai_process	008d0400	0049bb50	1	add_to_current_procedure_index	fn_0049bb50	Observed before the first full joint check
 typed_ai_process	008d0590	0041a250	1	sound_handle	sound_handle_init	Observed before the first full joint check
-typed_ai_process	008d0900	00408d60	1	save_size	setting_byte	Observed before the first full joint check
 typed_ai_process	008d0900	00862110	1	save_size	tes_save_load_game_use_save_game_blocks	Observed before the first full joint check
-typed_ai_process	008d0a10	00408d60	2	save_game	setting_byte	Observed before the first full joint check
 typed_ai_process	008d0a10	00825c00	5	save_game	word_at_14	Observed before the first full joint check
 typed_ai_process	008d0a10	00862110	2	save_game	tes_save_load_game_use_save_game_blocks	Observed before the first full joint check
 typed_ai_process	008d0bc0	004fd3c0	2	load_game	read_u32_at_84	Observed before the first full joint check
@@ -742,10 +686,8 @@ typed_ai_process	00907380	00406d70	1	get_actor_float_value	value_has_flag	Observ
 typed_ai_process	00907510	0059bb30	1	copy_level	word_at_24	Observed before the first full joint check
 typed_ai_process	00907510	00693d50	1	copy_level	set_hour	Observed before the first full joint check
 typed_ai_process	00907510	007df1f0	1	copy_level	hour_last_processed	Observed before the first full joint check
-typed_ai_process	0090f8b0	00408d60	1	get_save_size	setting_byte	Observed before the first full joint check
 typed_ai_process	0090f8b0	00862110	1	get_save_size	tes_save_load_game_use_save_game_blocks	Observed before the first full joint check
 typed_ai_process	0090f8b0	008df040	4	get_save_size	highprocess_read_u8_at_80	Observed before the first full joint check
-typed_ai_process	0090fa70	00408d60	2	save_game	setting_byte	Observed before the first full joint check
 typed_ai_process	0090fa70	00825c00	5	save_game	word_at_14	Observed before the first full joint check
 typed_ai_process	0090fa70	00862110	2	save_game	tes_save_load_game_use_save_game_blocks	Observed before the first full joint check
 typed_ai_process	0090fa70	008df040	4	save_game	highprocess_read_u8_at_80	Observed before the first full joint check
@@ -770,9 +712,7 @@ typed_ai_process	00910a60	00910b10	1	revert_buffer	tes_weight_form_initialize_da
 typed_ai_process	0091ec20	008d03e0	1	procedure_index_running	current_procedure_index	Observed before the first full joint check
 typed_ai_process	0092cd90	00406d70	1	get_actor_value	value_has_flag	Observed before the first full joint check
 typed_ai_process	0092ce00	00406d70	1	get_actor_float_value	value_has_flag	Observed before the first full joint check
-typed_ai_process	0092e420	00408d60	1	get_save_size	setting_byte	Observed before the first full joint check
 typed_ai_process	0092e420	00862110	1	get_save_size	tes_save_load_game_use_save_game_blocks	Observed before the first full joint check
-typed_ai_process	0092e560	00408d60	2	save_game	setting_byte	Observed before the first full joint check
 typed_ai_process	0092e560	00825c00	5	save_game	word_at_14	Observed before the first full joint check
 typed_ai_process	0092e560	00862110	2	save_game	tes_save_load_game_use_save_game_blocks	Observed before the first full joint check
 typed_ai_process	0092e730	004fd3c0	2	load_game	read_u32_at_84	Observed before the first full joint check
@@ -838,8 +778,6 @@ typed_ai_process_lists	0096dcb0	008d0360	1	advance_fast_travel_actors	answers_tr
 typed_ai_process_lists	0096df40	0047c850	3	process_high_actors_for_fast_travel	answers_false	Observed before the first full joint check
 typed_ai_process_lists	0096df40	008d0360	5	process_high_actors_for_fast_travel	answers_true	Observed before the first full joint check
 typed_ai_process_lists	0096e310	00717e50	1	rebuild_alive_actors	address_plus_4	Observed before the first full joint check
-typed_ai_process_lists	0096e3c0	0043d4d0	2	insert_close_to_player	setting_value	Observed before the first full joint check
-typed_ai_process_lists	0096e570	0043d4d0	4	sort_close_to_player	setting_value	Observed before the first full joint check
 typed_ai_process_lists	0096e870	0045cd60	1	add_to_temp_change_list	word_at_28	Observed before the first full joint check
 typed_ai_process_lists	0096e870	0047c850	1	add_to_temp_change_list	answers_false	Observed before the first full joint check
 typed_ai_process_lists	0096e870	008d0360	1	add_to_temp_change_list	answers_true	Observed before the first full joint check
@@ -908,7 +846,6 @@ typed_ai_process_lists	00976030	0047c850	3	processlists_flush_non_persistent_act
 typed_ai_process_lists	00976030	008d0360	15	processlists_flush_non_persistent_actors	answers_true	Observed before the first full joint check
 typed_ai_process_lists	009764a0	0047c850	2	fn_009764a0	answers_false	Observed before the first full joint check
 typed_ai_process_lists	009764a0	008d0360	5	fn_009764a0	answers_true	Observed before the first full joint check
-typed_ai_process_lists	00977130	0043d4d0	2	remove_excess_dead	setting_value	Observed before the first full joint check
 typed_ai_process_lists	00977130	0045cd60	30	remove_excess_dead	word_at_28	Observed before the first full joint check
 typed_ai_process_lists	00977130	0047c850	20	remove_excess_dead	answers_false	Observed before the first full joint check
 typed_ai_process_lists	00977130	004f8960	30	remove_excess_dead	word_108	Observed before the first full joint check
@@ -943,7 +880,6 @@ typed_ai_step	008ba600	004534f0	1	pending_actions	nothing_2	Observed before the 
 typed_ai_step	008ba600	004727d0	1	pending_actions	post_animation_actions	Observed before the first full joint check
 typed_ai_step	008ba600	0047c850	1	pending_actions	answers_false	Observed before the first full joint check
 typed_ai_step	008ba600	00483710	1	pending_actions	nothing_1	Observed before the first full joint check
-typed_ai_step	008ba600	00559450	3	pending_actions	word_at_0	Observed before the first full joint check
 typed_ai_step	008ba600	006815c0	1	pending_actions	same_word	Observed before the first full joint check
 typed_ai_step	008ba600	00726070	2	pending_actions	word_at_4	Observed before the first full joint check
 typed_ai_step	008ba600	008041a0	1	pending_actions	generic_location	Observed before the first full joint check
@@ -968,18 +904,14 @@ typed_ai_step	008f69e0	0084e3a0	2	update_3d_model	word_at_c	Observed before the 
 typed_ai_step	008f69e0	008d87a0	1	update_3d_model	clear_update_flags	Observed before the first full joint check
 typed_ai_step	008f69e0	008d87e0	1	update_3d_model	update_flags	Observed before the first full joint check
 typed_ai_step	008f69e0	009611e0	4	update_3d_model	word_at_18	Observed before the first full joint check
-typed_ai_step	008fec10	00403e20	1	fade_update	setting_float	Observed before the first full joint check
 typed_ai_step	008fec10	0084d030	1	fade_update	float_at_c	Observed before the first full joint check
-typed_ai_step	00903f90	00403e20	1	check_expired_detection_event	setting_float	Observed before the first full joint check
 typed_ai_step	00922b80	004534f0	2	calculate_light_value	nothing_2	Observed before the first full joint check
-typed_ai_step	00922b80	00559450	6	calculate_light_value	word_at_0	Observed before the first full joint check
 typed_ai_step	00922b80	0084d030	1	calculate_light_value	float_at_c	Observed before the first full joint check
 typed_ai_step	00922b80	008d6f30	2	calculate_light_value	word_at_40	Observed before the first full joint check
 typed_ai_step	00922b80	008d94d0	1	calculate_light_value	set_light_level	Observed before the first full joint check
 typed_ai_step	00922b80	008d94f0	2	calculate_light_value	light_level_timer	Observed before the first full joint check
 typed_ai_step	00922b80	008d9510	1	calculate_light_value	set_light_level_timer	Observed before the first full joint check
 typed_ai_step	00923020	0044ddc0	1	update_reparent_weapon	word_at_8	Observed before the first full joint check
-typed_ai_step	00936ef0	00403e20	1	within_notice_limit	setting_float	Observed before the first full joint check
 typed_ai_step	00936f50	004534f0	1	notice_target	nothing_2	Observed before the first full joint check
 typed_ai_step	00936fb0	00456630	1	notice_flag	flags_at_30_any	Observed before the first full joint check
 typed_ai_step	00978890	00441110	2	update_flashes	world_space	Observed before the first full joint check
@@ -990,14 +922,12 @@ typed_ai_step	00978890	009373f0	2	update_flashes	byte_at_0	Observed before the f
 typed_ai_step	009ad5f0	008d6f30	1	without_cell	word_at_40	Observed before the first full joint check
 typed_ai_step	009bb080	0044ddc0	1	flash_update	word_at_8	Observed before the first full joint check
 typed_ai_step	009bb080	0047c850	1	flash_update	answers_false	Observed before the first full joint check
-typed_ai_step	009bb080	00559450	3	flash_update	word_at_0	Observed before the first full joint check
 typed_ai_step	009bb080	00716440	2	flash_update	interfacemanager_read_timer_rate	Observed before the first full joint check
 typed_ai_step	009bb080	008d0360	1	flash_update	answers_true	Observed before the first full joint check
 typed_ai_step	009bb240	0043fa80	1	flash_position_3d	modelloader_initialize_count	Observed before the first full joint check
 typed_ai_step	009bb240	00440460	1	flash_position_3d	set_translate	Observed before the first full joint check
 typed_ai_step	009bb240	00461130	1	flash_position_3d	member_68	Observed before the first full joint check
 typed_ai_step	009bb240	0047c850	1	flash_position_3d	answers_false	Observed before the first full joint check
-typed_ai_step	009bb240	00559450	7	flash_position_3d	word_at_0	Observed before the first full joint check
 typed_ai_step	009bb240	008d0360	1	flash_position_3d	answers_true	Observed before the first full joint check
 typed_ai_step	009bb240	008d6f30	2	flash_position_3d	word_at_40	Observed before the first full joint check
 typed_ai_step	009bb240	009611e0	3	flash_position_3d	word_at_18	Observed before the first full joint check
@@ -1008,7 +938,6 @@ typed_ai_steps	00937760	009373f0	1	modifier_of	byte_at_0	Observed before the fir
 typed_ai_update	008b3230	00483710	2	timed_update	nothing_1	Observed before the first full joint check
 typed_ai_update	008b3230	0084d030	1	timed_update	float_at_c	Observed before the first full joint check
 typed_ai_update	008da670	0084d030	1	check_for_new_package	float_at_c	Observed before the first full joint check
-typed_ai_update	008dafd0	00403e20	3	randomly_play_special_idles	setting_float	Observed before the first full joint check
 typed_ai_update	008dafd0	0084d030	2	randomly_play_special_idles	float_at_c	Observed before the first full joint check
 typed_anim_accum	00a39960	00a39120	3	blend	scaled	Observed before the first full joint check
 typed_anim_accum	00a39960	00a6db50	1	blend	from_floats	Observed before the first full joint check
@@ -1052,7 +981,6 @@ typed_anim_values	00a29b10	00a26b40	3	euler	gen_interp	Observed before the first
 typed_anim_values	00a52550	00a62660	1	value_degree3	degree3_basis	Observed before the first full joint check
 typed_anim_values	00a526b0	00a62660	1	compacted_value_degree3	degree3_basis	Observed before the first full joint check
 typed_anim_values	00a526b0	00a89650	1	compacted_value_degree3	expand_compact	Observed before the first full joint check
-typed_animation	0058cb00	00559450	2	rotate_keys	word_at_0	Observed before the first full joint check
 typed_animation	00a26b40	00a26fe0	1	gen_interp	bezier	Observed before the first full joint check
 typed_animation	00a26b40	00a29680	1	gen_interp	empty	Observed before the first full joint check
 typed_animation	00a26b40	00a2a560	1	gen_interp	linear	Observed before the first full joint check
@@ -1087,7 +1015,6 @@ typed_cell_refs	0040f590	0040ec80	1	fn_0040f590	extra_data_new	Observed before t
 typed_cell_refs	004103d0	00411e20	3	add_extra_copy	weapon_mod_flags_any	Observed before the first full joint check
 typed_cell_refs	004103d0	004534f0	1	add_extra_copy	nothing_2	Observed before the first full joint check
 typed_cell_refs	004103d0	004f1540	1	add_extra_copy	extra_kind	Observed before the first full joint check
-typed_cell_refs	004103d0	00559450	1	add_extra_copy	word_at_0	Observed before the first full joint check
 typed_cell_refs	004103d0	006815c0	4	add_extra_copy	same_word	Observed before the first full joint check
 typed_cell_refs	004103d0	00726070	2	add_extra_copy	word_at_4	Observed before the first full joint check
 typed_cell_refs	00411ec0	0044ddc0	6	copy_list	word_at_8	Observed before the first full joint check
@@ -1102,7 +1029,6 @@ typed_cell_refs	00412970	00401500	12	save_list	read_byte_order_flag	Observed bef
 typed_cell_refs	00412970	0044ddc0	13	save_list	word_at_8	Observed before the first full joint check
 typed_cell_refs	00412970	00483710	1	save_list	nothing_1	Observed before the first full joint check
 typed_cell_refs	00412970	004f1540	13	save_list	extra_kind	Observed before the first full joint check
-typed_cell_refs	00412970	00559450	3	save_list	word_at_0	Observed before the first full joint check
 typed_cell_refs	00412970	0055a400	2	save_list	obj_refr_construct	Observed before the first full joint check
 typed_cell_refs	00412970	006815c0	5	save_list	same_word	Observed before the first full joint check
 typed_cell_refs	00412970	0069a690	1	save_list	triangle_ref_copy	Observed before the first full joint check
@@ -1163,8 +1089,6 @@ typed_cell_refs	0041a090	0041a1f0	1	set_creature_awake_sound	same_sound_id	Obser
 typed_cell_refs	0041a090	0041a220	1	set_creature_awake_sound	other_sound_id	Observed before the first full joint check
 typed_cell_refs	0041a090	0041a250	1	set_creature_awake_sound	sound_handle_init	Observed before the first full joint check
 typed_cell_refs	0041a090	00483710	1	set_creature_awake_sound	nothing_1	Observed before the first full joint check
-typed_cell_refs	0041a1f0	00559450	2	same_sound_id	word_at_0	Observed before the first full joint check
-typed_cell_refs	0041a220	00559450	2	other_sound_id	word_at_0	Observed before the first full joint check
 typed_cell_refs	0041a280	00418900	1	set_creature_movement_sound	sound_handle_copy	Observed before the first full joint check
 typed_cell_refs	0041a280	0041a1f0	1	set_creature_movement_sound	same_sound_id	Observed before the first full joint check
 typed_cell_refs	0041a280	0041a220	1	set_creature_movement_sound	other_sound_id	Observed before the first full joint check
@@ -1198,15 +1122,11 @@ typed_cell_refs	0041b650	0040ec80	1	health_perc_new	extra_data_new	Observed befo
 typed_cell_refs	0041b790	0040ec80	1	object_health_new	extra_data_new	Observed before the first full joint check
 typed_cell_refs	0041b7e0	00822510	1	set_cell_3d	word_equals	Observed before the first full joint check
 typed_cell_refs	0041b9a0	0045cec0	1	havok_world	release_held	Observed before the first full joint check
-typed_cell_refs	0041b9a0	00559450	1	havok_world	word_at_0	Observed before the first full joint check
 typed_cell_refs	0041b9a0	00633c90	1	havok_world	pointer_init	Observed before the first full joint check
 typed_cell_refs	0041bb10	0045cec0	1	cell_mopp	release_held	Observed before the first full joint check
-typed_cell_refs	0041bb10	00559450	1	cell_mopp	word_at_0	Observed before the first full joint check
 typed_cell_refs	0041bb10	00633c90	1	cell_mopp	pointer_init	Observed before the first full joint check
 typed_cell_refs	0041bef0	0040ec80	1	terminal_state_new	extra_data_new	Observed before the first full joint check
-typed_cell_refs	0041c580	00559450	1	canopy_shadow_mask	word_at_0	Observed before the first full joint check
 typed_cell_refs	0041c5e0	0040ec80	1	editor_id_new	extra_data_new	Observed before the first full joint check
-typed_cell_refs	0041c7c0	00559450	1	editor_id_text	word_at_0	Observed before the first full joint check
 typed_cell_refs	0041c7f0	0047c850	1	set_reference_pointer	answers_false	Observed before the first full joint check
 typed_cell_refs	0041c930	0041ca90	3	set_package	package_type	Observed before the first full joint check
 typed_cell_refs	0041cda0	0047c850	1	remove_trespass_package	answers_false	Observed before the first full joint check
@@ -1281,17 +1201,12 @@ typed_cell_refs	00420a60	005d43c0	2	set_portal_word	tesscriptfunctions_member_ad
 typed_cell_refs	00420a60	009707f0	1	set_portal_word	set_word_fc	Observed before the first full joint check
 typed_cell_refs	00420c10	005f65d0	1	add_room	list_contains	Observed before the first full joint check
 typed_cell_refs	00420ce0	005f65d0	1	add_portal	list_contains	Observed before the first full joint check
-typed_cell_refs	00420dd0	00559450	1	portal	word_at_0	Observed before the first full joint check
-typed_cell_refs	00420ed0	00559450	1	room	word_at_0	Observed before the first full joint check
 typed_cell_refs	00420fd0	0041fd00	1	set_collision_data	non_actor_magic_caster_set_current_spell	Observed before the first full joint check
 typed_cell_refs	00420fd0	00421090	1	set_collision_data	collision_extra_new	Observed before the first full joint check
 typed_cell_refs	00421090	0040ec80	1	collision_extra_new	extra_data_new	Observed before the first full joint check
-typed_cell_refs	004210c0	00559450	2	collision_compare	word_at_0	Observed before the first full joint check
 typed_cell_refs	004211d0	00421280	1	set_actor_package_data	package_extra_new	Observed before the first full joint check
 typed_cell_refs	00421280	0040ec80	1	package_extra_new	extra_data_new	Observed before the first full joint check
 typed_cell_refs	004216d0	0040fe80	1	has_leveled_creature	has_extra_type	Observed before the first full joint check
-typed_cell_refs	00422020	00559450	1	multi_bound	word_at_0	Observed before the first full joint check
-typed_cell_refs	00422120	00559450	1	occlusion_plane	word_at_0	Observed before the first full joint check
 typed_cell_refs	00422220	004222f0	1	set_radius	radius_extra_new	Observed before the first full joint check
 typed_cell_refs	004222f0	0040ec80	1	radius_extra_new	extra_data_new	Observed before the first full joint check
 typed_cell_refs	00422350	00422420	1	set_radiation	radiation_extra_new	Observed before the first full joint check
@@ -1302,14 +1217,12 @@ typed_cell_refs	00422690	004226e0	1	remove_follower	clearing_data	Observed befor
 typed_cell_refs	00422690	0047c850	1	remove_follower	answers_false	Observed before the first full joint check
 typed_cell_refs	00422a40	008c71b0	1	restore_saved_animation	store_word	Observed before the first full joint check
 typed_cell_refs	00422bc0	008c71b0	1	restore_saved_havok_data	store_word	Observed before the first full joint check
-typed_cell_refs	00422c40	00408d60	1	save_size	setting_byte	Observed before the first full joint check
 typed_cell_refs	00422c40	0044ddc0	13	save_size	word_at_8	Observed before the first full joint check
 typed_cell_refs	00422c40	00469860	1	save_size	is_created_id	Observed before the first full joint check
 typed_cell_refs	00422c40	004f1540	24	save_size	extra_kind	Observed before the first full joint check
 typed_cell_refs	00422c40	0084e3a0	1	save_size	word_at_c	Observed before the first full joint check
 typed_cell_refs	00422c40	00862110	1	save_size	tes_save_load_game_use_save_game_blocks	Observed before the first full joint check
 typed_cell_refs	00422c40	008df040	2	save_size	highprocess_read_u8_at_80	Observed before the first full joint check
-typed_cell_refs	004235e0	00408d60	2	save_game	setting_byte	Observed before the first full joint check
 typed_cell_refs	004235e0	0044ddc0	13	save_game	word_at_8	Observed before the first full joint check
 typed_cell_refs	004235e0	00469860	1	save_game	is_created_id	Observed before the first full joint check
 typed_cell_refs	004235e0	004f1540	26	save_game	extra_kind	Observed before the first full joint check
@@ -1339,7 +1252,6 @@ typed_cell_refs	00426a30	0044ddc0	25	save_game_buffered	word_at_8	Observed befor
 typed_cell_refs	00426a30	0045cd60	5	save_game_buffered	word_at_28	Observed before the first full joint check
 typed_cell_refs	00426a30	00469860	1	save_game_buffered	is_created_id	Observed before the first full joint check
 typed_cell_refs	00426a30	004f1540	20	save_game_buffered	extra_kind	Observed before the first full joint check
-typed_cell_refs	00426a30	00559450	4	save_game_buffered	word_at_0	Observed before the first full joint check
 typed_cell_refs	00426a30	006815c0	15	save_game_buffered	same_word	Observed before the first full joint check
 typed_cell_refs	00426a30	006a7ad0	8	save_game_buffered	element	Observed before the first full joint check
 typed_cell_refs	00426a30	00726070	18	save_game_buffered	word_at_4	Observed before the first full joint check
@@ -1356,7 +1268,6 @@ typed_cell_refs	00428150	0042ce90	2	load_game_buffered	flag_8_of_28	Observed bef
 typed_cell_refs	00428150	0044ddc0	26	load_game_buffered	word_at_8	Observed before the first full joint check
 typed_cell_refs	00428150	00469860	1	load_game_buffered	is_created_id	Observed before the first full joint check
 typed_cell_refs	00428150	004f1540	19	load_game_buffered	extra_kind	Observed before the first full joint check
-typed_cell_refs	00428150	00559450	1	load_game_buffered	word_at_0	Observed before the first full joint check
 typed_cell_refs	00428150	005d43c0	2	load_game_buffered	tesscriptfunctions_member_address_at_44	Observed before the first full joint check
 typed_cell_refs	00428150	006815c0	6	load_game_buffered	same_word	Observed before the first full joint check
 typed_cell_refs	00428150	006a7ad0	96	load_game_buffered	element	Observed before the first full joint check
@@ -1518,7 +1429,6 @@ typed_cell_refs	00433790	0040ec80	1	activate_children_new	extra_data_new	Observe
 typed_cell_refs	00433790	0096a2d0	1	activate_children_new	fn_0096a2d0	Observed before the first full joint check
 typed_cell_refs	004338b0	0040ec80	1	activate_ref_new	extra_data_new	Observed before the first full joint check
 typed_cell_refs	004338b0	0096a2d0	1	activate_ref_new	fn_0096a2d0	Observed before the first full joint check
-typed_cell_refs	00433a20	00559450	2	activate_ref_compare	word_at_0	Observed before the first full joint check
 typed_cell_refs	00433a20	006815c0	2	activate_ref_compare	same_word	Observed before the first full joint check
 typed_cell_refs	00433a20	00726070	2	activate_ref_compare	word_at_4	Observed before the first full joint check
 typed_cell_refs	00433a20	008256d0	2	activate_ref_compare	both_words_zero	Observed before the first full joint check
@@ -1601,7 +1511,6 @@ typed_cell_refs	00440ba0	00449130	1	attach	task_state_is_6	Observed before the f
 typed_cell_refs	00444850	00401170	2	queue_reference	byte_at_4	Observed before the first full joint check
 typed_cell_refs	00444850	0043cc60	1	queue_reference	task_priority_byte	Observed before the first full joint check
 typed_cell_refs	00444850	00528cb0	1	queue_reference	store_counted	Observed before the first full joint check
-typed_cell_refs	00444850	00559450	2	queue_reference	word_at_0	Observed before the first full joint check
 typed_cell_refs	0044e4f0	006ecd40	1	retire	write_u32_at_4	Observed before the first full joint check
 typed_cell_refs	00451ef0	0042ce10	1	load_reference	flag_2_of_244	Observed before the first full joint check
 typed_cell_refs	00451ef0	00430830	1	load_reference	angles_of	Observed before the first full joint check
@@ -1615,7 +1524,6 @@ typed_cell_refs	004b6dc0	0057bd60	1	set_reference_id_on_scenegraph	tesobjectrefr
 typed_cell_refs	004b6dc0	006815c0	1	set_reference_id_on_scenegraph	same_word	Observed before the first full joint check
 typed_cell_refs	004b6dc0	00acbb70	2	set_reference_id_on_scenegraph	zero_of_this	Observed before the first full joint check
 typed_cell_refs	004b6dc0	00e68810	1	set_reference_id_on_scenegraph	this_word	Observed before the first full joint check
-typed_cell_refs	0051d740	00408d60	1	trees_setting	setting_byte	Observed before the first full joint check
 typed_cell_refs	0054bcf0	00401170	5	references_after_load	byte_at_4	Observed before the first full joint check
 typed_cell_refs	0054bcf0	0042ce10	8	references_after_load	flag_2_of_244	Observed before the first full joint check
 typed_cell_refs	0054bcf0	005d43c0	16	references_after_load	tesscriptfunctions_member_address_at_44	Observed before the first full joint check
@@ -1708,7 +1616,6 @@ typed_collision	00a6df40	00ec6040	1	quaternion_from_rotation	ci_sqrt	Observed be
 typed_crt	0044a730	0044a880	1	tidy	end_string_at	Observed before the first full joint check
 typed_crt	00483630	004077c0	2	destructor	form_temporary	Observed before the first full joint check
 typed_crt	00483c70	004077c0	1	remove_from_data_structures	form_temporary	Observed before the first full joint check
-typed_culling	008786b0	00403e20	4	game_far_distance	setting_float	Observed before the first full joint check
 typed_culling	008786b0	00454b70	1	game_far_distance	has_terrain_root	Observed before the first full joint check
 typed_culling	008786b0	004fd3e0	2	game_far_distance	world_space	Observed before the first full joint check
 typed_culling	008786b0	005f36f0	2	game_far_distance	word_at_34	Observed before the first full joint check
@@ -1725,7 +1632,6 @@ typed_dispatch	0044a8d0	0044a9d0	1	grow_storage	string_max_size	Observed before 
 typed_dispatch	0049c680	0057cbe0	5	list_find	list_step	Observed before the first full joint check
 typed_dispatch	004b45b0	006815c0	1	inverse	same_word	Observed before the first full joint check
 typed_dispatch	004b4600	004b4660	3	zero	set_column	Observed before the first full joint check
-typed_dispatch	0051d740	00408d60	1	trees_setting	setting_byte	Observed before the first full joint check
 typed_dispatch	00669a10	0045bb80	1	model_update	world_translate	Observed before the first full joint check
 typed_dispatch	00669a10	006815c0	1	model_update	same_word	Observed before the first full joint check
 typed_dispatch	00669a10	00b051e0	2	model_update	instance_parent	Observed before the first full joint check
@@ -1734,9 +1640,6 @@ typed_dispatch	0066bdb0	0094db80	1	set_visibility_on_leaf	playercharacter_write_
 typed_dispatch	0066be30	0094db80	1	set_visibility_on_billboard	playercharacter_write_u8_at_1a	Observed before the first full joint check
 typed_dispatch	0066bf80	00552380	1	update_downward	unit_word	Observed before the first full joint check
 typed_dispatch	0066c070	00552380	1	update_selected	unit_word	Observed before the first full joint check
-typed_dispatch	0066c160	00559450	1	update	word_at_0	Observed before the first full joint check
-typed_dispatch	0066ca50	00403e20	2	timer_fires	setting_float	Observed before the first full joint check
-typed_dispatch	0066ca50	0043d4d0	2	timer_fires	setting_value	Observed before the first full joint check
 typed_dispatch	00719b20	009a3830	5	array_find	words_equal	Observed before the first full joint check
 typed_dispatch	00a5a170	0081b6c0	2	push_local_properties	combatprocedureevade_return_constant	Observed before the first full joint check
 typed_dispatch	00a5a170	00a5f500	1	push_local_properties	z_buffer_property_type	Observed before the first full joint check
@@ -1764,7 +1667,6 @@ typed_explored	0044a560	0044a970	1	c_str	string_characters	Observed per invocati
 typed_explored	0044a880	0044a8c0	1	end_string_at	assign_char	Observed per invocation in the first recording
 typed_explored	0044a880	0044a970	1	end_string_at	string_characters	Observed per invocation in the first recording
 typed_explored	004519d0	00450fd0	1	fn_004519d0	tes_read_u8_at_26	Observed per invocation in the first recording
-typed_explored	0045c670	00559450	1	world_root	word_at_0	Observed per invocation in the first recording
 typed_explored	0045cbc0	005f36f0	2	water_height	word_at_34	Observed per invocation in the first recording
 typed_explored	0047cdd0	00401170	1	has_actor_template	byte_at_4	Observed per invocation in the first recording
 typed_explored	00482c50	00402d30	1	construct_description	construct_base_component	Observed per invocation in the first recording
@@ -1850,10 +1752,7 @@ typed_explored	00500cb0	006815c0	13	copy	same_word	Observed in the initial diffe
 typed_explored	00500cb0	008256d0	13	copy	both_words_zero	Observed in the initial differential run
 typed_explored	00501050	006815c0	1	clear_items	same_word	Observed in the initial differential run
 typed_explored	00501050	008256d0	2	clear_items	both_words_zero	Observed in the initial differential run
-typed_explored	005011a0	00403e20	1	hack_lock_level	setting_float	Observed in the initial differential run
 typed_explored	00501310	00401170	1	activate	byte_at_4	Observed in the initial differential run
-typed_explored	00501310	00403e20	1	activate	setting_float	Observed in the initial differential run
-typed_explored	005017a0	00403e20	1	min_skill_to_hack	setting_float	Observed in the initial differential run
 typed_explored	00501930	005d43c0	2	lock_out	tesscriptfunctions_member_address_at_44	Observed in the initial differential run
 typed_explored	00501990	005d43c0	1	is_locked_out	tesscriptfunctions_member_address_at_44	Observed in the initial differential run
 typed_explored	00501ae0	005d43c0	1	is_unlocked	tesscriptfunctions_member_address_at_44	Observed in the initial differential run
@@ -1892,9 +1791,6 @@ typed_explored	0061db30	00428110	1	load_flags	save_kind_to	Observed in the initi
 typed_explored	0061db80	004280f0	1	save_flags	has_any	Observed in the initial differential run
 typed_explored	0061e330	00401170	1	copy	byte_at_4	Observed in the initial differential run
 typed_explored	00624070	0043b4d0	1	biped_layer	layer_of	Observed per invocation in the first recording
-typed_explored	00644a70	00403e20	4	dodge_decision	setting_float	Observed in the initial differential run
-typed_explored	00646e50	0043d4d0	2	dismember_roll	setting_value	Observed in the initial differential run
-typed_explored	00646f70	00403e20	8	vats_chance_to_hit	setting_float	Observed in the initial differential run
 typed_explored	006727b0	0041ca90	2	dialogue_do_not_control_target	package_type	Observed per invocation in the first recording
 typed_explored	00672930	0044ddc0	1	initial_target_count	word_at_8	Observed per invocation in the first recording
 typed_explored	00672930	00519b00	2	initial_target_count	targ_type	Observed per invocation in the first recording
@@ -1918,7 +1814,6 @@ typed_explored	00680890	0096a2d0	1	construct	fn_0096a2d0	Observed per invocation
 typed_explored	006b77e0	00464f30	1	info_for_cell	tesdatahandler_return_self	Observed per invocation in the first recording
 typed_explored	006b77e0	0084e3a0	1	info_for_cell	word_at_c	Observed per invocation in the first recording
 typed_explored	006b77e0	00853130	2	info_for_cell	map_lookup	Observed per invocation in the first recording
-typed_explored	00700300	00559450	1	fn_00700300	word_at_0	Observed per invocation in the first recording
 typed_explored	00703180	004b7210	1	interface_get_target_refr	interface_manager_singleton	Observed per invocation in the first recording
 typed_explored	00703180	009373f0	1	interface_get_target_refr	byte_at_0	Observed per invocation in the first recording
 typed_explored	00703350	004b7210	2	fn_00703350	interface_manager_singleton	Observed per invocation in the first recording
@@ -1962,12 +1857,10 @@ typed_explored	00713fb0	00b98180	1	fn_00713fb0	set_stencil_function	Observed per
 typed_explored	00713fb0	00b98230	1	fn_00713fb0	set_stencil_write_mask	Observed per invocation in the first recording
 typed_explored	00713fb0	00b98320	1	fn_00713fb0	set_depth_bias	Observed per invocation in the first recording
 typed_explored	0071af10	00403d30	1	fn_0071af10	memset_wrapper	Observed per invocation in the first recording
-typed_explored	0071af10	0043d4d0	3	fn_0071af10	setting_value	Observed per invocation in the first recording
 typed_explored	0071af10	005bd580	1	fn_0071af10	tesscriptfunctions_get_offset	Observed per invocation in the first recording
 typed_explored	0071af10	005bd5b0	1	fn_0071af10	tesscriptfunctions_read_debug_line_array	Observed per invocation in the first recording
 typed_explored	0071af10	005bd5c0	1	fn_0071af10	tesscriptfunctions_get_stride	Observed per invocation in the first recording
 typed_explored	007928e0	00723fa0	16	love_tester_menu_init_machine	fn_00723fa0	Observed per invocation in the first recording
-typed_explored	007a1750	0043d4d0	2	fn_007a1750	setting_value	Observed per invocation in the first recording
 typed_explored	007df1d0	00825c00	1	fn_007df1d0	word_at_14	Observed per invocation in the first recording
 typed_explored	0083b9a0	006815c0	1	conversation_first_item	same_word	Observed per invocation in the first recording
 typed_explored	0083c7b0	006815c0	1	dialogue_item_first_response	same_word	Observed per invocation in the first recording
@@ -1975,12 +1868,10 @@ typed_explored	0083c7e0	00726070	1	dialogue_item_next_response	word_at_4	Observe
 typed_explored	0083c820	006815c0	1	dialogue_item_get_current_response	same_word	Observed per invocation in the first recording
 typed_explored	00877720	007fdf30	1	controls	controls_get_instance	Observed per invocation in the first recording
 typed_explored	008a8f60	005d43c0	1	reset_followers_procedure	tesscriptfunctions_member_address_at_44	Observed per invocation in the first recording
-typed_explored	008d83e0	00559450	1	run_once_package	word_at_0	Observed per invocation in the first recording
 typed_explored	0090a070	00440d80	1	reset_target	form_flag_20	Observed per invocation in the first recording
 typed_explored	0090a070	00671d10	3	reset_target	word_at_30	Observed per invocation in the first recording
 typed_explored	0090a070	00680020	2	reset_target	targ_reference	Observed per invocation in the first recording
 typed_explored	0090ac20	008d7e00	1	set_flag_40	set_low_process_flag	Observed per invocation in the first recording
-typed_explored	00931580	00559450	1	word_at_434	word_at_0	Observed per invocation in the first recording
 typed_explored	00931d70	00430830	1	looking	angles_of	Observed per invocation in the first recording
 typed_explored	0099b8e0	005c3420	1	fn_0099b8e0	copy_position_words	Observed per invocation in the first recording
 typed_explored	0099b8e0	00696540	1	fn_0099b8e0	segments_intersect_2d	Observed per invocation in the first recording
@@ -2198,8 +2089,6 @@ typed_forms	0047c7d0	00461580	1	is_ghost	tesdatahandler_get_offset	Observed befo
 typed_forms	0047c7f0	00461580	1	invulnerable	tesdatahandler_get_offset	Observed before the first full joint check
 typed_forms	0047c810	00461580	1	cant_open_doors	tesdatahandler_get_offset	Observed before the first full joint check
 typed_forms	0047c830	00461580	1	auto_calc_service_flags	tesdatahandler_get_offset	Observed before the first full joint check
-typed_forms	0047c8e0	00403e20	2	initialize_data_component	setting_float	Observed before the first full joint check
-typed_forms	0047c8e0	0043d4d0	1	initialize_data_component	setting_value	Observed before the first full joint check
 typed_forms	0047c9d0	005d8a70	1	clear_faction_list	address_plus_2c	Observed before the first full joint check
 typed_forms	0047ca20	005d8a70	2	copy_faction_list	address_plus_2c	Observed before the first full joint check
 typed_forms	0047cac0	00401500	2	save	read_byte_order_flag	Observed before the first full joint check
@@ -2228,16 +2117,11 @@ typed_forms	0047d410	008f21d0	2	compare_component	highprocess_read_u16_at_12	Obs
 typed_forms	0047d680	005d8a70	1	faction_rank	address_plus_2c	Observed before the first full joint check
 typed_forms	0047d740	005d8a70	1	in_evil_factions_only	address_plus_2c	Observed before the first full joint check
 typed_forms	0047d800	005d8a70	2	set_faction_rank	address_plus_2c	Observed before the first full joint check
-typed_forms	0047d8b0	00403e20	7	init_item	setting_float	Observed before the first full joint check
 typed_forms	0047d8b0	005d8a70	1	init_item	address_plus_2c	Observed before the first full joint check
 typed_forms	0047dd50	008c71b0	1	set_flag_bit	store_word	Observed before the first full joint check
 typed_forms	0047ded0	00461560	1	calculated_level	tesdatahandler_test_argument	Observed before the first full joint check
-typed_forms	0047e040	00403e20	3	alignment_for_karma	setting_float	Observed before the first full joint check
 typed_forms	0047e0e0	00403df0	1	karmic_title	setting_string	Observed before the first full joint check
-typed_forms	0047e1c0	00403e20	2	set_karma	setting_float	Observed before the first full joint check
-typed_forms	0047e380	00408d60	1	save_size	setting_byte	Observed before the first full joint check
 typed_forms	0047e380	004fd3e0	1	save_size	world_space	Observed before the first full joint check
-typed_forms	0047e4a0	00408d60	2	save_game	setting_byte	Observed before the first full joint check
 typed_forms	0047e4a0	004fd3e0	1	save_game	world_space	Observed before the first full joint check
 typed_forms	0047e4a0	005d8a70	1	save_game	address_plus_2c	Observed before the first full joint check
 typed_forms	0047e4a0	00825c00	6	save_game	word_at_14	Observed before the first full joint check
@@ -2248,7 +2132,6 @@ typed_forms	0047e6f0	008df040	2	load_game	highprocess_read_u8_at_80	Observed bef
 typed_forms	0047ea70	00461580	1	load_from_buffer	tesdatahandler_get_offset	Observed before the first full joint check
 typed_forms	0047ec40	00402d30	1	construct	construct_base_component	Observed before the first full joint check
 typed_forms	0047ec40	00680890	1	construct	construct	Observed before the first full joint check
-typed_forms	0047ed10	00403e20	5	initialize_data_component	setting_float	Observed before the first full joint check
 typed_forms	0047f020	0047f060	1	set_training_skill	is_skill	Observed before the first full joint check
 typed_forms	0047f1e0	0047ee30	1	copy_ai_data	assistance	Observed before the first full joint check
 typed_forms	0047f1e0	0047ef30	1	copy_ai_data	responsibility	Observed before the first full joint check
@@ -2274,7 +2157,6 @@ typed_forms	0047f300	00705cf0	2	compare_component	fn_00705cf0	Observed before th
 typed_forms	0047f300	00824060	2	compare_component	get_field_11	Observed before the first full joint check
 typed_forms	0047f300	00825c00	2	compare_component	word_at_14	Observed before the first full joint check
 typed_forms	0047f300	0084e3a0	2	compare_component	word_at_c	Observed before the first full joint check
-typed_forms	0047f4c0	00408d60	1	init_item	setting_byte	Observed before the first full joint check
 typed_forms	0047f4c0	00500940	1	init_item	plus_18	Observed before the first full joint check
 typed_forms	0047f500	00500940	1	add_package	plus_18	Observed before the first full joint check
 typed_forms	0047f520	004181e0	1	current_package	save_form	Observed before the first full joint check
@@ -2483,11 +2365,9 @@ typed_forms	005f1630	0084e3a0	1	add_change	word_at_c	Observed before the first f
 typed_forms	005f1690	00469860	1	remove_change	is_created_id	Observed before the first full joint check
 typed_forms	005f1690	0047e360	1	remove_change	clear_change_flags	Observed before the first full joint check
 typed_forms	005f1690	0084e3a0	1	remove_change	word_at_c	Observed before the first full joint check
-typed_forms	005f16f0	00408d60	1	save_size	setting_byte	Observed before the first full joint check
 typed_forms	005f16f0	00408da0	1	save_size	mapmarkerdata_get_offset	Observed before the first full joint check
 typed_forms	005f16f0	004fd3e0	1	save_size	world_space	Observed before the first full joint check
 typed_forms	005f16f0	008df040	1	save_size	highprocess_read_u8_at_80	Observed before the first full joint check
-typed_forms	005f18c0	00408d60	2	save_game	setting_byte	Observed before the first full joint check
 typed_forms	005f18c0	00408da0	1	save_game	mapmarkerdata_get_offset	Observed before the first full joint check
 typed_forms	005f18c0	004fd3e0	1	save_game	world_space	Observed before the first full joint check
 typed_forms	005f18c0	00825c00	5	save_game	word_at_14	Observed before the first full joint check
@@ -2628,14 +2508,12 @@ typed_forms	00676390	008d6f30	1	subject_at_second_location	word_at_40	Observed b
 typed_forms	00676390	008d8520	7	subject_at_second_location	word_at_68	Observed before the first full joint check
 typed_forms	006768d0	00401170	1	subject_at_location	byte_at_4	Observed before the first full joint check
 typed_forms	006768d0	00425fd0	2	subject_at_location	cell_is_interior	Observed before the first full joint check
-typed_forms	006768d0	0043d4d0	1	subject_at_location	setting_value	Observed before the first full joint check
 typed_forms	006768d0	00568680	2	subject_at_location	tes_object_refr_is_furniture	Observed before the first full joint check
 typed_forms	006768d0	00678ca0	2	subject_at_location	package_location_get_loc_type	Observed before the first full joint check
 typed_forms	006768d0	0067f1c0	1	subject_at_location	packagelocation_get_i_rad	Observed before the first full joint check
 typed_forms	006768d0	007af430	3	subject_at_location	word_at_20	Observed before the first full joint check
 typed_forms	006768d0	008d6f30	1	subject_at_location	word_at_40	Observed before the first full joint check
 typed_forms	00676e40	00401170	1	actor_at_ref_target	byte_at_4	Observed before the first full joint check
-typed_forms	00676e40	00403e20	1	actor_at_ref_target	setting_float	Observed before the first full joint check
 typed_forms	00676e40	00425fd0	2	actor_at_ref_target	cell_is_interior	Observed before the first full joint check
 typed_forms	00676e40	0045cd60	1	actor_at_ref_target	word_at_28	Observed before the first full joint check
 typed_forms	00676e40	00568680	2	actor_at_ref_target	tes_object_refr_is_furniture	Observed before the first full joint check
@@ -2644,10 +2522,8 @@ typed_forms	00676e40	008d6f30	2	actor_at_ref_target	word_at_40	Observed before t
 typed_forms	00676e40	008d8520	5	actor_at_ref_target	word_at_68	Observed before the first full joint check
 typed_forms	00676e40	00ec7595	1	actor_at_ref_target	finite	Observed before the first full joint check
 typed_forms	006773a0	00425fd0	2	target_at_location	cell_is_interior	Observed before the first full joint check
-typed_forms	006773a0	0043d4d0	1	target_at_location	setting_value	Observed before the first full joint check
 typed_forms	006773a0	008d6f30	1	target_at_location	word_at_40	Observed before the first full joint check
 typed_forms	00677570	00425fd0	2	target_at_second_location	cell_is_interior	Observed before the first full joint check
-typed_forms	00677570	0043d4d0	1	target_at_second_location	setting_value	Observed before the first full joint check
 typed_forms	00677570	008d6f30	1	target_at_second_location	word_at_40	Observed before the first full joint check
 typed_forms	00677760	008d8520	2	actor_process_allows	word_at_68	Observed before the first full joint check
 typed_forms	006777b0	00401170	2	calculate_procedure_type	byte_at_4	Observed before the first full joint check
@@ -2661,7 +2537,6 @@ typed_forms	006777b0	00680020	4	calculate_procedure_type	targ_reference	Observed
 typed_forms	006777b0	00680050	3	calculate_procedure_type	targ_object	Observed before the first full joint check
 typed_forms	006777b0	00680080	2	calculate_procedure_type	targ_object_type	Observed before the first full joint check
 typed_forms	006777b0	007af430	3	calculate_procedure_type	word_at_20	Observed before the first full joint check
-typed_forms	006780e0	00403e20	2	follow_target	setting_float	Observed before the first full joint check
 typed_forms	006780e0	00440d80	1	follow_target	form_flag_20	Observed before the first full joint check
 typed_forms	006780e0	00519b00	1	follow_target	targ_type	Observed before the first full joint check
 typed_forms	006780e0	005d43c0	2	follow_target	tesscriptfunctions_member_address_at_44	Observed before the first full joint check
@@ -2673,13 +2548,11 @@ typed_forms	006780e0	007af430	1	follow_target	word_at_20	Observed before the fir
 typed_forms	006780e0	008d6f30	1	follow_target	word_at_40	Observed before the first full joint check
 typed_forms	006780e0	008d8520	1	follow_target	word_at_68	Observed before the first full joint check
 typed_forms	006784f0	00440d80	1	follow_candidate	form_flag_20	Observed before the first full joint check
-typed_forms	00678670	0043d4d0	1	radius_actor_to_location	setting_value	Observed before the first full joint check
 typed_forms	00678670	00568680	1	radius_actor_to_location	tes_object_refr_is_furniture	Observed before the first full joint check
 typed_forms	00678670	00678ca0	1	radius_actor_to_location	package_location_get_loc_type	Observed before the first full joint check
 typed_forms	00678670	0067f1c0	2	radius_actor_to_location	packagelocation_get_i_rad	Observed before the first full joint check
 typed_forms	00678670	007af430	2	radius_actor_to_location	word_at_20	Observed before the first full joint check
 typed_forms	006787e0	00401170	1	radius_actor_to_ref_target	byte_at_4	Observed before the first full joint check
-typed_forms	006787e0	0043d4d0	1	radius_actor_to_ref_target	setting_value	Observed before the first full joint check
 typed_forms	006787e0	0044ddc0	1	radius_actor_to_ref_target	word_at_8	Observed before the first full joint check
 typed_forms	006787e0	00568680	1	radius_actor_to_ref_target	tes_object_refr_is_furniture	Observed before the first full joint check
 typed_forms	006787e0	005d43c0	1	radius_actor_to_ref_target	tesscriptfunctions_member_address_at_44	Observed before the first full joint check
@@ -2697,10 +2570,8 @@ typed_forms	00678ec0	00519b00	1	target_is_actor	targ_type	Observed before the fi
 typed_forms	00678ec0	00680020	2	target_is_actor	targ_reference	Observed before the first full joint check
 typed_forms	00678ec0	00680050	1	target_is_actor	targ_object	Observed before the first full joint check
 typed_forms	00678ec0	00680080	1	target_is_actor	targ_object_type	Observed before the first full joint check
-typed_forms	00678fd0	00408d60	1	save_size	setting_byte	Observed before the first full joint check
 typed_forms	00678fd0	004fd3e0	1	save_size	world_space	Observed before the first full joint check
 typed_forms	00678fd0	00862110	1	save_size	tes_save_load_game_use_save_game_blocks	Observed before the first full joint check
-typed_forms	00679120	00408d60	2	save_old	setting_byte	Observed before the first full joint check
 typed_forms	00679120	004fd3e0	1	save_old	world_space	Observed before the first full joint check
 typed_forms	00679120	00825c00	5	save_old	word_at_14	Observed before the first full joint check
 typed_forms	00679120	00862110	2	save_old	tes_save_load_game_use_save_game_blocks	Observed before the first full joint check
@@ -2791,7 +2662,6 @@ typed_forms	0067dad0	00403550	1	event_action_copy	set_next	Observed before the f
 typed_forms	0067dad0	0041fd00	1	event_action_copy	non_actor_magic_caster_set_current_spell	Observed before the first full joint check
 typed_forms	0067dad0	0044ddc0	1	event_action_copy	word_at_8	Observed before the first full joint check
 typed_forms	0067dad0	00537e90	1	event_action_copy	bgs_unloaded_form_buffer_bgs_unloaded_form_buffer	Observed before the first full joint check
-typed_forms	0067dad0	00559450	1	event_action_copy	word_at_0	Observed before the first full joint check
 typed_forms	0067dad0	0084e3a0	1	event_action_copy	word_at_c	Observed before the first full joint check
 typed_forms	0067e400	006815c0	1	free	same_word	Observed before the first full joint check
 typed_forms	0067e420	006815c0	1	add_tail	same_word	Observed before the first full joint check
@@ -2801,7 +2671,6 @@ typed_forms	0067e440	008256d0	1	copy	both_words_zero	Observed before the first f
 typed_forms	0067e4a0	006815c0	14	lists_differ	same_word	Observed before the first full joint check
 typed_forms	0067e4a0	00726070	6	lists_differ	word_at_4	Observed before the first full joint check
 typed_forms	0067e4a0	008256d0	2	lists_differ	both_words_zero	Observed before the first full joint check
-typed_forms	0067e560	00559450	3	init_item	word_at_0	Observed before the first full joint check
 typed_forms	0067e560	006815c0	4	init_item	same_word	Observed before the first full joint check
 typed_forms	0067e560	00726070	3	init_item	word_at_4	Observed before the first full joint check
 typed_forms	0067e560	00726c60	2	init_item	fn_00726c60	Observed before the first full joint check
@@ -2894,9 +2763,6 @@ typed_forms_batch005	00479c40	00401080	1	load	swap_word_in_place	Observed before
 typed_forms_batch005	0058d920	00401080	34	load	swap_word_in_place	Observed before the first full joint check
 typed_forms_batch005	0058da10	00401170	22	init_item	byte_at_4	Observed before the first full joint check
 typed_forms_batch018	0040ea20	0040eb10	1	apply_item_extra	approx_equal	Observed before the first full joint check
-typed_forms_combat_formulas	00644a70	00403e20	4	dodge_decision	setting_float	Observed before the first full joint check
-typed_forms_combat_formulas	00646e50	0043d4d0	2	dismember_roll	setting_value	Observed before the first full joint check
-typed_forms_combat_formulas	00646f70	00403e20	11	vats_chance_to_hit	setting_float	Observed before the first full joint check
 typed_forms_effect_shader	0042f5d0	00401020	1	reallocate	memory_manager	Observed before the first full joint check
 typed_forms_effect_shader	004851b0	0047c050	2	copy_all_components	form_component_collection_form_component_collection	Observed before the first full joint check
 typed_forms_effect_shader	00485270	0047c050	2	compare_all_components	form_component_collection_form_component_collection	Observed before the first full joint check
@@ -3016,7 +2882,6 @@ typed_forms_shared_c	0048e7a0	00402d30	1	value_form_construct	construct_base_com
 typed_forms_shared_c	0048eac0	00402d30	1	weight_form_construct	construct_base_component	Observed before the first full joint check
 typed_forms_terminal	0041bef0	0040ec80	1	terminal_state_new	extra_data_new	Observed before the first full joint check
 typed_forms_terminal	0042f5d0	00401020	1	reallocate	memory_manager	Observed before the first full joint check
-typed_forms_terminal	0047e040	00403e20	3	alignment_for_karma	setting_float	Observed before the first full joint check
 typed_forms_terminal	00483c70	004077c0	1	remove_from_data_structures	form_temporary	Observed before the first full joint check
 typed_forms_terminal	00484e60	00460140	1	get_file	at_10	Observed before the first full joint check
 typed_forms_terminal	004855a0	00401170	2	start_form	byte_at_4	Observed before the first full joint check
@@ -3042,10 +2907,7 @@ typed_forms_terminal	00500e60	006815c0	4	compare	same_word	Observed before the f
 typed_forms_terminal	00500e60	008256d0	4	compare	both_words_zero	Observed before the first full joint check
 typed_forms_terminal	00501050	006815c0	3	clear_items	same_word	Observed before the first full joint check
 typed_forms_terminal	00501050	008256d0	4	clear_items	both_words_zero	Observed before the first full joint check
-typed_forms_terminal	005011a0	00403e20	1	hack_lock_level	setting_float	Observed before the first full joint check
 typed_forms_terminal	00501310	00401170	1	activate	byte_at_4	Observed before the first full joint check
-typed_forms_terminal	00501310	00403e20	1	activate	setting_float	Observed before the first full joint check
-typed_forms_terminal	005017a0	00403e20	1	min_skill_to_hack	setting_float	Observed before the first full joint check
 typed_forms_terminal	00501930	005d43c0	2	lock_out	tesscriptfunctions_member_address_at_44	Observed before the first full joint check
 typed_forms_terminal	00501990	005d43c0	1	is_locked_out	tesscriptfunctions_member_address_at_44	Observed before the first full joint check
 typed_forms_terminal	00501ae0	005d43c0	1	is_unlocked	tesscriptfunctions_member_address_at_44	Observed before the first full joint check
@@ -3106,10 +2968,7 @@ typed_forms_water	0057ef80	00401680	3	load	tes_file_get_b_must_endian_convert	Ob
 typed_forms_water	0057fbf0	00401500	2	save	read_byte_order_flag	Observed before the first full joint check
 typed_game_update	00455640	005f36f0	2	run_animations	word_at_34	Observed before the first full joint check
 typed_game_update	00455690	005f36f0	2	update_ref_sounds_pass	word_at_34	Observed before the first full joint check
-typed_game_update	0045c670	00559450	1	world_root	word_at_0	Observed before the first full joint check
-typed_game_update	0045c780	0043d4d0	1	mark_quadrants_first	setting_value	Observed before the first full joint check
 typed_game_update	0045c780	0084e3a0	36	mark_quadrants_first	word_at_c	Observed before the first full joint check
-typed_game_update	0045c840	0043d4d0	1	mark_quadrants_second	setting_value	Observed before the first full joint check
 typed_game_update	0045c840	0084e3a0	36	mark_quadrants_second	word_at_c	Observed before the first full joint check
 typed_game_update	004b71d0	004b7210	1	platform_swap	interface_manager_singleton	Observed before the first full joint check
 typed_game_update	004b71d0	004b9930	1	platform_swap	setting_off	Observed before the first full joint check
@@ -3123,16 +2982,12 @@ typed_game_update	004d2480	005d43c0	10	inventory_run_scripts	tesscriptfunctions_
 typed_game_update	004d2480	006815c0	37	inventory_run_scripts	same_word	Observed before the first full joint check
 typed_game_update	004d2480	00726070	17	inventory_run_scripts	word_at_4	Observed before the first full joint check
 typed_game_update	005297e0	00529990	1	form_instance_apply	clock	Observed before the first full joint check
-typed_game_update	005297e0	00559450	2	form_instance_apply	word_at_0	Observed before the first full joint check
 typed_game_update	0052a060	004e3270	1	dof_apply	image_space_manager	Observed before the first full joint check
 typed_game_update	0052a060	00529990	1	dof_apply	clock	Observed before the first full joint check
-typed_game_update	0052a060	00559450	3	dof_apply	word_at_0	Observed before the first full joint check
 typed_game_update	0052a330	004e3270	1	rb_apply	image_space_manager	Observed before the first full joint check
 typed_game_update	0052a330	00529990	1	rb_apply	clock	Observed before the first full joint check
-typed_game_update	0052a330	00559450	3	rb_apply	word_at_0	Observed before the first full joint check
 typed_game_update	0052a670	004e3270	1	drb_apply	image_space_manager	Observed before the first full joint check
 typed_game_update	0052a670	00529990	1	drb_apply	clock	Observed before the first full joint check
-typed_game_update	0052a670	00559450	3	drb_apply	word_at_0	Observed before the first full joint check
 typed_game_update	0052a920	00529990	1	temp_instance_expired	clock	Observed before the first full joint check
 typed_game_update	00531720	004e3270	1	modifier_set_values	image_space_manager	Observed before the first full joint check
 typed_game_update	00531d20	004e3270	1	modifier_add_values	image_space_manager	Observed before the first full joint check
@@ -3142,10 +2997,8 @@ typed_game_update	0054c740	00726070	5	cell_run_scripts	word_at_4	Observed before
 typed_game_update	0054c740	008256d0	3	cell_run_scripts	both_words_zero	Observed before the first full joint check
 typed_game_update	0054c740	009604f0	1	cell_run_scripts	playercharacter_member_address_at_ac	Observed before the first full joint check
 typed_game_update	00551890	00401170	13	cell_update_3d	byte_at_4	Observed before the first full joint check
-typed_game_update	00551890	0043d4d0	4	cell_update_3d	setting_value	Observed before the first full joint check
 typed_game_update	00551890	005454d0	3	cell_update_3d	tesobjectcell_read_u32_at_760	Observed before the first full joint check
 typed_game_update	00551890	00552380	1	cell_update_3d	unit_word	Observed before the first full joint check
-typed_game_update	00551890	00559450	4	cell_update_3d	word_at_0	Observed before the first full joint check
 typed_game_update	00551890	0059bb30	4	cell_update_3d	word_at_24	Observed before the first full joint check
 typed_game_update	00551890	005e3fc0	5	cell_update_3d	impact_set_id	Observed before the first full joint check
 typed_game_update	00551890	00644950	2	cell_update_3d	combatformulas_read_f32_at_100	Observed before the first full joint check
@@ -3161,7 +3014,6 @@ typed_game_update	005538e0	006815c0	22	cell_update_ref_sounds	same_word	Observed
 typed_game_update	005538e0	00726070	11	cell_update_ref_sounds	word_at_4	Observed before the first full joint check
 typed_game_update	005538e0	0084e3a0	2	cell_update_ref_sounds	word_at_c	Observed before the first full joint check
 typed_game_update	005538e0	009604f0	1	cell_update_ref_sounds	playercharacter_member_address_at_ac	Observed before the first full joint check
-typed_game_update	00554780	00559450	2	exterior_world_step	word_at_0	Observed before the first full joint check
 typed_game_update	00565870	00401170	1	reference_run_script	byte_at_4	Observed before the first full joint check
 typed_game_update	00565870	00440d80	1	reference_run_script	form_flag_20	Observed before the first full joint check
 typed_game_update	00565870	005d43c0	3	reference_run_script	tesscriptfunctions_member_address_at_44	Observed before the first full joint check
@@ -3185,7 +3037,6 @@ typed_game_update	00572db0	005d43c0	1	clear_action	tesscriptfunctions_member_add
 typed_game_update	00578a30	005d43c0	2	reference_set_last_finished_sequence	tesscriptfunctions_member_address_at_44	Observed before the first full joint check
 typed_game_update	005c42a0	005c42d0	1	game_mode	tesscriptfunctions_read_global_u8_2	Observed before the first full joint check
 typed_game_update	005c4360	00500940	2	script_effect_update	plus_18	Observed before the first full joint check
-typed_game_update	005ca470	00559450	1	on_npc_activate	word_at_0	Observed before the first full joint check
 typed_game_update	005ca470	005ca4f0	1	on_npc_activate	fn_005ca4f0	Observed before the first full joint check
 typed_game_update	005ca6e0	00401170	1	on_hit_with	byte_at_4	Observed before the first full joint check
 typed_game_update	005ca6e0	00500940	1	on_hit_with	plus_18	Observed before the first full joint check
@@ -3193,7 +3044,6 @@ typed_game_update	005ca6e0	006815c0	4	on_hit_with	same_word	Observed before the 
 typed_game_update	005ca6e0	00726070	4	on_hit_with	word_at_4	Observed before the first full joint check
 typed_game_update	005ca6e0	008256d0	4	on_hit_with	both_words_zero	Observed before the first full joint check
 typed_game_update	0060d4d0	00726070	2	quest_run_script	word_at_4	Observed before the first full joint check
-typed_game_update	008457b0	00559450	2	add_change_flags	word_at_0	Observed before the first full joint check
 typed_game_update	0084a620	00440d80	1	change_recorded	form_flag_20	Observed before the first full joint check
 typed_game_update	0084a620	0084e3a0	1	change_recorded	word_at_c	Observed before the first full joint check
 typed_game_update	0084a690	0084e3a0	1	add_change	word_at_c	Observed before the first full joint check
@@ -3203,25 +3053,19 @@ typed_game_update	0086f940	008d6f30	1	update_player	word_at_40	Observed before t
 typed_game_update	0086fbe0	00436aa0	1	update_current_grid_cell	position	Observed before the first full joint check
 typed_game_update	0086fbe0	004fd3e0	1	update_current_grid_cell	world_space	Observed before the first full joint check
 typed_game_update	0086fbe0	005f36f0	1	update_current_grid_cell	word_at_34	Observed before the first full joint check
-typed_game_update	0086fc60	0043d4d0	2	update_process_lists	setting_value	Observed before the first full joint check
 typed_game_update	0086fc60	0084d030	1	update_process_lists	float_at_c	Observed before the first full joint check
 typed_game_update	0086fd90	0043b5d0	1	update_image_space	loaded_lock	Observed before the first full joint check
 typed_game_update	0086fd90	004e3270	6	update_image_space	image_space_manager	Observed before the first full joint check
-typed_game_update	0086fd90	00559450	15	update_image_space	word_at_0	Observed before the first full joint check
 typed_game_update	0086fd90	006815c0	15	update_image_space	same_word	Observed before the first full joint check
 typed_game_update	0086fd90	00726070	14	update_image_space	word_at_4	Observed before the first full joint check
 typed_game_update	0086fd90	0084d030	15	update_image_space	float_at_c	Observed before the first full joint check
 typed_game_update	0086fd90	0086ff40	14	update_image_space	instances_apply	Observed before the first full joint check
 typed_game_update	00877720	007fdf30	1	controls	controls_get_instance	Observed before the first full joint check
-typed_game_update	008885e0	0043d4d0	2	update_animation_movement	setting_value	Observed before the first full joint check
 typed_game_update	008885e0	0044ddc0	1	update_animation_movement	word_at_8	Observed before the first full joint check
 typed_game_update	008885e0	0084d030	1	update_animation_movement	float_at_c	Observed before the first full joint check
 typed_game_update	0093e860	00401170	2	update	byte_at_4	Observed before the first full joint check
 typed_game_update	0093e860	00403df0	1	update	setting_string	Observed before the first full joint check
-typed_game_update	0093e860	00403e20	7	update	setting_float	Observed before the first full joint check
-typed_game_update	0093e860	00408d60	1	update	setting_byte	Observed before the first full joint check
 typed_game_update	0093e860	00436aa0	1	update	position	Observed before the first full joint check
-typed_game_update	0093e860	0043d4d0	1	update	setting_value	Observed before the first full joint check
 typed_game_update	0093e860	0044ddc0	9	update	word_at_8	Observed before the first full joint check
 typed_game_update	0093e860	00453a70	5	update	audio	Observed before the first full joint check
 typed_game_update	0093e860	00456c70	1	update	world_flag	Observed before the first full joint check
@@ -3233,7 +3077,6 @@ typed_game_update	0093e860	004f8960	2	update	word_108	Observed before the first 
 typed_game_update	0093e860	0050d4a0	3	update	flag_10	Observed before the first full joint check
 typed_game_update	0093e860	00524b60	2	update	ammo_per_shot	Observed before the first full joint check
 typed_game_update	0093e860	00525430	3	update	word_8_set	Observed before the first full joint check
-typed_game_update	0093e860	00559450	2	update	word_at_0	Observed before the first full joint check
 typed_game_update	0093e860	005721e0	1	update	temporary_view	Observed before the first full joint check
 typed_game_update	0093e860	005a03d0	1	update	control_flags	Observed before the first full joint check
 typed_game_update	0093e860	005a1e50	1	update	byte_658	Observed before the first full joint check
@@ -3252,16 +3095,12 @@ typed_game_update	0093e860	008d6f30	5	update	word_at_40	Observed before the firs
 typed_game_update	0093e860	008d8520	7	update	word_at_68	Observed before the first full joint check
 typed_game_update	0093e860	009604f0	1	update	playercharacter_member_address_at_ac	Observed before the first full joint check
 typed_game_update	00944430	00621270	1	flag_20000	flags_masked	Observed before the first full joint check
-typed_game_update	00947b10	00408d60	1	check_border_region	setting_byte	Observed before the first full joint check
 typed_game_update	00947b10	006815c0	2	check_border_region	same_word	Observed before the first full joint check
 typed_game_update	00947b10	00726070	2	check_border_region	word_at_4	Observed before the first full joint check
 typed_game_update	00947b10	008256d0	2	check_border_region	both_words_zero	Observed before the first full joint check
 typed_game_update	00947c90	008d6f30	3	set_last_good_position	word_at_40	Observed before the first full joint check
-typed_game_update	00950110	00403e20	1	set_first_person	setting_float	Observed before the first full joint check
-typed_game_update	00950110	00559450	3	set_first_person	word_at_0	Observed before the first full joint check
 typed_game_update	00950530	0044ddc0	2	update_temp_first_person	word_at_8	Observed before the first full joint check
 typed_game_update	00950930	0084d030	1	update_animations	float_at_c	Observed before the first full joint check
-typed_game_update	00950b60	00559450	2	player_3d	word_at_0	Observed before the first full joint check
 typed_game_update	00953d40	0084d030	1	greet_timer	float_at_c	Observed before the first full joint check
 typed_game_update	00962350	006815c0	3	activate_dropped	same_word	Observed before the first full joint check
 typed_game_update	00962350	00726070	3	activate_dropped	word_at_4	Observed before the first full joint check
@@ -3274,7 +3113,6 @@ typed_game_update	00963bf0	00726070	9	age_actions	word_at_4	Observed before the 
 typed_game_update	00963bf0	0084d030	4	age_actions	float_at_c	Observed before the first full joint check
 typed_game_update	00963e00	006815c0	4	remove_player_action	same_word	Observed before the first full joint check
 typed_game_update	00963e00	00726070	4	remove_player_action	word_at_4	Observed before the first full joint check
-typed_game_update	00964260	00403e20	5	update_auto_aim_actor	setting_float	Observed before the first full joint check
 typed_game_update	00964260	0044ddc0	4	update_auto_aim_actor	word_at_8	Observed before the first full joint check
 typed_game_update	00964260	0045c670	2	update_auto_aim_actor	world_root	Observed before the first full joint check
 typed_game_update	00964260	004b7210	3	update_auto_aim_actor	interface_manager_singleton	Observed before the first full joint check
@@ -3289,26 +3127,18 @@ typed_game_update	00967950	0044ddc0	1	bumped_body_reference	word_at_8	Observed b
 typed_game_update	00967950	00c6fd20	1	bumped_body_reference	fn_00c6fd20	Observed before the first full joint check
 typed_game_update	00967950	00c6fd40	2	bumped_body_reference	fn_00c6fd40	Observed before the first full joint check
 typed_game_update	00967a00	00c6fd60	1	bumped_reference	fn_00c6fd60	Observed before the first full joint check
-typed_game_update	009ea3e0	00403e20	1	force_move_mode	setting_float	Observed before the first full joint check
-typed_game_update_tes_helpers	00453860	0043d4d0	1	lock_step	setting_value	Observed before the first full joint check
 typed_game_update_tes_helpers	00453900	005f36f0	1	node_updates	word_at_34	Observed before the first full joint check
-typed_game_update_tes_helpers	00453980	0043d4d0	1	loaded_cells_count	setting_value	Observed before the first full joint check
 typed_game_update_tes_helpers	004539a0	005f36f0	3	reset	word_at_34	Observed before the first full joint check
 typed_game_update_tes_helpers	00456a60	005f36f0	1	cell_or_grid_query	word_at_34	Observed before the first full joint check
-typed_game_update_tes_helpers	00456aa0	00408d60	2	toggle_cell_setting	setting_byte	Observed before the first full joint check
 typed_game_update_tes_helpers	00456aa0	005f36f0	1	toggle_cell_setting	word_at_34	Observed before the first full joint check
 typed_game_update_tes_helpers	00456b10	00451010	1	save_world	tes_read_global_exterior_world	Observed before the first full joint check
 typed_game_update_tes_helpers	00456b10	005f36f0	1	save_world	word_at_34	Observed before the first full joint check
 typed_game_update_tes_helpers	00456be0	00451010	1	toggle_world	tes_read_global_exterior_world	Observed before the first full joint check
 typed_game_update_tes_helpers	00456be0	005f36f0	1	toggle_world	word_at_34	Observed before the first full joint check
-typed_game_update_tes_helpers	00456c90	00408d60	1	set_ragdoll_byte	setting_byte	Observed before the first full joint check
 typed_game_update_tes_helpers	00456cb0	005f36f0	1	set_byte_60	word_at_34	Observed before the first full joint check
-typed_game_update_tes_helpers	00456d00	0043d4d0	16	show_kind	setting_value	Observed before the first full joint check
 typed_game_update_tes_helpers	00456d00	005f36f0	2	show_kind	word_at_34	Observed before the first full joint check
 typed_game_update_tes_helpers	004baab0	0084e3a0	1	grid_node_updates	word_at_c	Observed before the first full joint check
 typed_game_update_tes_settings	0045cbc0	005f36f0	2	water_height	word_at_34	Observed before the first full joint check
-typed_game_update_tes_settings	0045cda0	0043d4d0	16	visit_loaded_cells	setting_value	Observed before the first full joint check
-typed_gamebryo_animation	0058cb00	00559450	2	rotate_keys	word_at_0	Observed before the first full joint check
 typed_gamebryo_animation	00a26b40	00a2a560	1	gen_interp	linear	Observed before the first full joint check
 typed_gamebryo_animation	00a52550	00a62660	1	value_degree3	degree3_basis	Observed before the first full joint check
 typed_gamebryo_animation	00a526b0	00a62660	1	compacted_value_degree3	degree3_basis	Observed before the first full joint check
@@ -3363,20 +3193,14 @@ typed_havok_island_solver	00d8fb70	00d921c0	2	solve_by_steps	hkpsolver_get	Obser
 typed_havok_island_solver	00d8fb70	00d921d0	2	solve_by_steps	hkpsolver_get_byte_table	Observed before the first full joint check
 typed_havok_runtime_helpers	005611c0	005611e0	1	normalize	normalize_body	Observed before the first full joint check
 typed_hud	00778b80	00439ef0	1	compass_angle	subtract	Observed before the first full joint check
-typed_hud	00778c20	0043d4d0	7	blink_tile	setting_value	Observed before the first full joint check
 typed_hud	00778c20	004b3ab0	2	blink_tile	lerp	Observed before the first full joint check
 typed_hud	00779070	00439ef0	9	update_compass	subtract	Observed before the first full joint check
-typed_hud	00779070	0043d4d0	7	update_compass	setting_value	Observed before the first full joint check
 typed_hud	00779070	004a7290	9	update_compass	length_squared	Observed before the first full joint check
 typed_hud	00779070	004b3ab0	8	update_compass	lerp	Observed before the first full joint check
-typed_hud_idle	00770430	0043d4d0	1	do_idle	setting_value	Observed before the first full joint check
-typed_interface	00700300	00559450	1	fn_00700300	word_at_0	Observed in the initial differential run
 typed_interface	00701520	0044ddc0	15	fn_00701520	word_at_8	Observed in the initial differential run
 typed_interface	00701610	004037b0	1	hotkeys_wheel_initialize	calendar_get_date_string	Observed in the initial differential run
-typed_interface	00701610	00559450	8	hotkeys_wheel_initialize	word_at_0	Observed in the initial differential run
 typed_interface	007017b0	004037b0	1	hotkeys_wheel_update_hotkey_list	calendar_get_date_string	Observed in the initial differential run
 typed_interface	007019e0	0044ddc0	3	fn_007019e0	word_at_8	Observed in the initial differential run
-typed_interface	007019e0	00559450	2	fn_007019e0	word_at_0	Observed in the initial differential run
 typed_interface	007019e0	006815c0	1	fn_007019e0	same_word	Observed in the initial differential run
 typed_interface	00701bd0	00825c00	2	hotkeys_wheel_move_highlight	word_at_14	Observed in the initial differential run
 typed_interface	00702330	004b7210	2	fn_00702330	interface_manager_singleton	Observed in the initial differential run
@@ -3411,18 +3235,15 @@ typed_interface	007028b0	009373f0	1	interface_click	byte_at_0	Observed in the in
 typed_interface	00702960	004b7210	2	fn_00702960	interface_manager_singleton	Observed in the initial differential run
 typed_interface	00702960	009373f0	1	fn_00702960	byte_at_0	Observed in the initial differential run
 typed_interface	00702990	004b7210	2	fn_00702990	interface_manager_singleton	Observed in the initial differential run
-typed_interface	00702990	00559450	1	fn_00702990	word_at_0	Observed in the initial differential run
 typed_interface	00702990	0056c7f0	2	fn_00702990	held_at_2c	Observed in the initial differential run
 typed_interface	00702990	00586150	1	fn_00702990	get_tes_world_space_p_music_type	Observed in the initial differential run
 typed_interface	00702c80	004b7210	4	interface_isolate_menu_elements	interface_manager_singleton	Observed in the initial differential run
 typed_interface	00702c80	004fd3c0	2	interface_isolate_menu_elements	read_u32_at_84	Observed in the initial differential run
-typed_interface	00702c80	00559450	2	interface_isolate_menu_elements	word_at_0	Observed in the initial differential run
 typed_interface	00702c80	0056c7f0	1	interface_isolate_menu_elements	held_at_2c	Observed in the initial differential run
 typed_interface	00702c80	00586150	2	interface_isolate_menu_elements	get_tes_world_space_p_music_type	Observed in the initial differential run
 typed_interface	00702c80	005e3fc0	1	interface_isolate_menu_elements	impact_set_id	Observed in the initial differential run
 typed_interface	00702c80	009373f0	1	interface_isolate_menu_elements	byte_at_0	Observed in the initial differential run
 typed_interface	00702dd0	004b7210	2	interface_restore_menu_elements	interface_manager_singleton	Observed in the initial differential run
-typed_interface	00702dd0	00559450	1	interface_restore_menu_elements	word_at_0	Observed in the initial differential run
 typed_interface	00702dd0	0056c7f0	7	interface_restore_menu_elements	held_at_2c	Observed in the initial differential run
 typed_interface	00702dd0	00586150	1	interface_restore_menu_elements	get_tes_world_space_p_music_type	Observed in the initial differential run
 typed_interface	00702dd0	009373f0	1	interface_restore_menu_elements	byte_at_0	Observed in the initial differential run
@@ -3442,9 +3263,7 @@ typed_interface	00703150	009373f0	1	interface_get_full_help	byte_at_0	Observed i
 typed_interface	00703180	004b7210	1	interface_get_target_refr	interface_manager_singleton	Observed in the initial differential run
 typed_interface	00703180	009373f0	1	interface_get_target_refr	byte_at_0	Observed in the initial differential run
 typed_interface	007031e0	004037b0	1	fn_007031e0	calendar_get_date_string	Observed in the initial differential run
-typed_interface	007031e0	0043d4d0	2	fn_007031e0	setting_value	Observed in the initial differential run
 typed_interface	007031e0	004b7210	2	fn_007031e0	interface_manager_singleton	Observed in the initial differential run
-typed_interface	007031e0	00559450	1	fn_007031e0	word_at_0	Observed in the initial differential run
 typed_interface	007031e0	005bd580	1	fn_007031e0	tesscriptfunctions_get_offset	Observed in the initial differential run
 typed_interface	007031e0	005bd5b0	1	fn_007031e0	tesscriptfunctions_read_debug_line_array	Observed in the initial differential run
 typed_interface	007031e0	005bd5c0	1	fn_007031e0	tesscriptfunctions_get_stride	Observed in the initial differential run
@@ -3494,14 +3313,12 @@ typed_interface	00703980	004b7210	2	fn_00703980	interface_manager_singleton	Obse
 typed_interface	00703980	009373f0	1	fn_00703980	byte_at_0	Observed in the initial differential run
 typed_interface	007039b0	004037b0	1	interface_get_control_push_text_for	calendar_get_date_string	Observed in the initial differential run
 typed_interface	007039b0	00403df0	3	interface_get_control_push_text_for	setting_string	Observed in the initial differential run
-typed_interface	007039b0	00559450	1	interface_get_control_push_text_for	word_at_0	Observed in the initial differential run
 typed_interface	007039b0	00877720	2	interface_get_control_push_text_for	controls	Observed in the initial differential run
 typed_interface	00703c00	004a4020	1	fn_00703c00	get_offset	Observed in the initial differential run
 typed_interface	00703c00	004b7210	2	fn_00703c00	interface_manager_singleton	Observed in the initial differential run
 typed_interface	00703c00	009373f0	1	fn_00703c00	byte_at_0	Observed in the initial differential run
 typed_interface	00703c80	004a4020	1	interface_print_line	get_offset	Observed in the initial differential run
 typed_interface	00703c80	004b7210	2	interface_print_line	interface_manager_singleton	Observed in the initial differential run
-typed_interface	00703c80	00559450	1	interface_print_line	word_at_0	Observed in the initial differential run
 typed_interface	00703c80	009373f0	1	interface_print_line	byte_at_0	Observed in the initial differential run
 typed_interface	00703d50	004a4020	1	interface_is_console_visible	get_offset	Observed in the initial differential run
 typed_interface	00703d50	004b7210	2	interface_is_console_visible	interface_manager_singleton	Observed in the initial differential run
@@ -3600,7 +3417,6 @@ typed_interface	007053b0	009373f0	1	fn_007053b0	byte_at_0	Observed in the initia
 typed_interface	007053f0	004b7210	2	fn_007053f0	interface_manager_singleton	Observed in the initial differential run
 typed_interface	007053f0	009373f0	1	fn_007053f0	byte_at_0	Observed in the initial differential run
 typed_interface	00705420	004b7210	2	fn_00705420	interface_manager_singleton	Observed in the initial differential run
-typed_interface	00705420	00559450	2	fn_00705420	word_at_0	Observed in the initial differential run
 typed_interface	00705420	009373f0	1	fn_00705420	byte_at_0	Observed in the initial differential run
 typed_interface	007054f0	004b7210	2	interface_create_sleep_menu	interface_manager_singleton	Observed in the initial differential run
 typed_interface	007054f0	009373f0	1	interface_create_sleep_menu	byte_at_0	Observed in the initial differential run
@@ -3620,7 +3436,6 @@ typed_interface	00705800	004b7210	2	fn_00705800	interface_manager_singleton	Obse
 typed_interface	00705800	009373f0	1	fn_00705800	byte_at_0	Observed in the initial differential run
 typed_interface	00705830	004b7210	2	fn_00705830	interface_manager_singleton	Observed in the initial differential run
 typed_interface	00705830	009373f0	1	fn_00705830	byte_at_0	Observed in the initial differential run
-typed_interface	00705870	0043d4d0	1	interface_create_race_sex_menu	setting_value	Observed in the initial differential run
 typed_interface	007058e0	004b7210	2	interface_last_minute_update	interface_manager_singleton	Observed in the initial differential run
 typed_interface	007058e0	009373f0	1	interface_last_minute_update	byte_at_0	Observed in the initial differential run
 typed_interface	00705910	004b7210	2	fn_00705910	interface_manager_singleton	Observed in the initial differential run
@@ -3659,11 +3474,8 @@ typed_interface	00705d50	009373f0	1	fn_00705d50	byte_at_0	Observed in the initia
 typed_interface	00705d50	00982bc0	1	fn_00705d50	read_u8_at_15	Observed in the initial differential run
 typed_interface	00705d90	004b7210	2	fn_00705d90	interface_manager_singleton	Observed in the initial differential run
 typed_interface	00705d90	009373f0	1	fn_00705d90	byte_at_0	Observed in the initial differential run
-typed_interface	00705ec0	00408d60	1	interface_create_hacking_menu	setting_byte	Observed in the initial differential run
 typed_interface	00705ec0	004b7210	2	interface_create_hacking_menu	interface_manager_singleton	Observed in the initial differential run
 typed_interface	00705ec0	009373f0	1	interface_create_hacking_menu	byte_at_0	Observed in the initial differential run
-typed_interface	00706060	00559450	2	fn_00706060	word_at_0	Observed in the initial differential run
-typed_interface	00706130	00408d60	1	interface_create_computers_menu	setting_byte	Observed in the initial differential run
 typed_interface	00706130	004b7210	2	interface_create_computers_menu	interface_manager_singleton	Observed in the initial differential run
 typed_interface	00706130	009373f0	1	interface_create_computers_menu	byte_at_0	Observed in the initial differential run
 typed_interface	00706230	004b7210	2	fn_00706230	interface_manager_singleton	Observed in the initial differential run
@@ -3675,7 +3487,6 @@ typed_interface	007062a0	009373f0	1	fn_007062a0	byte_at_0	Observed in the initia
 typed_interface	007062e0	004b7210	2	interface_set_info_for_ref	interface_manager_singleton	Observed in the initial differential run
 typed_interface	007062e0	009373f0	1	interface_set_info_for_ref	byte_at_0	Observed in the initial differential run
 typed_interface	00706320	004b7210	1	interface_close_all_support_menus	interface_manager_singleton	Observed in the initial differential run
-typed_interface	00706320	00559450	1	interface_close_all_support_menus	word_at_0	Observed in the initial differential run
 typed_interface	00706320	00586150	1	interface_close_all_support_menus	get_tes_world_space_p_music_type	Observed in the initial differential run
 typed_interface	007065c0	008df040	1	fn_007065c0	highprocess_read_u8_at_80	Observed in the initial differential run
 typed_interface	00706610	0047ee30	1	interface_save_game	assistance	Observed in the initial differential run
@@ -3694,7 +3505,6 @@ typed_interface	00706860	00586150	1	interface_load_game	get_tes_world_space_p_mu
 typed_interface	00706a20	004a8f20	1	fn_00706a20	object_get_2	Observed in the initial differential run
 typed_interface	00706a40	004a8f20	1	fn_00706a40	object_get_2	Observed in the initial differential run
 typed_interface	00706ae0	004b7210	4	fn_00706ae0	interface_manager_singleton	Observed in the initial differential run
-typed_interface	00706ae0	00559450	1	fn_00706ae0	word_at_0	Observed in the initial differential run
 typed_interface	00706ae0	0057cbe0	3	fn_00706ae0	list_step	Observed per invocation in the first recording
 typed_interface	00706ae0	00586150	1	fn_00706ae0	get_tes_world_space_p_music_type	Observed in the initial differential run
 typed_interface	00706c20	004b7210	1	interface_tile_is_being_deleted	interface_manager_singleton	Observed in the initial differential run
@@ -3738,7 +3548,6 @@ typed_interface	00707ad0	004b7210	1	interface_get_current_rendered_menu	interfac
 typed_interface	00707b30	004b7210	1	interface_is_current_rendered_menu_topmost	interface_manager_singleton	Observed in the initial differential run
 typed_interface	00707b60	004dc200	1	fn_00707b60	renderer_read_render_height	Observed in the initial differential run
 typed_interface	00707be0	004037b0	1	interface_initialize_tabline	calendar_get_date_string	Observed in the initial differential run
-typed_interface	00707be0	00559450	7	interface_initialize_tabline	word_at_0	Observed in the initial differential run
 typed_interface	00707e30	00401170	5	interface_populate_item_stats_display	byte_at_4	Observed in the initial differential run
 typed_interface	00707e30	00403df0	10	interface_populate_item_stats_display	setting_string	Observed in the initial differential run
 typed_interface	00707e30	0040e210	1	interface_populate_item_stats_display	spellitem_get_offset	Observed in the initial differential run
@@ -3748,7 +3557,6 @@ typed_interface	00707e30	006815c0	1	interface_populate_item_stats_display	same_w
 typed_interface	00707e30	00726070	3	interface_populate_item_stats_display	word_at_4	Observed in the initial differential run
 typed_interface	00709470	004b7210	2	interface_queue_menu_create	interface_manager_singleton	Observed in the initial differential run
 typed_interface	007094f0	004037b0	1	interface_handle_queued_menu_open	calendar_get_date_string	Observed in the initial differential run
-typed_interface	007094f0	00408d60	1	interface_handle_queued_menu_open	setting_byte	Observed in the initial differential run
 typed_interface	007094f0	004b7210	3	interface_handle_queued_menu_open	interface_manager_singleton	Observed in the initial differential run
 typed_interface	007094f0	00586150	1	interface_handle_queued_menu_open	get_tes_world_space_p_music_type	Observed in the initial differential run
 typed_interface	007094f0	00633c90	1	interface_handle_queued_menu_open	pointer_init	Observed in the initial differential run
@@ -3760,7 +3568,6 @@ typed_interface	00709840	00633c90	1	fn_00709840	pointer_init	Observed in the ini
 typed_interface	00709860	004037b0	1	fn_00709860	calendar_get_date_string	Observed in the initial differential run
 typed_interface	00709860	00633c90	1	fn_00709860	pointer_init	Observed in the initial differential run
 typed_interface	00709b50	004b7210	1	fn_00709b50	interface_manager_singleton	Observed in the initial differential run
-typed_interface	00709d50	00403e20	2	fn_00709d50	setting_float	Observed in the initial differential run
 typed_interface	00709d50	004de070	1	fn_00709d50	renderer_read_eyefinity_flag	Observed in the initial differential run
 typed_interface	00709d50	004de0c0	1	fn_00709d50	renderer_read_global_eyefinity_total_width	Observed in the initial differential run
 typed_interface	00709d50	004de0d0	1	fn_00709d50	renderer_read_global_eyefinity_total_height	Observed in the initial differential run
@@ -3796,31 +3603,22 @@ typed_interface	0071aaa0	006ecd40	2	fn_0071aaa0	write_u32_at_4	Observed in the i
 typed_interface	0071aaa0	00726070	3	fn_0071aaa0	word_at_4	Observed in the initial differential run
 typed_interface	0071ad30	00647b70	1	list_box_set_total_list_height	object_get_3	Observed in the initial differential run
 typed_interface	0071af10	00403d30	1	fn_0071af10	memset_wrapper	Observed in the initial differential run
-typed_interface	0071af10	0043d4d0	3	fn_0071af10	setting_value	Observed in the initial differential run
 typed_interface	0071af10	005bd580	1	fn_0071af10	tesscriptfunctions_get_offset	Observed in the initial differential run
 typed_interface	0071af10	005bd5b0	1	fn_0071af10	tesscriptfunctions_read_debug_line_array	Observed in the initial differential run
 typed_interface	0071af10	005bd5c0	1	fn_0071af10	tesscriptfunctions_get_stride	Observed in the initial differential run
 typed_interface	0071d030	004037b0	1	print_line_entry	calendar_get_date_string	Observed in the initial differential run
 typed_interface	0071d0a0	004037b0	2	fn_0071d0a0	calendar_get_date_string	Observed in the initial differential run
-typed_interface	0071d0a0	0043d4d0	3	fn_0071d0a0	setting_value	Observed in the initial differential run
 typed_interface	0071d0a0	0044ddc0	5	fn_0071d0a0	word_at_8	Observed in the initial differential run
-typed_interface	0071d0a0	00559450	10	fn_0071d0a0	word_at_0	Observed in the initial differential run
 typed_interface	0071d0a0	005bd5b0	1	fn_0071d0a0	tesscriptfunctions_read_debug_line_array	Observed in the initial differential run
 typed_interface	0071d0a0	005bd5c0	1	fn_0071d0a0	tesscriptfunctions_get_stride	Observed in the initial differential run
-typed_interface	0071d380	0043d4d0	1	fn_0071d380	setting_value	Observed in the initial differential run
 typed_interface	0071d380	0044ddc0	1	fn_0071d380	word_at_8	Observed in the initial differential run
-typed_interface	0071d410	0043d4d0	4	menu_console_refresh_lines	setting_value	Observed in the initial differential run
-typed_interface	0071d410	00559450	3	menu_console_refresh_lines	word_at_0	Observed in the initial differential run
 typed_interface	0071d410	006317a0	2	menu_console_refresh_lines	item_address	Observed in the initial differential run
 typed_interface	0071d410	007b52d0	3	menu_console_refresh_lines	next_position	Observed in the initial differential run
 typed_interface	0071d580	004b7210	1	menu_console_toggle_visible	interface_manager_singleton	Observed in the initial differential run
-typed_interface	0071d620	0043d4d0	1	fn_0071d620	setting_value	Observed in the initial differential run
 typed_interface	0071d620	0044ddc0	1	fn_0071d620	word_at_8	Observed in the initial differential run
 typed_interface	0071d620	004b7210	1	fn_0071d620	interface_manager_singleton	Observed in the initial differential run
-typed_interface	0071d770	0043d4d0	1	menu_console_on_enter_menu_mode	setting_value	Observed in the initial differential run
 typed_interface	0071d770	0044ddc0	1	menu_console_on_enter_menu_mode	word_at_8	Observed in the initial differential run
 typed_interface	0071d800	00403d30	1	menu_console_dump_textures	memset_wrapper	Observed in the initial differential run
-typed_interface	0071d800	00408d60	2	menu_console_dump_textures	setting_byte	Observed in the initial differential run
 typed_interface	0071d800	00408da0	2	menu_console_dump_textures	mapmarkerdata_get_offset	Observed in the initial differential run
 typed_interface	0071d800	0045cd60	1	menu_console_dump_textures	word_at_28	Observed in the initial differential run
 typed_interface	0071d800	0055b980	5	menu_console_dump_textures	word_at_2c	Observed in the initial differential run
@@ -3859,13 +3657,11 @@ typed_interface	00720aa0	007af430	1	menu_manager_reload_menu	word_at_20	Observed
 typed_interface	00720aa0	00a09030	2	menu_manager_reload_menu	get_menu_by_class	Observed in the initial differential run
 typed_interface	00720e00	00a09030	1	menu_manager_delete_menu	get_menu_by_class	Observed in the initial differential run
 typed_interface	00720e60	004b7210	13	menu_manager_get_frontmost_menu	interface_manager_singleton	Observed in the initial differential run
-typed_interface	00720e60	00559450	1	menu_manager_get_frontmost_menu	word_at_0	Observed in the initial differential run
 typed_interface	00720e60	00586150	13	menu_manager_get_frontmost_menu	get_tes_world_space_p_music_type	Observed in the initial differential run
 typed_interface	00720e60	0059bb30	5	menu_manager_get_frontmost_menu	word_at_24	Observed in the initial differential run
 typed_interface	00720e60	006317a0	6	menu_manager_get_frontmost_menu	item_address	Observed in the initial differential run
 typed_interface	00720e60	007b52d0	6	menu_manager_get_frontmost_menu	next_position	Observed in the initial differential run
 typed_interface	00720f90	004b7210	7	menu_manager_is_menu_open	interface_manager_singleton	Observed in the initial differential run
-typed_interface	00720f90	00559450	1	menu_manager_is_menu_open	word_at_0	Observed in the initial differential run
 typed_interface	00720f90	00586150	7	menu_manager_is_menu_open	get_tes_world_space_p_music_type	Observed in the initial differential run
 typed_interface	00720f90	0059bb30	1	menu_manager_is_menu_open	word_at_24	Observed in the initial differential run
 typed_interface	00721060	007a1950	1	fn_00721060	fn_007a1950	Observed in the initial differential run
@@ -3948,13 +3744,11 @@ typed_interface	0072d250	00726070	1	barter_menu_create	word_at_4	Observed in the
 typed_interface	0072d250	00a09030	1	barter_menu_create	get_menu_by_class	Observed in the initial differential run
 typed_interface	0072d6d0	008d8520	1	fn_0072d6d0	word_at_68	Observed in the initial differential run
 typed_interface	0072d770	00403df0	3	barter_menu_do_click	setting_string	Observed in the initial differential run
-typed_interface	0072d770	0043d4d0	1	barter_menu_do_click	setting_value	Observed in the initial differential run
 typed_interface	0072d770	005ae380	2	barter_menu_do_click	vats_get_count	Observed in the initial differential run
 typed_interface	0072d770	00726070	1	barter_menu_do_click	word_at_4	Observed in the initial differential run
 typed_interface	0072db60	00403df0	2	barter_menu_update_caps_labels	setting_string	Observed in the initial differential run
 typed_interface	0072dc30	0044ddc0	2	fn_0072dc30	word_at_8	Observed in the initial differential run
 typed_interface	0072dc30	004b7210	1	fn_0072dc30	interface_manager_singleton	Observed in the initial differential run
-typed_interface	0072dc30	00559450	5	fn_0072dc30	word_at_0	Observed in the initial differential run
 typed_interface	0072dc30	006815c0	14	fn_0072dc30	same_word	Observed in the initial differential run
 typed_interface	0072dc30	00726070	4	fn_0072dc30	word_at_4	Observed in the initial differential run
 typed_interface	0072dc30	0096a2d0	1	fn_0072dc30	fn_0096a2d0	Observed in the initial differential run
@@ -3963,7 +3757,6 @@ typed_interface	0072e570	00401170	3	barter_menu_player_first_pass_filter_func	by
 typed_interface	0072e570	0044ddc0	3	barter_menu_player_first_pass_filter_func	word_at_8	Observed in the initial differential run
 typed_interface	0072e6c0	00401170	2	barter_menu_vendor_first_pass_filter_func	byte_at_4	Observed in the initial differential run
 typed_interface	0072e6c0	0044ddc0	3	barter_menu_vendor_first_pass_filter_func	word_at_8	Observed in the initial differential run
-typed_interface	0072eac0	00559450	1	barter_menu_remove_stolen_items	word_at_0	Observed in the initial differential run
 typed_interface	0072eac0	006815c0	4	barter_menu_remove_stolen_items	same_word	Observed in the initial differential run
 typed_interface	0072eac0	00726070	1	barter_menu_remove_stolen_items	word_at_4	Observed in the initial differential run
 typed_interface	0072eac0	0096a2d0	1	barter_menu_remove_stolen_items	fn_0096a2d0	Observed in the initial differential run
@@ -3971,7 +3764,6 @@ typed_interface	0072ed00	00401170	2	barter_menu_get_sort_value	byte_at_4	Observe
 typed_interface	0072ed00	0040ebd0	1	barter_menu_get_sort_value	float_min	Observed in the initial differential run
 typed_interface	0072ed00	0044ddc0	3	barter_menu_get_sort_value	word_at_8	Observed in the initial differential run
 typed_interface	0072f120	0044ddc0	6	barter_menu_get_transact_item	word_at_8	Observed in the initial differential run
-typed_interface	0072f120	00559450	4	barter_menu_get_transact_item	word_at_0	Observed per invocation in the first recording
 typed_interface	0072f120	006815c0	7	barter_menu_get_transact_item	same_word	Observed in the initial differential run
 typed_interface	0072f120	00726070	3	barter_menu_get_transact_item	word_at_4	Observed in the initial differential run
 typed_interface	0072f210	00726070	3	barter_menu_init_func	word_at_4	Observed in the initial differential run
@@ -3979,17 +3771,14 @@ typed_interface	0072f680	004b7210	1	barter_menu_do_wheel_move	interface_manager_
 typed_interface	0072f6f0	0044ddc0	2	barter_menu_item_select_callback	word_at_8	Observed per invocation in the first recording
 typed_interface	0072f6f0	008256d0	2	barter_menu_item_select_callback	both_words_zero	Observed per invocation in the first recording
 typed_interface	0072faa0	0044ddc0	1	barter_menu_add_transact_item	word_at_8	Observed in the initial differential run
-typed_interface	0072faa0	00559450	2	barter_menu_add_transact_item	word_at_0	Observed in the initial differential run
 typed_interface	0072faa0	006815c0	1	barter_menu_add_transact_item	same_word	Observed in the initial differential run
 typed_interface	0072faa0	006ecd40	1	barter_menu_add_transact_item	write_u32_at_4	Observed in the initial differential run
 typed_interface	0072faa0	00726070	1	barter_menu_add_transact_item	word_at_4	Observed in the initial differential run
-typed_interface	0072fc30	00559450	1	barter_menu_remove_transact_item	word_at_0	Observed in the initial differential run
 typed_interface	0072fc30	00726070	1	barter_menu_remove_transact_item	word_at_4	Observed in the initial differential run
 typed_interface	0072fd10	0044ddc0	1	barter_menu_complete_transaction	word_at_8	Observed in the initial differential run
 typed_interface	0072fd10	00453a70	1	barter_menu_complete_transaction	audio	Observed in the initial differential run
 typed_interface	0072fd10	00483710	1	barter_menu_complete_transaction	nothing_1	Observed in the initial differential run
 typed_interface	0072fd10	004a8f20	1	barter_menu_complete_transaction	object_get_2	Observed in the initial differential run
-typed_interface	0072fd10	00559450	4	barter_menu_complete_transaction	word_at_0	Observed in the initial differential run
 typed_interface	0072fd10	006815c0	8	barter_menu_complete_transaction	same_word	Observed in the initial differential run
 typed_interface	0072fd10	00726070	4	barter_menu_complete_transaction	word_at_4	Observed in the initial differential run
 typed_interface	0072fd10	008d8520	1	barter_menu_complete_transaction	word_at_68	Observed in the initial differential run
@@ -4039,17 +3828,13 @@ typed_interface	00783440	00586150	1	item_mod_menu_create	get_tes_world_space_p_m
 typed_interface	00783440	00726070	1	item_mod_menu_create	word_at_4	Observed in the initial differential run
 typed_interface	00783440	00a09030	1	item_mod_menu_create	get_menu_by_class	Observed in the initial differential run
 typed_interface	007836d0	0044ddc0	2	item_mod_menu_init_func	word_at_8	Observed in the initial differential run
-typed_interface	00783810	00559450	2	fn_00783810	word_at_0	Observed in the initial differential run
 typed_interface	00783810	006317a0	2	fn_00783810	item_address	Observed in the initial differential run
 typed_interface	00783af0	0044ddc0	3	item_mod_menu_item_mod_item	word_at_8	Observed in the initial differential run
-typed_interface	00783af0	00559450	5	item_mod_menu_item_mod_item	word_at_0	Observed in the initial differential run
 typed_interface	00783af0	006815c0	8	item_mod_menu_item_mod_item	same_word	Observed in the initial differential run
 typed_interface	00783af0	00726070	1	item_mod_menu_item_mod_item	word_at_4	Observed in the initial differential run
-typed_interface	00783ed0	00403e20	2	item_mod_menu_do_enter	setting_float	Observed in the initial differential run
 typed_interface	00783ed0	004b7210	1	item_mod_menu_do_enter	interface_manager_singleton	Observed in the initial differential run
 typed_interface	007840f0	00403df0	6	item_mod_menu_update	setting_string	Observed in the initial differential run
 typed_interface	007840f0	0044ddc0	2	item_mod_menu_update	word_at_8	Observed in the initial differential run
-typed_interface	007840f0	00559450	1	item_mod_menu_update	word_at_0	Observed in the initial differential run
 typed_interface	007840f0	006317a0	1	item_mod_menu_update	item_address	Observed in the initial differential run
 typed_interface	007840f0	006815c0	1	item_mod_menu_update	same_word	Observed in the initial differential run
 typed_interface	007840f0	00726070	1	item_mod_menu_update	word_at_4	Observed in the initial differential run
@@ -4067,7 +3852,6 @@ typed_interface	00788440	0043c4b0	1	fn_00788440	model_loader_renderer	Observed i
 typed_interface	00788440	006815c0	1	fn_00788440	same_word	Observed in the initial differential run
 typed_interface	00788440	0096a2d0	1	fn_00788440	fn_0096a2d0	Observed in the initial differential run
 typed_interface	00788440	00a1c4a0	1	fn_00788440	construct	Observed in the initial differential run
-typed_interface	0078d930	00403e20	1	lock_pick_menu_lock_pick_menu	setting_float	Observed in the initial differential run
 typed_interface	0078d930	006815c0	2	lock_pick_menu_lock_pick_menu	same_word	Observed in the initial differential run
 typed_interface	0078d930	00a1c4a0	1	lock_pick_menu_lock_pick_menu	construct	Observed in the initial differential run
 typed_interface	0078db00	00403df0	1	lock_pick_menu_create	setting_string	Observed in the initial differential run
@@ -4079,26 +3863,20 @@ typed_interface	0078db00	00586150	1	lock_pick_menu_create	get_tes_world_space_p_
 typed_interface	0078db00	00647b70	1	lock_pick_menu_create	object_get_3	Observed in the initial differential run
 typed_interface	0078db00	00726070	1	lock_pick_menu_create	word_at_4	Observed in the initial differential run
 typed_interface	0078db00	00a09030	1	lock_pick_menu_create	get_menu_by_class	Observed in the initial differential run
-typed_interface	0078e0f0	00559450	2	fn_0078e0f0	word_at_0	Observed in the initial differential run
 typed_interface	0078e1c0	00416870	1	lock_pick_menu_prepare_3d_elements	point3_new	Observed in the initial differential run
-typed_interface	0078e1c0	00559450	8	lock_pick_menu_prepare_3d_elements	word_at_0	Observed in the initial differential run
 typed_interface	0078e1c0	006815c0	2	lock_pick_menu_prepare_3d_elements	same_word	Observed in the initial differential run
 typed_interface	0078e7c0	0043c4b0	1	fn_0078e7c0	model_loader_renderer	Observed in the initial differential run
 typed_interface	0078e7c0	004b7210	1	fn_0078e7c0	interface_manager_singleton	Observed in the initial differential run
-typed_interface	0078e7c0	00559450	4	fn_0078e7c0	word_at_0	Observed in the initial differential run
 typed_interface	0078e7c0	00633c90	1	fn_0078e7c0	pointer_init	Observed in the initial differential run
-typed_interface	0078e900	00403e20	2	lock_pick_menu_create_3d_camera	setting_float	Observed in the initial differential run
 typed_interface	0078e900	00416870	2	lock_pick_menu_create_3d_camera	point3_new	Observed in the initial differential run
 typed_interface	0078e900	004dc1f0	1	lock_pick_menu_create_3d_camera	renderer_read_render_width	Observed in the initial differential run
 typed_interface	0078e900	004dc200	1	lock_pick_menu_create_3d_camera	renderer_read_render_height	Observed in the initial differential run
 typed_interface	0078e900	00a71b70	1	lock_pick_menu_create_3d_camera	frustum_new	Observed in the initial differential run
-typed_interface	0078eb50	00403e20	1	lock_pick_menu_do_idle	setting_float	Observed in the initial differential run
 typed_interface	0078eb50	0040ebd0	1	lock_pick_menu_do_idle	float_min	Observed in the initial differential run
 typed_interface	0078eb50	00453a70	1	lock_pick_menu_do_idle	audio	Observed in the initial differential run
 typed_interface	0078eb50	0045cd60	2	lock_pick_menu_do_idle	word_at_28	Observed in the initial differential run
 typed_interface	0078eb50	00483710	1	lock_pick_menu_do_idle	nothing_1	Observed in the initial differential run
 typed_interface	0078eb50	004b7210	4	lock_pick_menu_do_idle	interface_manager_singleton	Observed in the initial differential run
-typed_interface	0078eb50	00559450	4	lock_pick_menu_do_idle	word_at_0	Observed in the initial differential run
 typed_interface	0078eb50	0059bb30	1	lock_pick_menu_do_idle	word_at_24	Observed in the initial differential run
 typed_interface	0078eb50	00726070	1	lock_pick_menu_do_idle	word_at_4	Observed in the initial differential run
 typed_interface	0078eb50	00825c00	2	lock_pick_menu_do_idle	word_at_14	Observed in the initial differential run
@@ -4110,21 +3888,14 @@ typed_interface	007902f0	004b7210	1	lock_pick_menu_do_leave	interface_manager_si
 typed_interface	00790330	004037b0	1	lock_pick_menu_do_click	calendar_get_date_string	Observed in the initial differential run
 typed_interface	00790330	00403df0	1	lock_pick_menu_do_click	setting_string	Observed in the initial differential run
 typed_interface	00790330	0040ebd0	1	lock_pick_menu_do_click	float_min	Observed in the initial differential run
-typed_interface	00790330	0043d4d0	2	lock_pick_menu_do_click	setting_value	Observed in the initial differential run
-typed_interface	00790330	00559450	1	lock_pick_menu_do_click	word_at_0	Observed in the initial differential run
 typed_interface	007908f0	0040ebd0	1	lock_pick_menu_rotate_lockpick	float_min	Observed in the initial differential run
 typed_interface	007908f0	00453a70	1	lock_pick_menu_rotate_lockpick	audio	Observed in the initial differential run
 typed_interface	007908f0	00483710	1	lock_pick_menu_rotate_lockpick	nothing_1	Observed in the initial differential run
-typed_interface	007908f0	00559450	1	lock_pick_menu_rotate_lockpick	word_at_0	Observed in the initial differential run
 typed_interface	007908f0	00877720	1	lock_pick_menu_rotate_lockpick	controls	Observed in the initial differential run
 typed_interface	00790df0	00416870	1	lock_pick_menu_rotate_lockpick_model	point3_new	Observed in the initial differential run
-typed_interface	00790df0	00559450	1	lock_pick_menu_rotate_lockpick_model	word_at_0	Observed in the initial differential run
 typed_interface	00790df0	006815c0	1	lock_pick_menu_rotate_lockpick_model	same_word	Observed in the initial differential run
-typed_interface	00790f40	00559450	1	lock_pick_menu_rotate_lock	word_at_0	Observed in the initial differential run
 typed_interface	00791000	004037b0	1	lock_pick_menu_create_sweet_spot	calendar_get_date_string	Observed in the initial differential run
 typed_interface	00791000	0040ebd0	2	lock_pick_menu_create_sweet_spot	float_min	Observed in the initial differential run
-typed_interface	00791000	0043d4d0	6	lock_pick_menu_create_sweet_spot	setting_value	Observed in the initial differential run
-typed_interface	00791000	00559450	2	lock_pick_menu_create_sweet_spot	word_at_0	Observed in the initial differential run
 typed_interface	00791000	00726070	6	lock_pick_menu_create_sweet_spot	word_at_4	Observed in the initial differential run
 typed_interface	00791540	00877720	2	fn_00791540	controls	Observed in the initial differential run
 typed_interface	00796740	00453a70	1	map_menu_map_menu	audio	Observed in the initial differential run
@@ -4152,7 +3923,6 @@ typed_interface	00798ad0	00453a70	2	map_menu_stop_note_sound	audio	Observed in t
 typed_interface	00798ad0	00483710	1	map_menu_stop_note_sound	nothing_1	Observed in the initial differential run
 typed_interface	00798ad0	006815c0	2	map_menu_stop_note_sound	same_word	Observed in the initial differential run
 typed_interface	00798bf0	006815c0	2	map_menu_clear_audio_log_subtites	same_word	Observed in the initial differential run
-typed_interface	00798cb0	00403e20	2	map_menu_do_enter	setting_float	Observed in the initial differential run
 typed_interface	00798cb0	0045cd60	1	map_menu_do_enter	word_at_28	Observed in the initial differential run
 typed_interface	00798cb0	004b7210	1	map_menu_do_enter	interface_manager_singleton	Observed in the initial differential run
 typed_interface	00798cb0	00704370	1	map_menu_do_enter	fn_00704370	Observed in the initial differential run
@@ -4175,9 +3945,7 @@ typed_interface	00799690	00825c00	1	map_menu_do_leave	word_at_14	Observed in the
 typed_interface	00799dc0	00452dc0	2	fn_00799dc0	point2_new	Observed in the initial differential run
 typed_interface	00799dc0	00453a70	1	fn_00799dc0	audio	Observed in the initial differential run
 typed_interface	00799dc0	00483710	1	fn_00799dc0	nothing_1	Observed in the initial differential run
-typed_interface	00799dc0	00559450	1	fn_00799dc0	word_at_0	Observed in the initial differential run
 typed_interface	00799dc0	0057cbe0	2	fn_00799dc0	list_step	Observed in the initial differential run
-typed_interface	0079a130	00408d60	1	map_menu_do_idle	setting_byte	Observed in the initial differential run
 typed_interface	0079a130	0045cd60	3	map_menu_do_idle	word_at_28	Observed in the initial differential run
 typed_interface	0079a130	004b7210	3	map_menu_do_idle	interface_manager_singleton	Observed in the initial differential run
 typed_interface	0079a130	006815c0	2	map_menu_do_idle	same_word	Observed in the initial differential run
@@ -4187,13 +3955,11 @@ typed_interface	0079a660	00403df0	2	map_menu_update_playing_sounds	setting_strin
 typed_interface	0079a660	0040ebd0	1	map_menu_update_playing_sounds	float_min	Observed in the initial differential run
 typed_interface	0079a660	00418900	1	map_menu_update_playing_sounds	sound_handle_copy	Observed in the initial differential run
 typed_interface	0079a660	00453a70	1	map_menu_update_playing_sounds	audio	Observed in the initial differential run
-typed_interface	0079a660	00559450	1	map_menu_update_playing_sounds	word_at_0	Observed in the initial differential run
 typed_interface	0079a660	006815c0	4	map_menu_update_playing_sounds	same_word	Observed in the initial differential run
 typed_interface	0079a660	00825c00	2	map_menu_update_playing_sounds	word_at_14	Observed in the initial differential run
 typed_interface	0079a660	0084e3a0	4	map_menu_update_playing_sounds	word_at_c	Observed in the initial differential run
 typed_interface	0079aba0	004037b0	1	map_menu_update_menu	calendar_get_date_string	Observed per invocation in the first recording
 typed_interface	0079aba0	00403df0	13	map_menu_update_menu	setting_string	Observed per invocation in the first recording
-typed_interface	0079aba0	00559450	3	map_menu_update_menu	word_at_0	Observed per invocation in the first recording
 typed_interface	0079aba0	00726070	1	map_menu_update_menu	word_at_4	Observed per invocation in the first recording
 typed_interface	0079aba0	00974d90	1	map_menu_update_menu	byte_at_28	Observed in the initial differential run
 typed_interface	0079af30	004b7210	1	map_menu_update_current_page	interface_manager_singleton	Observed in the initial differential run
@@ -4242,9 +4008,7 @@ typed_interface	0079c0c0	00633c90	1	fn_0079c0c0	pointer_init	Observed in the ini
 typed_interface	0079c340	004b7210	1	fn_0079c340	interface_manager_singleton	Observed in the initial differential run
 typed_interface	0079c340	00704370	1	fn_0079c340	fn_00704370	Observed in the initial differential run
 typed_interface	0079c530	004b7210	1	map_menu_do_wheel_move	interface_manager_singleton	Observed in the initial differential run
-typed_interface	0079c5a0	00403e20	16	map_menu_zoom_map	setting_float	Observed in the initial differential run
 typed_interface	0079c5a0	0040ebd0	1	map_menu_zoom_map	float_min	Observed in the initial differential run
-typed_interface	0079c5a0	0043d4d0	1	map_menu_zoom_map	setting_value	Observed in the initial differential run
 typed_interface	0079c5a0	00452dc0	1	map_menu_zoom_map	point2_new	Observed in the initial differential run
 typed_interface	0079c5a0	0045cd60	4	map_menu_zoom_map	word_at_28	Observed in the initial differential run
 typed_interface	0079c5a0	004b7210	1	map_menu_zoom_map	interface_manager_singleton	Observed in the initial differential run
@@ -4259,13 +4023,11 @@ typed_interface	0079cdb0	006815c0	3	map_menu_update_world_map	same_word	Observed
 typed_interface	0079cdb0	00726070	1	map_menu_update_world_map	word_at_4	Observed in the initial differential run
 typed_interface	0079d410	00401170	1	map_menu_update_local_map	byte_at_4	Observed in the initial differential run
 typed_interface	0079d410	00416870	2	map_menu_update_local_map	point3_new	Observed in the initial differential run
-typed_interface	0079d410	0043d4d0	4	map_menu_update_local_map	setting_value	Observed in the initial differential run
 typed_interface	0079d410	00452dc0	2	map_menu_update_local_map	point2_new	Observed in the initial differential run
 typed_interface	0079d410	006815c0	2	map_menu_update_local_map	same_word	Observed in the initial differential run
 typed_interface	0079d410	00726070	1	map_menu_update_local_map	word_at_4	Observed in the initial differential run
 typed_interface	0079d410	007af430	2	map_menu_update_local_map	word_at_20	Observed in the initial differential run
 typed_interface	0079d410	008d6f30	1	map_menu_update_local_map	word_at_40	Observed in the initial differential run
-typed_interface	0079e0a0	00408d60	2	map_menu_add_quest_markers	setting_byte	Observed in the initial differential run
 typed_interface	0079e0a0	00460140	2	map_menu_add_quest_markers	at_10	Observed in the initial differential run
 typed_interface	0079e0a0	006815c0	4	map_menu_add_quest_markers	same_word	Observed in the initial differential run
 typed_interface	0079e0a0	00726070	1	map_menu_add_quest_markers	word_at_4	Observed in the initial differential run
@@ -4276,15 +4038,12 @@ typed_interface	0079f640	008d6f30	1	map_menu_set_player_marker	word_at_40	Observ
 typed_interface	0079f7e0	0044ddc0	3	map_menu_get_world_map_tracking_ref	word_at_8	Observed in the initial differential run
 typed_interface	0079f8d0	00401170	1	map_menu_create_waypoint_path	byte_at_4	Observed in the initial differential run
 typed_interface	0079f8d0	0044ddc0	4	map_menu_create_waypoint_path	word_at_8	Observed in the initial differential run
-typed_interface	0079f8d0	00559450	7	map_menu_create_waypoint_path	word_at_0	Observed in the initial differential run
 typed_interface	0079f8d0	006815c0	1	map_menu_create_waypoint_path	same_word	Observed in the initial differential run
 typed_interface	0079f8d0	007af430	1	map_menu_create_waypoint_path	word_at_20	Observed in the initial differential run
 typed_interface	0079f8d0	0096a2d0	1	map_menu_create_waypoint_path	fn_0096a2d0	Observed in the initial differential run
 typed_interface	0079ffb0	00416870	868	fn_0079ffb0	point3_new	Observed in the initial differential run
 typed_interface	0079ffb0	0043c4b0	2	fn_0079ffb0	model_loader_renderer	Observed in the initial differential run
-typed_interface	0079ffb0	0043d4d0	3	fn_0079ffb0	setting_value	Observed in the initial differential run
 typed_interface	0079ffb0	00452dc0	289	fn_0079ffb0	point2_new	Observed in the initial differential run
-typed_interface	0079ffb0	00559450	1	fn_0079ffb0	word_at_0	Observed in the initial differential run
 typed_interface	0079ffb0	0056c7f0	3	fn_0079ffb0	held_at_2c	Observed in the initial differential run
 typed_interface	0079ffb0	0059bb30	1	fn_0079ffb0	word_at_24	Observed in the initial differential run
 typed_interface	0079ffb0	00633c90	1	fn_0079ffb0	pointer_init	Observed in the initial differential run
@@ -4295,7 +4054,6 @@ typed_interface	007a1490	009c8640	1	map_menu_clear_map_memory	vats_get_step	Obse
 typed_interface	007a1670	00438220	1	map_menu_clear_world_map_texture	extradataobjects_return_constant	Observed in the initial differential run
 typed_interface	007a1670	0056c7f0	2	map_menu_clear_world_map_texture	held_at_2c	Observed in the initial differential run
 typed_interface	007a1670	009c8640	1	map_menu_clear_world_map_texture	vats_get_step	Observed in the initial differential run
-typed_interface	007a1750	0043d4d0	2	fn_007a1750	setting_value	Observed in the initial differential run
 typed_interface	007a1930	007a1950	1	fn_007a1930	fn_007a1950	Observed in the initial differential run
 typed_interface	007a19a0	00418900	1	fn_007a19a0	sound_handle_copy	Observed in the initial differential run
 typed_interface	007a1c90	007a1950	1	fn_007a1c90	fn_007a1950	Observed in the initial differential run
@@ -4381,20 +4139,16 @@ typed_interface	007b5520	00586150	1	repair_menu_create	get_tes_world_space_p_mus
 typed_interface	007b5520	00726070	1	repair_menu_create	word_at_4	Observed in the initial differential run
 typed_interface	007b5520	00a09030	1	repair_menu_create	get_menu_by_class	Observed in the initial differential run
 typed_interface	007b57f0	0040ebd0	1	repair_menu_init_func	float_min	Observed in the initial differential run
-typed_interface	007b57f0	00559450	1	repair_menu_init_func	word_at_0	Observed in the initial differential run
 typed_interface	007b57f0	006317a0	1	repair_menu_init_func	item_address	Observed in the initial differential run
 typed_interface	007b5950	007b5370	2	fn_007b5950	list_tail_item_ptr	Observed in the initial differential run
 typed_interface	007b5b40	0044ddc0	1	repair_menu_do_click	word_at_8	Observed in the initial differential run
 typed_interface	007b5b40	00453a70	1	repair_menu_do_click	audio	Observed in the initial differential run
 typed_interface	007b5b40	00483710	1	repair_menu_do_click	nothing_1	Observed in the initial differential run
-typed_interface	007b5b40	00559450	1	repair_menu_do_click	word_at_0	Observed in the initial differential run
 typed_interface	007b5b40	007b5370	1	repair_menu_do_click	list_tail_item_ptr	Observed in the initial differential run
 typed_interface	007b5d80	0040ebd0	1	repair_menu_repair_item	float_min	Observed in the initial differential run
 typed_interface	007b5d80	0044ddc0	3	repair_menu_repair_item	word_at_8	Observed in the initial differential run
-typed_interface	007b5d80	00559450	6	repair_menu_repair_item	word_at_0	Observed in the initial differential run
 typed_interface	007b5d80	006815c0	7	repair_menu_repair_item	same_word	Observed in the initial differential run
 typed_interface	007b5d80	00726070	1	repair_menu_repair_item	word_at_4	Observed in the initial differential run
-typed_interface	007b6120	00403e20	2	repair_menu_do_enter	setting_float	Observed in the initial differential run
 typed_interface	007b6120	004b7210	1	repair_menu_do_enter	interface_manager_singleton	Observed in the initial differential run
 typed_interface	007b6120	00704370	1	repair_menu_do_enter	fn_00704370	Observed in the initial differential run
 typed_interface	007b6aa0	00403df0	7	repair_menu_update	setting_string	Observed in the initial differential run
@@ -4415,38 +4169,30 @@ typed_interface	007b7570	00586150	1	repair_services_menu_create	get_tes_world_sp
 typed_interface	007b7570	00726070	1	repair_services_menu_create	word_at_4	Observed per invocation in the first recording
 typed_interface	007b7570	00a09030	1	repair_services_menu_create	get_menu_by_class	Observed in the initial differential run
 typed_interface	007b7920	0044ddc0	1	repair_services_menu_init_func	word_at_8	Observed in the initial differential run
-typed_interface	007b7920	00559450	2	repair_services_menu_init_func	word_at_0	Observed in the initial differential run
 typed_interface	007b7920	006317a0	3	repair_services_menu_init_func	item_address	Observed in the initial differential run
 typed_interface	007b7920	00726070	1	repair_services_menu_init_func	word_at_4	Observed in the initial differential run
 typed_interface	007b7b40	0044ddc0	1	repair_services_menu_filter_func	word_at_8	Observed in the initial differential run
 typed_interface	007b7d80	00453a70	1	repair_services_menu_do_click	audio	Observed in the initial differential run
 typed_interface	007b7d80	00483710	1	repair_services_menu_do_click	nothing_1	Observed in the initial differential run
 typed_interface	007b7f70	00401170	1	repair_services_menu_repair_item	byte_at_4	Observed in the initial differential run
-typed_interface	007b7f70	00403e20	3	repair_services_menu_repair_item	setting_float	Observed in the initial differential run
 typed_interface	007b7f70	0040ebd0	1	repair_services_menu_repair_item	float_min	Observed in the initial differential run
 typed_interface	007b7f70	0044ddc0	3	repair_services_menu_repair_item	word_at_8	Observed in the initial differential run
-typed_interface	007b7f70	00559450	4	repair_services_menu_repair_item	word_at_0	Observed in the initial differential run
 typed_interface	007b7f70	006815c0	7	repair_services_menu_repair_item	same_word	Observed in the initial differential run
 typed_interface	007b7f70	00726070	1	repair_services_menu_repair_item	word_at_4	Observed in the initial differential run
 typed_interface	007b82f0	00401170	4	repair_services_menu_do_enter	byte_at_4	Observed in the initial differential run
 typed_interface	007b82f0	00403df0	1	repair_services_menu_do_enter	setting_string	Observed in the initial differential run
-typed_interface	007b82f0	00403e20	3	repair_services_menu_do_enter	setting_float	Observed in the initial differential run
 typed_interface	007b82f0	0040ebd0	1	repair_services_menu_do_enter	float_min	Observed in the initial differential run
 typed_interface	007b82f0	0044ddc0	4	repair_services_menu_do_enter	word_at_8	Observed in the initial differential run
 typed_interface	007b8b30	00403df0	3	repair_services_menu_update	setting_string	Observed in the initial differential run
-typed_interface	007b8b30	0043d4d0	2	repair_services_menu_update	setting_value	Observed in the initial differential run
 typed_interface	007b8fa0	006815c0	1	fn_007b8fa0	same_word	Observed in the initial differential run
 typed_interface	007b8fa0	0096a2d0	1	fn_007b8fa0	fn_0096a2d0	Observed in the initial differential run
-typed_interface	007b9020	00559450	2	fn_007b9020	word_at_0	Observed in the initial differential run
 typed_interface	007b9020	008256d0	2	fn_007b9020	both_words_zero	Observed in the initial differential run
 typed_interface	007b9480	0045cd60	1	roulette_menu_close	word_at_28	Observed in the initial differential run
 typed_interface	007b9480	004b7210	1	roulette_menu_close	interface_manager_singleton	Observed in the initial differential run
-typed_interface	007b94c0	00559450	28	roulette_menu_prepare_3d_elements	word_at_0	Observed in the initial differential run
 typed_interface	007b9c40	00403df0	328	roulette_menu_prepare_bet_tiles	setting_string	Observed in the initial differential run
 typed_interface	007b9c40	006815c0	159	roulette_menu_prepare_bet_tiles	same_word	Observed in the initial differential run
 typed_interface	007bbcf0	0043c4b0	1	fn_007bbcf0	model_loader_renderer	Observed in the initial differential run
 typed_interface	007bbcf0	004b7210	1	fn_007bbcf0	interface_manager_singleton	Observed in the initial differential run
-typed_interface	007bbcf0	00559450	3	fn_007bbcf0	word_at_0	Observed in the initial differential run
 typed_interface	007bbe20	00403df0	10	roulette_menu_create	setting_string	Observed in the initial differential run
 typed_interface	007bbe20	00408da0	2	roulette_menu_create	mapmarkerdata_get_offset	Observed in the initial differential run
 typed_interface	007bbe20	004b7210	1	roulette_menu_create	interface_manager_singleton	Observed in the initial differential run
@@ -4462,7 +4208,6 @@ typed_interface	007bd2a0	00453a70	1	roulette_menu_do_idle	audio	Observed in the 
 typed_interface	007bd2a0	0045cd60	2	roulette_menu_do_idle	word_at_28	Observed in the initial differential run
 typed_interface	007bd2a0	00483710	1	roulette_menu_do_idle	nothing_1	Observed in the initial differential run
 typed_interface	007bd2a0	004b7210	3	roulette_menu_do_idle	interface_manager_singleton	Observed in the initial differential run
-typed_interface	007bd2a0	00559450	2	roulette_menu_do_idle	word_at_0	Observed in the initial differential run
 typed_interface	007bd2a0	0059bb30	1	roulette_menu_do_idle	word_at_24	Observed in the initial differential run
 typed_interface	007bd2a0	006815c0	6	roulette_menu_do_idle	same_word	Observed in the initial differential run
 typed_interface	007bd2a0	00726070	2	roulette_menu_do_idle	word_at_4	Observed in the initial differential run
@@ -4474,26 +4219,20 @@ typed_interface	007bed30	0045cd60	1	roulette_menu_do_leave	word_at_28	Observed i
 typed_interface	007bed30	004b7210	1	roulette_menu_do_leave	interface_manager_singleton	Observed in the initial differential run
 typed_interface	007bed70	00453a70	1	roulette_menu_set_bet	audio	Observed in the initial differential run
 typed_interface	007bed70	00483710	1	roulette_menu_set_bet	nothing_1	Observed in the initial differential run
-typed_interface	007bed70	00559450	3	roulette_menu_set_bet	word_at_0	Observed in the initial differential run
 typed_interface	007bed70	006815c0	3	roulette_menu_set_bet	same_word	Observed in the initial differential run
 typed_interface	007bed70	00726070	1	roulette_menu_set_bet	word_at_4	Observed in the initial differential run
 typed_interface	007bed70	008256d0	1	roulette_menu_set_bet	both_words_zero	Observed in the initial differential run
 typed_interface	007bed70	00ec61c0	1	roulette_menu_set_bet	memset	Observed in the initial differential run
 typed_interface	007bf150	006815c0	5	roulette_menu_remove_bet	same_word	Observed in the initial differential run
 typed_interface	007bf150	00726070	1	roulette_menu_remove_bet	word_at_4	Observed in the initial differential run
-typed_interface	007bf710	00559450	1	roulette_menu_set_tile_text_alpha	word_at_0	Observed in the initial differential run
-typed_interface	007bf7a0	00559450	1	roulette_menu_reset_bet_chips	word_at_0	Observed in the initial differential run
-typed_interface	007bf840	00559450	1	roulette_menu_set_bet_chip	word_at_0	Observed in the initial differential run
 typed_interface	007bf9e0	00403df0	2	fn_007bf9e0	setting_string	Observed in the initial differential run
 typed_interface	007bf9e0	00408da0	2	fn_007bf9e0	mapmarkerdata_get_offset	Observed in the initial differential run
 typed_interface	007da2c0	004037b0	1	stats_menu_create	calendar_get_date_string	Observed in the initial differential run
 typed_interface	007da2c0	00403df0	21	stats_menu_create	setting_string	Observed in the initial differential run
 typed_interface	007da2c0	00406d70	6	stats_menu_create	value_has_flag	Observed in the initial differential run
 typed_interface	007da2c0	00408da0	4	stats_menu_create	mapmarkerdata_get_offset	Observed in the initial differential run
-typed_interface	007da2c0	0043d4d0	1	stats_menu_create	setting_value	Observed in the initial differential run
 typed_interface	007da2c0	004b7210	2	stats_menu_create	interface_manager_singleton	Observed in the initial differential run
 typed_interface	007da2c0	004d5e00	3	stats_menu_create	miscstats_return_constant	Observed in the initial differential run
-typed_interface	007da2c0	00559450	12	stats_menu_create	word_at_0	Observed in the initial differential run
 typed_interface	007da2c0	00586150	1	stats_menu_create	get_tes_world_space_p_music_type	Observed in the initial differential run
 typed_interface	007da2c0	00726070	1	stats_menu_create	word_at_4	Observed in the initial differential run
 typed_interface	007da2c0	009611e0	1	stats_menu_create	word_at_18	Observed in the initial differential run
@@ -4503,15 +4242,12 @@ typed_interface	007db2c0	00ec782f	1	fn_007db2c0	eh_vector_constructor_iterator	O
 typed_interface	007db380	00403ea0	2	stats_menu_do_click	effectitem_query_i_actor_value	Observed in the initial differential run
 typed_interface	007db380	0044ddc0	2	stats_menu_do_click	word_at_8	Observed in the initial differential run
 typed_interface	007db380	004d1360	1	stats_menu_do_click	is_hardcore	Observed in the initial differential run
-typed_interface	007db380	00559450	2	stats_menu_do_click	word_at_0	Observed in the initial differential run
 typed_interface	007db380	006815c0	6	stats_menu_do_click	same_word	Observed in the initial differential run
 typed_interface	007db380	00726070	3	stats_menu_do_click	word_at_4	Observed in the initial differential run
 typed_interface	007db630	005f65d0	6	fn_007db630	list_contains	Observed in the initial differential run
-typed_interface	007db680	00403e20	2	stats_menu_do_gamepad	setting_float	Observed in the initial differential run
 typed_interface	007db680	00453a70	1	stats_menu_do_gamepad	audio	Observed in the initial differential run
 typed_interface	007db680	00483710	1	stats_menu_do_gamepad	nothing_1	Observed in the initial differential run
 typed_interface	007db680	004b7210	1	stats_menu_do_gamepad	interface_manager_singleton	Observed in the initial differential run
-typed_interface	007db680	00559450	1	stats_menu_do_gamepad	word_at_0	Observed in the initial differential run
 typed_interface	007db680	00704370	1	stats_menu_do_gamepad	fn_00704370	Observed in the initial differential run
 typed_interface	007db680	007b5370	1	stats_menu_do_gamepad	list_tail_item_ptr	Observed in the initial differential run
 typed_interface	007db680	00825c00	2	stats_menu_do_gamepad	word_at_14	Observed in the initial differential run
@@ -4536,19 +4272,14 @@ typed_interface	007dcc80	00403df0	20	stats_menu_update_all	setting_string	Observ
 typed_interface	007dcc80	00726070	9	stats_menu_update_all	word_at_4	Observed in the initial differential run
 typed_interface	007dd090	004037b0	1	stats_menu_update_actor_value	calendar_get_date_string	Observed in the initial differential run
 typed_interface	007dd090	00403df0	1	stats_menu_update_actor_value	setting_string	Observed per invocation in the first recording
-typed_interface	007dd090	00403e20	1	stats_menu_update_actor_value	setting_float	Observed in the initial differential run
-typed_interface	007dd090	0043d4d0	1	stats_menu_update_actor_value	setting_value	Observed in the initial differential run
 typed_interface	007dd090	004a8f20	1	stats_menu_update_actor_value	object_get_2	Observed in the initial differential run
-typed_interface	007dd090	00559450	2	stats_menu_update_actor_value	word_at_0	Observed in the initial differential run
 typed_interface	007dd090	00726070	1	stats_menu_update_actor_value	word_at_4	Observed in the initial differential run
 typed_interface	007dd710	004037b0	2	stats_menu_update_perks	calendar_get_date_string	Observed in the initial differential run
 typed_interface	007dd710	00408da0	2	stats_menu_update_perks	mapmarkerdata_get_offset	Observed in the initial differential run
-typed_interface	007dd710	00559450	2	stats_menu_update_perks	word_at_0	Observed in the initial differential run
 typed_interface	007dd710	006815c0	13	stats_menu_update_perks	same_word	Observed in the initial differential run
 typed_interface	007dd710	00726070	3	stats_menu_update_perks	word_at_4	Observed in the initial differential run
 typed_interface	007dd8c0	004037b0	2	fn_007dd8c0	calendar_get_date_string	Observed in the initial differential run
 typed_interface	007dd8c0	00408da0	2	fn_007dd8c0	mapmarkerdata_get_offset	Observed in the initial differential run
-typed_interface	007dd8c0	00559450	2	fn_007dd8c0	word_at_0	Observed in the initial differential run
 typed_interface	007dd8c0	006155c0	5	fn_007dd8c0	get_f64	Observed in the initial differential run
 typed_interface	007dd8c0	006815c0	6	fn_007dd8c0	same_word	Observed in the initial differential run
 typed_interface	007dd8c0	00726070	3	fn_007dd8c0	word_at_4	Observed in the initial differential run
@@ -4575,25 +4306,21 @@ typed_interface	007df1b0	00810fd0	1	fn_007df1b0	fn_00810fd0	Observed in the init
 typed_interface	007df1d0	00825c00	1	fn_007df1d0	word_at_14	Observed in the initial differential run
 typed_interface	007df230	004037b0	4	stats_menu_update_healing_options	calendar_get_date_string	Observed in the initial differential run
 typed_interface	007df230	004d1360	3	stats_menu_update_healing_options	is_hardcore	Observed in the initial differential run
-typed_interface	007df230	00559450	4	stats_menu_update_healing_options	word_at_0	Observed in the initial differential run
 typed_interface	007df230	00726070	4	stats_menu_update_healing_options	word_at_4	Observed in the initial differential run
 typed_interface	007df4e0	004037b0	1	stats_menu_update_player_name	calendar_get_date_string	Observed in the initial differential run
 typed_interface	007df4e0	00403df0	1	stats_menu_update_player_name	setting_string	Observed in the initial differential run
-typed_interface	007df4e0	00559450	1	stats_menu_update_player_name	word_at_0	Observed in the initial differential run
 typed_interface	007df4e0	00726070	1	stats_menu_update_player_name	word_at_4	Observed in the initial differential run
 typed_interface	007df620	00403df0	1	stats_menu_update_healing_mode	setting_string	Observed in the initial differential run
 typed_interface	007dfa30	0045cd60	1	stats_menu_special_update_fn	word_at_28	Observed in the initial differential run
 typed_interface	007dfb00	0045cd60	1	stats_menu_skills_update_fn	word_at_28	Observed in the initial differential run
 typed_interface	007dfc90	004b7210	1	stats_menu_set_knob_position	interface_manager_singleton	Observed in the initial differential run
 typed_interface	007dfc90	00704370	1	stats_menu_set_knob_position	fn_00704370	Observed in the initial differential run
-typed_interface	007dfd20	00403e20	2	stats_menu_move_knob	setting_float	Observed in the initial differential run
 typed_interface	007dfd20	004b7210	1	stats_menu_move_knob	interface_manager_singleton	Observed in the initial differential run
 typed_interface	007dfd20	00704370	1	stats_menu_move_knob	fn_00704370	Observed in the initial differential run
 typed_interface	007dfe40	0055b980	1	fn_007dfe40	word_at_2c	Observed in the initial differential run
 typed_interface	007dfe40	006815c0	3	fn_007dfe40	same_word	Observed in the initial differential run
 typed_interface	007dfe40	00726070	1	fn_007dfe40	word_at_4	Observed in the initial differential run
 typed_interface	007dfe40	00833c20	1	fn_007dfe40	fn_00833c20	Observed in the initial differential run
-typed_interface	007dff40	00403e20	2	stats_menu_set_current_page	setting_float	Observed in the initial differential run
 typed_interface	007dff40	004b7210	2	stats_menu_set_current_page	interface_manager_singleton	Observed in the initial differential run
 typed_interface	007dff40	00704370	2	stats_menu_set_current_page	fn_00704370	Observed in the initial differential run
 typed_interface	007dff40	00974d90	1	stats_menu_set_current_page	byte_at_28	Observed in the initial differential run
@@ -4602,9 +4329,7 @@ typed_interface	007e02b0	00403df0	1	stats_menu_toggle_gen_rep_mode	setting_strin
 typed_interface	007e0480	00408da0	2	fn_007e0480	mapmarkerdata_get_offset	Observed in the initial differential run
 typed_interface	007e04e0	00408da0	2	fn_007e04e0	mapmarkerdata_get_offset	Observed in the initial differential run
 typed_interface	007e0510	00408da0	2	fn_007e0510	mapmarkerdata_get_offset	Observed in the initial differential run
-typed_interface	007e0540	00559450	2	fn_007e0540	word_at_0	Observed in the initial differential run
 typed_interface	007e05f0	004d1360	1	fn_007e05f0	is_hardcore	Observed in the initial differential run
-typed_interface	007e06b0	00559450	1	fn_007e06b0	word_at_0	Observed in the initial differential run
 typed_interface	007e06b0	0070ed80	1	fn_007e06b0	has_active_object_flag	Observed in the initial differential run
 typed_interface	007e06f0	004d1360	1	fn_007e06f0	is_hardcore	Observed in the initial differential run
 typed_interface	007e07f0	006815c0	2	fn_007e07f0	same_word	Observed in the initial differential run
@@ -4629,7 +4354,6 @@ typed_interface	007e0ce0	006815c0	9	fn_007e0ce0	same_word	Observed in the initia
 typed_interface	007e0ce0	00726070	4	fn_007e0ce0	word_at_4	Observed in the initial differential run
 typed_interface	007e0d80	004039a0	1	bs_string_operator_add_assign_ov2	get_bs_string_t_s_max_len	Observed in the initial differential run
 typed_interface	007e0d80	004039c0	1	bs_string_operator_add_assign_ov2	set_string_length	Observed in the initial differential run
-typed_interface	007e0d80	00559450	4	bs_string_operator_add_assign_ov2	word_at_0	Observed in the initial differential run
 typed_interface	007e1110	006815c0	13	fn_007e1110	same_word	Observed in the initial differential run
 typed_interface	007e1110	00726070	6	fn_007e1110	word_at_4	Observed in the initial differential run
 typed_interface	0083b830	0096a2d0	1	conversation_conversation	fn_0096a2d0	Observed in the initial differential run
@@ -4645,11 +4369,9 @@ typed_interface	0083ba50	008256d0	4	conversation_get_dialogue_item_index	both_wo
 typed_interface	0083bac0	006815c0	1	conversation_get_dialogue_item_by_index	same_word	Observed in the initial differential run
 typed_interface	0083bac0	00726070	3	conversation_get_dialogue_item_by_index	word_at_4	Observed in the initial differential run
 typed_interface	0083bac0	008256d0	4	conversation_get_dialogue_item_by_index	both_words_zero	Observed in the initial differential run
-typed_interface	0083bb30	00408d60	1	fn_0083bb30	setting_byte	Observed in the initial differential run
 typed_interface	0083bb30	006815c0	3	fn_0083bb30	same_word	Observed in the initial differential run
 typed_interface	0083bb30	00726070	3	fn_0083bb30	word_at_4	Observed in the initial differential run
 typed_interface	0083bb30	008256d0	4	fn_0083bb30	both_words_zero	Observed in the initial differential run
-typed_interface	0083bc80	00408d60	2	fn_0083bc80	setting_byte	Observed in the initial differential run
 typed_interface	0083bc80	006815c0	4	fn_0083bc80	same_word	Observed in the initial differential run
 typed_interface	0083bc80	00726070	3	fn_0083bc80	word_at_4	Observed in the initial differential run
 typed_interface	0083bc80	008256d0	4	fn_0083bc80	both_words_zero	Observed in the initial differential run
@@ -4665,7 +4387,6 @@ typed_interface	0083c470	006815c0	6	conversation_precache_sounds	same_word	Obser
 typed_interface	0083c470	00726070	3	conversation_precache_sounds	word_at_4	Observed in the initial differential run
 typed_interface	0083c470	008256d0	4	conversation_precache_sounds	both_words_zero	Observed in the initial differential run
 typed_interface	0083c4d0	0096a2d0	1	dialogue_item_default_constructor	fn_0096a2d0	Observed in the initial differential run
-typed_interface	0083c520	00559450	1	dialogue_item_constructor	word_at_0	Observed in the initial differential run
 typed_interface	0083c520	0096a2d0	1	dialogue_item_constructor	fn_0096a2d0	Observed in the initial differential run
 typed_interface	0083c670	006815c0	3	dialogue_item_destructor	same_word	Observed in the initial differential run
 typed_interface	0083c670	008256d0	4	dialogue_item_destructor	both_words_zero	Observed in the initial differential run
@@ -4693,20 +4414,16 @@ typed_interface	0083ce40	006815c0	5	dialogue_item_save_game	same_word	Observed i
 typed_interface	0083ce40	00726070	4	dialogue_item_save_game	word_at_4	Observed in the initial differential run
 typed_interface	0083d130	00453a70	1	fn_0083d130	audio	Observed in the initial differential run
 typed_interface	0083d130	00460140	1	fn_0083d130	at_10	Observed in the initial differential run
-typed_interface	0083d130	00559450	6	fn_0083d130	word_at_0	Observed in the initial differential run
 typed_interface	0083d130	006815c0	11	fn_0083d130	same_word	Observed in the initial differential run
 typed_interface	0083d130	00726070	3	fn_0083d130	word_at_4	Observed in the initial differential run
 typed_interface	0083d130	008256d0	4	fn_0083d130	both_words_zero	Observed in the initial differential run
 typed_interface	0083d1e0	004037b0	2	dialogue_response_default_constructor	calendar_get_date_string	Observed in the initial differential run
 typed_interface	0083d280	004037b0	3	dialogue_response_constructor	calendar_get_date_string	Observed in the initial differential run
 typed_interface	0083d280	0044edb0	1	dialogue_response_constructor	word_at_10	Observed in the initial differential run
-typed_interface	0083d280	00559450	1	dialogue_response_constructor	word_at_0	Observed in the initial differential run
 typed_interface	0083d280	0059bb30	1	dialogue_response_constructor	word_at_24	Observed in the initial differential run
 typed_interface	0083d280	00726070	1	dialogue_response_constructor	word_at_4	Observed in the initial differential run
 typed_interface	0083d280	007af430	1	dialogue_response_constructor	word_at_20	Observed in the initial differential run
 typed_interface	0083d280	00843150	1	dialogue_response_constructor	bgsreconstructformsinallfilesmap_read_u8_at_14	Observed in the initial differential run
-typed_interface	0083d490	00559450	1	fn_0083d490	word_at_0	Observed in the initial differential run
-typed_interface	0083d690	00559450	2	dialogue_response_save_game	word_at_0	Observed in the initial differential run
 typed_interface	0083e170	006815c0	1	menu_topic_get_current_response	same_word	Observed in the initial differential run
 typed_interface	0083e1a0	0096a2d0	1	menu_topic_manager_constructor	fn_0096a2d0	Observed in the initial differential run
 typed_interface	0083e230	006815c0	4	menu_topic_manager_clear_data	same_word	Observed in the initial differential run
@@ -4727,24 +4444,17 @@ typed_interface	0083e850	009611e0	1	menu_topic_manager_do_speech_challenge_check
 typed_interface	0083ebb0	009611e0	2	menu_topic_manager_process_current_topic	word_at_18	Observed in the initial differential run
 typed_interface	0083ec30	0045cd60	1	menu_topic_manager_load_next_topic_list	word_at_28	Observed in the initial differential run
 typed_interface	0083ec30	009611e0	1	menu_topic_manager_load_next_topic_list	word_at_18	Observed in the initial differential run
-typed_interface	0083ed50	0043d4d0	3	menu_topic_manager_fill_topic_list	setting_value	Observed in the initial differential run
 typed_interface	0083ed50	006815c0	7	menu_topic_manager_fill_topic_list	same_word	Observed in the initial differential run
 typed_interface	0083ed50	00726070	3	menu_topic_manager_fill_topic_list	word_at_4	Observed in the initial differential run
 typed_interface	0083f110	0045cd60	4	fn_0083f110	word_at_28	Observed in the initial differential run
 typed_interface	0083f1d0	006815c0	2	menu_topic_manager_pop_topic_list	same_word	Observed in the initial differential run
 typed_interface	0083f1d0	00726070	1	menu_topic_manager_pop_topic_list	word_at_4	Observed in the initial differential run
 typed_interface	0083f260	006815c0	1	fn_0083f260	same_word	Observed in the initial differential run
-typed_interface	0083f280	00408d60	1	fn_0083f280	setting_byte	Observed in the initial differential run
-typed_interface	0083f280	00559450	1	fn_0083f280	word_at_0	Observed in the initial differential run
-typed_interface	0083f3e0	00408d60	2	fn_0083f3e0	setting_byte	Observed in the initial differential run
-typed_interface	0083f3e0	00559450	1	fn_0083f3e0	word_at_0	Observed in the initial differential run
 typed_interface	0083f3e0	00825c00	3	fn_0083f3e0	word_at_14	Observed in the initial differential run
 typed_interface	0083f3e0	0084e3a0	3	fn_0083f3e0	word_at_c	Observed in the initial differential run
 typed_interface	0083f680	00403d30	1	menu_topic_load_game	memset_wrapper	Observed in the initial differential run
-typed_interface	0083fb10	00559450	1	menu_topic_save_game	word_at_0	Observed in the initial differential run
 typed_interface_blackjack	00702450	004b7210	2	interface_is_top_menu_id	interface_manager_singleton	Observed before the first full joint check
 typed_interface_blackjack	00702450	009373f0	1	interface_is_top_menu_id	byte_at_0	Observed before the first full joint check
-typed_interface_blackjack	00709d50	00403e20	2	fn_00709d50	setting_float	Observed before the first full joint check
 typed_interface_blackjack	00709d50	004de070	1	fn_00709d50	renderer_read_eyefinity_flag	Observed before the first full joint check
 typed_interface_blackjack	00709d50	004de0c0	1	fn_00709d50	renderer_read_global_eyefinity_total_width	Observed before the first full joint check
 typed_interface_blackjack	00709d50	004de0d0	1	fn_00709d50	renderer_read_global_eyefinity_total_height	Observed before the first full joint check
@@ -4759,7 +4469,6 @@ typed_interface_caravan	00702450	004b7210	2	interface_is_top_menu_id	interface_m
 typed_interface_caravan	00702450	00714f00	1	interface_is_top_menu_id	interface_manager_get_enter_stack_top	Observed before the first full joint check
 typed_interface_caravan	00702450	009373f0	1	interface_is_top_menu_id	byte_at_0	Observed before the first full joint check
 typed_interface_caravan	00703fa0	004b7210	2	interface_get_message_menu_result	interface_manager_singleton	Observed before the first full joint check
-typed_interface_caravan	00709d50	00403e20	2	fn_00709d50	setting_float	Observed before the first full joint check
 typed_interface_caravan	00709d50	004de070	1	fn_00709d50	renderer_read_eyefinity_flag	Observed before the first full joint check
 typed_interface_caravan	00709d50	004de0c0	1	fn_00709d50	renderer_read_global_eyefinity_total_width	Observed before the first full joint check
 typed_interface_caravan	00709d50	004de0d0	1	fn_00709d50	renderer_read_global_eyefinity_total_height	Observed before the first full joint check
@@ -4788,11 +4497,7 @@ typed_interface_companion_wheel	00755dc0	00403df0	2	companion_wheel_menu_set_but
 typed_interface_companion_wheel	00755dc0	00726070	1	companion_wheel_menu_set_button_context_text	word_at_4	Observed before the first full joint check
 typed_interface_companion_wheel	00756980	0084e3a0	1	fn_00756980	word_at_c	Observed before the first full joint check
 typed_interface_companion_wheel	00756980	008d8520	3	fn_00756980	word_at_68	Observed before the first full joint check
-typed_interface_companion_wheel	00757690	00403e20	1	companion_wheel_menu_display_companion_wheel_subtitle	setting_float	Observed before the first full joint check
-typed_interface_companion_wheel	00757690	00408d60	1	companion_wheel_menu_display_companion_wheel_subtitle	setting_byte	Observed before the first full joint check
 typed_interface_companion_wheel	00757690	00483710	1	companion_wheel_menu_display_companion_wheel_subtitle	nothing_1	Observed before the first full joint check
-typed_interface_companion_wheel	00757690	00559450	2	companion_wheel_menu_display_companion_wheel_subtitle	word_at_0	Observed before the first full joint check
-typed_interface_companion_wheel	0083c520	00559450	1	dialogue_item_constructor	word_at_0	Observed before the first full joint check
 typed_interface_companion_wheel	0083c520	0096a2d0	1	dialogue_item_constructor	fn_0096a2d0	Observed before the first full joint check
 typed_interface_companion_wheel	0083c670	008256d0	1	dialogue_item_destructor	both_words_zero	Observed before the first full joint check
 typed_interface_companion_wheel	0083c7b0	006815c0	1	dialogue_item_first_response	same_word	Observed before the first full joint check
@@ -5053,15 +4758,10 @@ typed_magic	00483c70	004077c0	1	remove_from_data_structures	form_temporary	Obser
 typed_magic	007df1b0	00403c80	1	fn_007df1b0	get_flag_table	Observed before the first full joint check
 typed_magic	007df1b0	00810fd0	1	fn_007df1b0	fn_00810fd0	Observed before the first full joint check
 typed_magic	007df1d0	00825c00	1	fn_007df1d0	word_at_14	Observed before the first full joint check
-typed_magic	007e06b0	00559450	1	fn_007e06b0	word_at_0	Observed before the first full joint check
 typed_magic	007e06b0	0070ed80	1	fn_007e06b0	has_active_object_flag	Observed before the first full joint check
 typed_main	00877720	007fdf30	1	controls	controls_get_instance	Observed before the first full joint check
-typed_move_ai	009d6ca0	00559450	1	update	word_at_0	Observed before the first full joint check
 typed_move_ai	009dc530	006b05d0	1	path_is_usable	byte_at_40	Observed before the first full joint check
 typed_move_ai	009dc530	0076b610	1	path_is_usable	word_8_is_zero	Observed before the first full joint check
-typed_move_ai	009de110	00559450	1	node_location	word_at_0	Observed before the first full joint check
-typed_move_ai	009de2b0	00559450	1	path_end_position	word_at_0	Observed before the first full joint check
-typed_move_ai	009de3e0	00559450	2	is_path_valid	word_at_0	Observed before the first full joint check
 typed_multibound	00c387f0	0049da80	48	within_frustum	plane_side	Observed before the first full joint check
 typed_multibound	00c387f0	00c39270	1	within_frustum	box_corners	Observed before the first full joint check
 typed_navmesh_edges	00699b60	00439ef0	4358	rebuild_edge_pairs	subtract	Observed before the first full joint check
@@ -5085,7 +4785,6 @@ typed_pathing	006abbb0	009a3d00	1	scrap_node_array_ctor	update_construct_items	O
 typed_pathing	006abf60	009a3d00	1	search_node_array_new	update_construct_items	Observed before the first full joint check
 typed_pathing	006b77e0	0084e3a0	1	info_for_cell	word_at_c	Observed before the first full joint check
 typed_pathing	006b77e0	00853130	1	info_for_cell	map_lookup	Observed before the first full joint check
-typed_play_sounds	00700300	00559450	1	fn_00700300	word_at_0	Observed before the first full joint check
 typed_process	008d5bc0	006815c0	5	update_barks	same_word	Observed before the first full joint check
 typed_process	008d5bc0	00726070	5	update_barks	word_at_4	Observed before the first full joint check
 typed_process	0090cc10	006815c0	2	clear_object_from_acquire_list	same_word	Observed before the first full joint check
@@ -5100,7 +4799,6 @@ typed_process	0096b470	004f8960	4	update_middle_low	word_108	Observed before the
 typed_process	0096b810	004f8960	4	update_middle_high	word_108	Observed before the first full joint check
 typed_process	0096d4b0	00ec7595	1	set_system_time_clock	finite	Observed before the first full joint check
 typed_process	0096d4b0	00ec75b1	1	set_system_time_clock	isnan	Observed before the first full joint check
-typed_process	0096d810	0043d4d0	1	update_process_lists	setting_value	Observed before the first full joint check
 typed_process	0096d810	00525420	2	update_process_lists	tesobjectweap_read_global_u8	Observed before the first full joint check
 typed_process	0096d810	0084d030	4	update_process_lists	float_at_c	Observed before the first full joint check
 typed_process	0096d810	0096d490	1	update_process_lists	system_time_clock	Observed before the first full joint check
@@ -5122,8 +4820,6 @@ typed_save	0042fb60	00ec7230	1	move_words	memmove	Observed before the first full
 typed_save	00719b20	009a3830	4	array_find	words_equal	Observed before the first full joint check
 typed_save	00726bf0	006e6da0	1	fn_00726bf0	placement_new	Observed before the first full joint check
 typed_script_lines	005e1550	005e23f0	1	run_line	console_echo	Observed before the first full joint check
-typed_setup	00870bd0	00403e20	1	world_frame	setting_float	Observed before the first full joint check
-typed_setup	00870bd0	00408d60	1	world_frame	setting_byte	Observed before the first full joint check
 typed_setup	00870bd0	0043c4b0	4	world_frame	model_loader_renderer	Observed before the first full joint check
 typed_setup	00870bd0	00450f90	2	world_frame	set_app_culled	Observed before the first full joint check
 typed_setup	00870bd0	00456610	2	world_frame	flag_bit_0	Observed before the first full joint check
@@ -5137,10 +4833,8 @@ typed_setup	00870bd0	006629f0	1	world_frame	multibound_of	Observed before the fi
 typed_setup	00870bd0	00705100	1	world_frame	fn_00705100	Observed before the first full joint check
 typed_setup	00870bd0	00709cb0	1	world_frame	fn_00709cb0	Observed before the first full joint check
 typed_setup	00871290	00404010	8	prepare	float_max	Observed before the first full joint check
-typed_setup	00871290	00408d60	2	prepare	setting_byte	Observed before the first full joint check
 typed_setup	00871290	0041fd00	1	prepare	non_actor_magic_caster_set_current_spell	Observed before the first full joint check
 typed_setup	00871290	0043c4b0	2	prepare	model_loader_renderer	Observed before the first full joint check
-typed_setup	00871290	0043d4d0	2	prepare	setting_value	Observed before the first full joint check
 typed_setup	00871290	00450b80	4	prepare	shadow_scene_node	Observed before the first full joint check
 typed_setup	00871290	00450f90	8	prepare	set_app_culled	Observed before the first full joint check
 typed_setup	00871290	00456610	12	prepare	flag_bit_0	Observed before the first full joint check
@@ -5168,12 +4862,10 @@ typed_setup	00871290	008d80e0	1	prepare	dialogue_package_get_target_of_conversat
 typed_setup	00871290	00950090	1	prepare	playercharacter_read_vanity_active	Observed before the first full joint check
 typed_setup	00871290	009611e0	7	prepare	word_at_18	Observed before the first full joint check
 typed_setup	00871290	00979260	1	prepare	read_f32_at_d4	Observed before the first full joint check
-typed_setup	008727d0	00408d60	1	water_stages	setting_byte	Observed before the first full joint check
 typed_setup	008727d0	00450b80	1	water_stages	shadow_scene_node	Observed before the first full joint check
 typed_setup	008727d0	004ea970	32	water_stages	teswater_return_constant_2	Observed before the first full joint check
 typed_setup	008727d0	00524c90	1	water_stages	tesobjectweap_read_global	Observed before the first full joint check
 typed_setup	008727d0	005f36f0	2	water_stages	word_at_34	Observed before the first full joint check
-typed_setup	00872b00	00408d60	3	camera_setup	setting_byte	Observed before the first full joint check
 typed_setup	00872b00	0043c490	2	camera_setup	modelloader_member_address_at_58	Observed before the first full joint check
 typed_setup	00872b00	0045c670	3	camera_setup	world_root	Observed before the first full joint check
 typed_setup	00872b00	006629f0	3	camera_setup	multibound_of	Observed before the first full joint check
@@ -5182,7 +4874,6 @@ typed_setup	00872f50	00524c90	1	frame_target	tesobjectweap_read_global	Observed 
 typed_setup	00873200	0041fd00	5	world_pass	non_actor_magic_caster_set_current_spell	Observed before the first full joint check
 typed_setup	00873200	00436aa0	4	world_pass	position	Observed before the first full joint check
 typed_setup	00873200	0043c4b0	1	world_pass	model_loader_renderer	Observed before the first full joint check
-typed_setup	00873200	0043d4d0	1	world_pass	setting_value	Observed before the first full joint check
 typed_setup	00873200	00450b80	11	world_pass	shadow_scene_node	Observed before the first full joint check
 typed_setup	00873200	00450f90	2	world_pass	set_app_culled	Observed before the first full joint check
 typed_setup	00873200	00454b30	1	world_pass	portal_graph	Observed before the first full joint check
@@ -5220,7 +4911,6 @@ typed_shader	00bb2760	00bb3c80	5	setup_constants	leaf_data	Observed before the f
 typed_shader	00bb2760	00bb3c90	1	setup_constants	angles	Observed before the first full joint check
 typed_shader	00bbc050	00b4f5d0	1	lights	second_accumulator	Observed before the first full joint check
 typed_shader	00bbef90	00b4f5c0	2	setup_constants	shader_accumulator	Observed before the first full joint check
-typed_sky	0045c670	00559450	1	world_root	word_at_0	Observed before the first full joint check
 typed_speedtree	00449fd0	006815c0	1	word_vector_construct	same_word	Observed before the first full joint check
 typed_speedtree	0044a580	0044a880	1	assign_range	end_string_at	Observed before the first full joint check
 typed_speedtree	0044a580	0044a970	2	assign_range	string_characters	Observed before the first full joint check
@@ -5394,8 +5084,6 @@ typed_speedtree_treeengine	00b2fb30	00b17f50	1	set_num_lod_levels	tidy_words	Obs
 typed_speedtree_treeengine	00b2fb30	00b33bd0	1	set_num_lod_levels	short_vectors_insert_n	Observed before the first full joint check
 typed_speedtree_treeengine	00b2fb30	00b34450	1	set_num_lod_levels	word_vectors_insert_n	Observed before the first full joint check
 typed_speedtree_treeengine	00b2fb30	00b34d90	1	set_num_lod_levels	short_vector_tidy	Observed before the first full joint check
-typed_trees	0041b9a0	00559450	1	havok_world	word_at_0	Observed before the first full joint check
-typed_trees	0041bb10	00559450	1	cell_mopp	word_at_0	Observed before the first full joint check
 typed_trees	00437c10	006815c0	2	extradataobjects_construct_2	same_word	Observed before the first full joint check
 typed_trees	00449fd0	006815c0	1	word_vector_construct	same_word	Observed before the first full joint check
 typed_trees	0044a2c0	0044abf0	1	word_vector_max_size	word_allocator_max_size	Observed before the first full joint check
@@ -5414,7 +5102,6 @@ typed_trees	0044aa10	0044a880	1	copy_to_new_storage	end_string_at	Observed befor
 typed_trees	0044aa10	0044a9d0	1	copy_to_new_storage	string_max_size	Observed before the first full joint check
 typed_trees	00458700	004a3c90	1	fn_00458700	copy_16	Observed before the first full joint check
 typed_trees	0050f810	00401170	1	type_25_result	byte_at_4	Observed before the first full joint check
-typed_trees	0051d740	00408d60	1	trees_setting	setting_byte	Observed before the first full joint check
 typed_trees	00561690	00a29680	2	object_set_linear_velocity	empty	Observed before the first full joint check
 typed_trees	00561730	00458990	1	within	fn_00458990	Observed before the first full joint check
 typed_trees	00561730	004589c0	1	within	fn_004589c0	Observed before the first full joint check
@@ -5426,11 +5113,8 @@ typed_trees	0056ded0	006815c0	1	fn_0056ded0	same_word	Observed before the first 
 typed_trees	0056e1e0	006815c0	2	tesobjectrefr_initialize	same_word	Observed before the first full joint check
 typed_trees	00621990	006815c0	3	vector_triple_construct	same_word	Observed before the first full joint check
 typed_trees	006240d0	006815c0	1	construct_record	same_word	Observed before the first full joint check
-typed_trees	006271b0	00559450	6	update	word_at_0	Observed before the first full joint check
-typed_trees	00627980	00559450	12	build_walls	word_at_0	Observed before the first full joint check
 typed_trees	00627980	006815c0	12	build_walls	same_word	Observed before the first full joint check
 typed_trees	006281d0	004589c0	2	loaded_bounds	fn_004589c0	Observed before the first full joint check
-typed_trees	006281d0	00559450	17	loaded_bounds	word_at_0	Observed before the first full joint check
 typed_trees	006281d0	006815c0	2	loaded_bounds	same_word	Observed before the first full joint check
 typed_trees	006285e0	006815c0	2	set_minimum	same_word	Observed before the first full joint check
 typed_trees	00628640	006815c0	2	set_maximum	same_word	Observed before the first full joint check
@@ -5440,16 +5124,10 @@ typed_trees	006652e0	006815c0	1	update	same_word	Observed before the first full 
 typed_trees	00665cb0	0044d7f0	1	construct_tree_node_map	modelloader_write_interfaced_class_vtable_2	Observed before the first full joint check
 typed_trees	00665cb0	0096a2d0	1	construct_tree_node_map	fn_0096a2d0	Observed before the first full joint check
 typed_trees	00669a10	006815c0	1	model_update	same_word	Observed before the first full joint check
-typed_trees	0066c160	00403e20	1	update	setting_float	Observed before the first full joint check
-typed_trees	0066c160	0043d4d0	5	update	setting_value	Observed before the first full joint check
 typed_trees	0066c160	004a3c90	6	update	copy_16	Observed before the first full joint check
-typed_trees	0066c160	00559450	5	update	word_at_0	Observed before the first full joint check
 typed_trees	0066c160	006815c0	4	update	same_word	Observed before the first full joint check
 typed_trees	0066c930	004a3c90	1	normalize	copy_16	Observed before the first full joint check
 typed_trees	0066c930	006815c0	1	normalize	same_word	Observed before the first full joint check
-typed_trees	0066ca50	00403e20	1	timer_fires	setting_float	Observed before the first full joint check
-typed_trees	008d83e0	00559450	1	run_once_package	word_at_0	Observed before the first full joint check
-typed_trees	008d8480	00559450	1	process_char_controller	word_at_0	Observed before the first full joint check
 typed_trees	00b2fb30	00b17f50	1	set_num_lod_levels	tidy_words	Observed before the first full joint check
 typed_trees	00b2fb30	00b33bd0	1	set_num_lod_levels	short_vectors_insert_n	Observed before the first full joint check
 typed_trees	00b2fb30	00b34450	1	set_num_lod_levels	word_vectors_insert_n	Observed before the first full joint check

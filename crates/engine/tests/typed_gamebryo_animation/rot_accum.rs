@@ -141,9 +141,6 @@ const FLOAT_KEY_GEN_INTERP: u32 = 0x00a2_6b40;
 const QUATERNION_UNIT_INVERSE: u32 = 0x00a6_dc00;
 const QUATERNION_PRODUCT: u32 = 0x00a2_bcf0;
 const QUATERNION_FROM_ROTATION: u32 = 0x00a6_df40;
-/// The word a `NiPointer` slot holds (`00559450`): the rotation key getter's translation reads
-/// the data through it, the typed one in its own body.
-const POINTER_GET: u32 = 0x0055_9450;
 
 /// The `-FLT_MAX` double the validity test reads.
 fn lowest(e: &mut Engine) {
@@ -225,9 +222,6 @@ fn update_in_pose_or_at_the_last_time_copies_the_transform() {
     // the time is a NaN); which transform parts are valid: none, all, or only one of the three.
     Diff::new(entry!(0x00a4_3b00, rot_accum::update(Ptr, f32, Ptr, Ptr) -> bool))
         .family(&ANIMATION)
-        // The rotation key getter's translation reads the data word through `NiPointer`'s get,
-        // which the typed version does in its own body.
-        .ignore_calls(&[POINTER_GET])
         .inputs(&[Input::Flag, Input::F32, Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, case| {
             lowest(e);
@@ -263,11 +257,9 @@ fn update_interpolates_the_keys_with_and_without_a_target() {
         .family(&ANIMATION)
         // The C runtime the typed `Normalize` calls its root from.
         .family(&crt::CRT)
-        // The rotation key getter's translation reads the data word through `NiPointer`'s get,
-        // which the typed version does in its own body; the C runtime's root translation takes
-        // its argument's exponent through `00ed2808` and its body through `00ec605d`, which the
+        // The C runtime's root translation takes its argument's exponent through `00ed2808` and its body through `00ec605d`, which the
         // typed one does in place for a number.
-        .ignore_calls(&[POINTER_GET, 0x00ed_2808, 0x00ec_605d])
+        .ignore_calls(&[0x00ed_2808, 0x00ec_605d])
         .inputs(&[
             Input::Of(&[0, 4]),
             Input::Of(&[0, 4]),

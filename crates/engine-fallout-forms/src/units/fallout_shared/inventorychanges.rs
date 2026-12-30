@@ -6279,7 +6279,7 @@ pub fn fn_004c7400(
         if use_worn != 0 {
             let worn = e.call(0x004c8c10, &args![this, 5, 0]).u32();
             if worn != 0 {
-                let list = e.mem.u32(worn);
+                let list = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, worn));
                 let first = e.mem.u32(list);
                 if e.call(EXTRA_GET_CAN_NOT_WEAR, &args![first]).bool() {
                     return worn;
@@ -6656,7 +6656,7 @@ pub fn fn_004c8220(
         if use_worn != 0 {
             let worn = e.call(0x004c8c10, &args![this, slot, 0]).u32();
             if worn != 0 {
-                let list = e.mem.u32(worn);
+                let list = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, worn));
                 let first = e.mem.u32(list);
                 if e.call(EXTRA_GET_CAN_NOT_WEAR, &args![first]).bool() {
                     return worn;
@@ -6898,11 +6898,17 @@ pub fn fn_004c8fd0(e: &mut Engine, this: Ptr<InventoryChanges>, include_all: u8)
         let mut advance = true;
         let mut listed_here = true;
         if entry != 0 {
-            let list = e.mem.u32(entry);
-            let leveled_head = list != 0 && {
-                let first = list_item(e, list);
-                first != 0 && e.call(EXTRA_HAS_LEVELED_ITEM, &args![first]).bool()
-            };
+            let leveled_head = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, entry))
+                != 0
+                && {
+                    let list = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, entry));
+                    list_item(e, list) != 0
+                }
+                && {
+                    let list = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, entry));
+                    let first = list_item(e, list);
+                    e.call(EXTRA_HAS_LEVELED_ITEM, &args![first]).bool()
+                };
             if leveled_head {
                 listed_here = true;
             } else {
@@ -6953,11 +6959,19 @@ pub fn fn_004c8fd0(e: &mut Engine, this: Ptr<InventoryChanges>, include_all: u8)
                 count += 1;
             }
             if entry_number(e, entry) < 0 {
-                let list = e.mem.u32(entry);
-                let leveled = list != 0 && {
-                    let first = list_item(e, list);
-                    first != 0 && e.call(EXTRA_HAS_LEVELED_ITEM, &args![first]).bool()
-                };
+                let leveled = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, entry))
+                    != 0
+                    && {
+                        let list =
+                            typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, entry));
+                        list_item(e, list) != 0
+                    }
+                    && {
+                        let list =
+                            typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, entry));
+                        let first = list_item(e, list);
+                        e.call(EXTRA_HAS_LEVELED_ITEM, &args![first]).bool()
+                    };
                 if !leveled {
                     let changes = e.get(this, InventoryChanges::pListofChanges).addr();
                     list_call_with_item(e, LIST_REMOVE, changes, entry);

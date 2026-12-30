@@ -107,7 +107,6 @@ const IN_PLACE: &[u32] = &[
     0x0040_1170,
     0x0096_04f0,
     0x0093_1850,
-    0x0043_d4d0,
     0x0068_15c0,
     0x0072_6070,
     0x0082_56d0,
@@ -118,7 +117,6 @@ const IN_PLACE: &[u32] = &[
     0x0044_0da0,
     0x0044_ddc0,
     0x0084_e3a0,
-    0x0055_9450,
 ];
 
 /// The other families' functions the typed calls reach: by address here, standing in.
@@ -1407,10 +1405,8 @@ const STEP_IN_PLACE: &[u32] = &[
     0x0084_d030,
     0x004f_d3e0,
     0x0068_15c0,
-    0x0055_9450,
     0x0072_6070,
     0x005f_36f0,
-    0x0043_d4d0,
 ];
 
 /// The other families' functions the steps call: by address here.
@@ -2971,10 +2967,7 @@ const PW_IN_PLACE: &[u32] = &[
     0x007f_df30,
     0x0084_e3a0,
     0x007a_f430,
-    0x0040_3e20,
-    0x0040_8d60,
     0x0040_3df0,
-    0x0043_d4d0,
     0x0045_3a70,
     0x0087_7720,
     0x0045_c670,
@@ -3005,7 +2998,6 @@ const PW_IN_PLACE: &[u32] = &[
     0x0066_29f0,
     0x0044_ddc0,
     0x008d_8520,
-    0x0055_9450,
     0x0068_15c0,
     0x0072_6070,
     0x0082_56d0,
@@ -5687,7 +5679,6 @@ const SB_IN_PLACE: &[u32] = &[
     0x0040_1170,
     0x005c_42d0,
     0x005c_a4f0,
-    0x0055_9450,
     0x0068_15c0,
     0x0072_6070,
     0x0082_56d0,
@@ -6606,8 +6597,6 @@ const CF_IN_PLACE: &[u32] = &[
     0x0064_4950,
     0x0054_54d0,
     0x0040_1170,
-    0x0043_d4d0,
-    0x0055_9450,
     0x0044_0d80,
     0x0044_0da0,
     0x0044_ddc0,
@@ -7479,9 +7468,7 @@ fn game_update_animation_step() {
         })
         .run()
         .assert_same();
-    // The sequence read is the one place the typed `GetSequenceAt` keeps the translation's
-    // `00559450` call, so this Diff leaves it out of the in-place ignore lists the others need:
-    // its tree is the two leaf reads alone.
+    // Without the in-place ignore lists the others need: its tree is the two leaf reads alone.
     Diff::new(entry!(0x0049_5d20, cell_frame::manager_sequence_at(u32, u32) -> u32))
         .family(&game_update::GAME_UPDATE)
         .inputs(&[Input::Of(&[0, 1, 2])])

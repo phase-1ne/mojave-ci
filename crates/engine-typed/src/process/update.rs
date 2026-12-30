@@ -12,6 +12,7 @@
 
 use super::{array, levels, FAMILY};
 use crate::ai;
+use crate::setting;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::x87_step;
@@ -35,7 +36,7 @@ const GAME_MONTH: u32 = 0x011a_39c4;
 const GAME_DAY: u32 = 0x011e_0360;
 /// The player.
 const PLAYER: u32 = 0x011d_ea3c;
-/// The integer setting whose value 1 runs `004772f0` (`0043d4d0` on it is its word +4, in place).
+/// The integer setting whose value 1 runs `004772f0` (read through `0043d4d0`).
 const SETTING: u32 = 0x011c_3ea4;
 /// The byte `00525420` answers (in place).
 const PROCESSING_PAUSED: u32 = 0x011d_ea2a;
@@ -181,7 +182,7 @@ fn update_body(e: &mut Engine, this: Ptr) {
         )
     );
     engine_core::typed_call!(crate::process::FAMILY, 0x008d_1560, run_queued_list(e));
-    if e.mem.u32(SETTING + 4) == 1 {
+    if setting::integer(e, SETTING) == 1 {
         engine_core::typed_call!(
             crate::forms::FAMILY,
             0x0047_72f0,

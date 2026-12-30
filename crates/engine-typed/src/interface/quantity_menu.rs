@@ -97,12 +97,6 @@ fn smaller_float(a: f32, b: f32) -> f32 {
     }
 }
 
-/// `00403e20` on a constant setting object: the setting's value address (its `+4`).
-#[inline]
-fn setting_value(at: u32) -> u32 {
-    at.wrapping_add(4)
-}
-
 // Typed from 007abdb0
 /// Whether all six tile slots at +0x28 (one word each) are set: false at the first null slot.
 pub fn fn_007abdb0(e: &mut Engine, this: Ptr) -> bool {
@@ -257,7 +251,7 @@ pub fn quantity_menu_create(e: &mut Engine, count: i32, callback: u32, maximum: 
                 set_string(e, tile, 0xfc4, text);
             }
             if on_top {
-                let value = setting_value(BACKGROUND_ALPHA_SETTING);
+                let value = crate::setting::float_at(e, BACKGROUND_ALPHA_SETTING);
                 let total: f64 = e.global(TWO_FIFTY_FIVE_DOUBLE);
                 let alpha = x87_store32(x87_mul(x87_m32(e.mem.u32(value)), total));
                 let menu_tile = e.mem.u32(quantity_me(e).wrapping_add(4));

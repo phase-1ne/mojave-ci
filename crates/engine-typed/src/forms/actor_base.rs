@@ -37,6 +37,7 @@
 use super::actor_data_factions;
 use super::{actor_base_data, ai_form, attributes, debug_string, tesform, FAMILY};
 use crate::crt;
+use crate::setting;
 use engine_core::typed::leaf;
 use engine_core::x87::{fistp_chop, x87_add, x87_quiet, x87_store32};
 use engine_core::{args, typed_call, Engine, Ptr};
@@ -193,7 +194,7 @@ fn name_text(e: &mut Engine, this: u32) -> u32 {
 
 /// Whether the save size reports are on (the setting's value byte).
 fn reports_save_sizes(e: &mut Engine) -> bool {
-    e.mem.u8(at(REPORT_SAVE_SIZES, 4)) != 0
+    setting::byte(e, REPORT_SAVE_SIZES) != 0
 }
 
 /// Whether a save/load buffer's change flags have the name's flag.
@@ -850,7 +851,10 @@ pub fn save_game(e: &mut Engine, this: u32, flags: u32) {
         let length_slot = ebp - 0x19;
         e.mem.set_u16(size_slot, 0);
         let mut placeholder = 0u32;
-        let start = e.mem.u32(at(save_load, SAVE_LOAD_POSITION));
+        let mut start = e.mem.u32(at(save_load, SAVE_LOAD_POSITION));
+        if reports_save_sizes(e) {
+            start = e.mem.u32(at(save_load, SAVE_LOAD_POSITION));
+        }
         if uses_blocks(e, save_load) {
             e.mem.set_u32(tag_slot, TAG_KOLB);
             typed_call!(

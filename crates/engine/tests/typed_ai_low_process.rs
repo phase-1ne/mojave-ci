@@ -708,8 +708,6 @@ const IN_PLACE_5: &[u32] = &[
     0x0068_0080,
     0x0068_0110, // its reference's store
     0x008a_6290, // the package's follow flag
-    0x0040_3e20, // the settings' values
-    0x0043_d4d0,
     0x0041_d8a0, // the package's list node
     0x008e_30e0, // the package's acquire flags
     0x008e_3100,
@@ -723,7 +721,6 @@ const IN_PLACE_5: &[u32] = &[
     0x0061_30e0, // the alarm package's list: its node at +0x80
     0x0041_81e0, // the base object: the base form
     0x005d_8a70, // the base form's faction list (`GetFactionFightReaction`'s)
-    NI_POINTER_GET,
 ];
 /// An inventory item (its object at +8), the alarm list's nodes and items, and an acquire entry.
 const ITEM_5: u32 = BUFFER + 0xa100;
@@ -831,7 +828,6 @@ const IN_PLACE_6: &[u32] = &[
     0x008b_1ff0, // the package's flag 2
     0x0056_8680, // the furniture test
     0x008d_0540, // the slot 0x34c's body (0x101)
-    0x0055_9450, // the item's extra list
     0x008d_05e0, // the slot 0x350's empty body
     0x008d_8080, // the slot 0x1c0's body (the process flag 0x80)
     0x008d_7e00,
@@ -1009,10 +1005,6 @@ const IN_PLACE: &[u32] = &[
     0x0050_d4a0, // the actor's form flag 0x10
     0x0041_81e0, // the base form
 ];
-/// `NiPointer::get` (the leaf `00559450`): the family's `ActorMover` functions under the actor's
-/// pathing calls read the request in place, their translations through it. The first part's
-/// functions call it themselves, so it is ignored only in the Diffs that reach the pathing.
-const NI_POINTER_GET: u32 = 0x0055_9450;
 
 /// The globals the code reads.
 const AV_INFOS: u32 = 0x011d_61c8;
@@ -3109,7 +3101,6 @@ fn procedure_steps() {
             words.push(w.objects[7]);
             words
         })
-        .ignore_calls(&[NI_POINTER_GET])
         .run()
         .assert_same();
 }
@@ -3342,7 +3333,6 @@ fn patrols_copies_and_clears() {
     // The waits' differences of two floats: SSE keeps the first NaN's payload, x87 the larger one's.
     Diff::new(entry!(0x0091_21e0, low_process::process_patrol(Ptr, Ptr)))
         .in_world(&MOST, |w| w.process_actor())
-        .ignore_calls(&[NI_POINTER_GET])
         .allow_nan_payloads()
         .stack_bytes(REQUEST_BYTES)
         .run()
@@ -3358,7 +3348,6 @@ fn patrols_copies_and_clears() {
         words.push(time);
         words
     })
-    .ignore_calls(&[NI_POINTER_GET])
     .allow_nan_payloads()
     .stack_bytes(REQUEST_BYTES)
     .run()
@@ -3372,7 +3361,6 @@ fn patrols_copies_and_clears() {
         words.push(w.objects[7]);
         words
     })
-    .ignore_calls(&[NI_POINTER_GET])
     .stack_bytes(REQUEST_BYTES)
     .run()
     .assert_same();
@@ -3455,7 +3443,6 @@ fn acquire_lists_procedures_and_loads() {
     .assert_same();
     Diff::new(entry!(0x0091_1f00, low_process::process_sandbox(Ptr, Ptr)))
         .in_world(&MOST, |w| w.process_actor())
-        .ignore_calls(&[NI_POINTER_GET])
         .run()
         .assert_same();
     Diff::new(entry!(
@@ -3500,9 +3487,6 @@ fn acquire_lists_procedures_and_loads() {
         low_process::load_package_from_extra_data(Ptr, Ptr)
     ))
     .in_world(&MOST, |w| w.process_actor())
-    // The translation reads the embedded package through the leaf `00559450`, the typed version in
-    // place (the first part's functions call that leaf themselves, so it is not in `IN_PLACE`).
-    .ignore_calls(&[0x0055_9450])
     .run()
     .assert_same();
 }

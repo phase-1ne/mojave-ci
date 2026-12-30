@@ -17,9 +17,9 @@ use super::interface_cpp_p2::interface_play_menu_sound;
 use super::item_mod_menu::get_float;
 use super::item_mod_menu::set_float;
 use super::lock_pick_menu::float_min;
-use super::lock_pick_menu::setting_float as setting_value;
 use super::{item_list_box, map_menu};
 use crate::dispatch;
+use crate::setting;
 use engine_core::prelude::*;
 use engine_core::typed_call;
 
@@ -558,8 +558,8 @@ pub fn repair_menu_init_func(e: &mut Engine, tile: u32, item: u32) {
             crate::word_as(0u32)
         )
     ) {
-        // `00559450` and `006317a0` (in place): the tile list's head node, then its item.
-        let node = e.mem.u32(tile.wrapping_add(4));
+        // The tile list's head node, then its item (`006317a0`, in place).
+        let node = crate::setting::first_word(e, tile.wrapping_add(4));
         let worn = e.mem.u32(node.wrapping_add(8));
         set_int(e, worn, 0xfa3, 1);
     }
@@ -854,10 +854,10 @@ pub fn repair_menu_do_click(e: &mut Engine, this: Ptr, id: i32, tile: u32) {
 
 /// An `ItemChange`'s first extra data list: 0 without a list, else the first node's item.
 fn first_extra_list(e: &mut Engine, item: u32) -> u32 {
-    if e.mem.u32(item) == 0 {
+    if crate::setting::first_word(e, item) == 0 {
         return 0;
     }
-    let list = e.mem.u32(item);
+    let list = crate::setting::first_word(e, item);
     e.mem.u32(list)
 }
 
@@ -1027,7 +1027,7 @@ pub fn repair_menu_repair_item(e: &mut Engine, _this: Ptr, item: u32) {
             crate::forms::operations::misc_stat_manager_increment(e, crate::word_as(0x22u32))
         );
         let broken = broken_item(e);
-        let lists = e.mem.u32(broken);
+        let lists = crate::setting::first_word(e, broken);
         typed_call!(
             crate::sky::FAMILY,
             0x0063_f7b0,
@@ -1037,7 +1037,7 @@ pub fn repair_menu_repair_item(e: &mut Engine, _this: Ptr, item: u32) {
             super::set_stack_count(e, old, count - 1);
         }
         let mut stacked = false;
-        let mut node = e.mem.u32(entry);
+        let mut node = crate::setting::first_word(e, entry);
         while node != 0 && e.mem.u32(node) != 0 {
             let other = e.mem.u32(node);
             if !e
@@ -1055,7 +1055,7 @@ pub fn repair_menu_repair_item(e: &mut Engine, _this: Ptr, item: u32) {
                     super::set_stack_count(e, other, other_count + 1);
                     let slot = node;
                     let broken = broken_item(e);
-                    let lists = e.mem.u32(broken);
+                    let lists = crate::setting::first_word(e, broken);
                     crate::forms::unplaced_a_005::prepend(e, lists, slot);
                     stacked = true;
                 }
@@ -1064,10 +1064,10 @@ pub fn repair_menu_repair_item(e: &mut Engine, _this: Ptr, item: u32) {
         }
         if !stacked {
             if count > 1 {
-                let lists = e.mem.u32(entry);
+                let lists = crate::setting::first_word(e, entry);
                 crate::forms::unplaced_a_005::prepend(e, lists, new_slot);
                 let broken = broken_item(e);
-                let lists = e.mem.u32(broken);
+                let lists = crate::setting::first_word(e, broken);
                 crate::forms::unplaced_a_005::prepend(e, lists, new_slot);
             } else {
                 let old = e.mem.u32(old_slot);
@@ -1081,11 +1081,11 @@ pub fn repair_menu_repair_item(e: &mut Engine, _this: Ptr, item: u32) {
                     )
                 );
                 let broken = broken_item(e);
-                let lists = e.mem.u32(broken);
+                let lists = crate::setting::first_word(e, broken);
                 crate::forms::unplaced_a_005::prepend(e, lists, old_slot);
             }
         } else if count == 1 {
-            let lists = e.mem.u32(entry);
+            let lists = crate::setting::first_word(e, entry);
             engine_core::typed_call!(
                 crate::ai::FAMILY,
                 0x0090_5330,
@@ -1143,13 +1143,13 @@ pub fn repair_menu_do_enter(e: &mut Engine, this: Ptr, id: i32, tile: u32) {
     };
     if e.global::<i32>(KNOB_INDEX) != index {
         let step = if e.global::<i32>(KNOB_INDEX) < index {
-            let value = setting_value(e, KNOB_STEP_SETTING);
+            let value = setting::float_at(e, KNOB_STEP_SETTING);
             x87_quiet_bits(e.mem.u32(value))
         } else {
-            let value = setting_value(e, KNOB_STEP_SETTING);
+            let value = setting::float_at(e, KNOB_STEP_SETTING);
             x87_store32(-x87_load32(e.mem.u32(value)))
         };
-        let value = setting_value(e, KNOB_SPEED_SETTING);
+        let value = setting::float_at(e, KNOB_SPEED_SETTING);
         let speed = x87_quiet_bits(e.mem.u32(value));
         let interface = in_place::manager(e);
         let pipboy = e.mem.u32(interface.wrapping_add(0x174));
@@ -1217,7 +1217,7 @@ pub fn repair_menu_do_enter(e: &mut Engine, this: Ptr, id: i32, tile: u32) {
     .i32();
     if cost > 100 {
         e.with_stack(0x40, |e, buffer| {
-            let value = setting_value(e, REPAIR_CONDITION_LIMIT);
+            let value = setting::float_at(e, REPAIR_CONDITION_LIMIT);
             let ten: f64 = e.global(TEN_DOUBLE);
             let limit = x87_mul(x87_m32(e.mem.u32(value)), ten).to_bits();
             let format = in_place::setting_text(e, REPAIR_COST_TOO_HIGH_FORMAT);

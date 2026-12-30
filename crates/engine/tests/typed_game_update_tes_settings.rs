@@ -28,8 +28,7 @@ const RENDERER_INSTANCE: u32 = 0x011f_35a4;
 const HASH: u32 = 0x011c_6f00;
 const COLLECTION_SLOTS: u32 = 0x00ff_4000;
 /// The folded getters the typed code reads in place.
-/// (`005445d0` is the cell's exterior data, which the grid readers read in place.)
-const IN_PLACE: &[u32] = &[0x005f_36f0, 0x0043_d4d0, 0x0040_1020, 0x0054_45d0];
+const IN_PLACE: &[u32] = &[0x005f_36f0, 0x0040_1020];
 /// `RendererSettingCollection`'s vtable, whose add and remove slots the test fills.
 const RENDERER_COLLECTION_VTABLE: u32 = 0x0101_8508;
 /// The node pool's lock and unlock (the dispatch family's): stood in, their direct branch runs

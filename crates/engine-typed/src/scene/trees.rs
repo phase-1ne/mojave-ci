@@ -30,6 +30,7 @@ use super::tree_node::BSTreeNode;
 use super::FAMILY;
 use super::{helpers, speedtree, tree_contacts};
 use crate::culling::layout::{NiAVObject, NiNode};
+use crate::setting;
 use crate::{cell_refs, dispatch, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -79,15 +80,14 @@ const TREE_MANAGER: u32 = 0x011d_5c48;
 const MANAGER_TREES_ON: u32 = 0x18;
 const MANAGER_LEAVES_VISIBLE: u32 = 0x19;
 const MANAGER_LOD_FORCED: u32 = 0x1b;
-/// The trees setting's value (`011d5ce8` +4: what `00408d60` answers for that setting).
-const TREES_SETTING_VALUE: u32 = 0x011d_5cec;
+/// The trees setting.
+const TREES_SETTING: u32 = 0x011d_5ce8;
 /// The camera the update tests a tree's bound against (`00552380`: the word at `011d5c44`).
 const UPDATE_CAMERA: u32 = 0x011d_5c44;
-/// The falling leaves' timer settings: the interval (a float setting at `011d5e64`, its value at
-/// +4 as `00403e20` answers it), the slot count (an integer setting at `011d5e44`, +4 as `0043d4d0`
-/// answers it), and the byte counter (`011d5e3c`) that staggers the trees over the slots.
-const TIMER_INTERVAL_VALUE: u32 = 0x011d_5e68;
-const TIMER_SLOTS_VALUE: u32 = 0x011d_5e48;
+/// The falling leaves' timer settings, the interval (a float) and the slot count (an integer), and
+/// the byte counter that staggers the trees over the slots.
+const TIMER_INTERVAL: u32 = 0x011d_5e64;
+const TIMER_SLOTS: u32 = 0x011d_5e44;
 const TIMER_COUNTER: u32 = 0x011d_5e3c;
 /// The heap context scope the passes open (`00404eb0`: scope, 0x1e, 1, file, line; closed by
 /// `00404ee0`, both [`helpers`]), the source file's name (`01066a30`) and the two passes' lines.
@@ -143,7 +143,7 @@ pub fn tree_manager(e: &mut Engine, create: u8) -> Ptr {
 // Typed from 0051d740
 /// The trees setting (no words): its byte.
 pub fn trees_setting(e: &mut Engine) -> u8 {
-    e.mem.u8(TREES_SETTING_VALUE)
+    setting::byte(e, TREES_SETTING)
 }
 
 /// One of the manager's switch bytes (the manager made when there is none).
@@ -661,24 +661,26 @@ pub fn timer_fires(e: &mut Engine, this: Ptr, time: f32) -> bool {
     let at = this.addr().wrapping_add(NODE_TIMER);
     let timer = x87_load32(e.mem.u32(at));
     if timer == 0.0 {
-        let interval = x87_m32(e.mem.u32(TIMER_INTERVAL_VALUE));
+        let interval = x87_m32(setting::float_bits(e, TIMER_INTERVAL));
         // `FSTP double`: the sum kept as a double (exact at either precision's result).
         let base = x87_add(now, interval);
-        let slots = e.mem.i32(TIMER_SLOTS_VALUE);
+        let interval_at = setting::float_at(e, TIMER_INTERVAL);
+        let slots = setting::integer(e, TIMER_SLOTS).cast_signed();
+        let interval = x87_m32(e.mem.u32(interval_at));
         let share = x87_div(interval, f64::from(slots));
         let counter = e.mem.u8(TIMER_COUNTER);
         let value = x87_add(x87_mul(share, f64::from(counter)), base);
         e.mem.set_u32(at, x87_store32(value));
         let counter = counter.wrapping_add(1);
         e.mem.set_u8(TIMER_COUNTER, counter);
-        let slots = e.mem.i32(TIMER_SLOTS_VALUE);
+        let slots = setting::integer(e, TIMER_SLOTS).cast_signed();
         let rest = i32::from(counter) % slots;
         e.mem.set_u8(TIMER_COUNTER, rest.to_le_bytes()[0]);
         return true;
     }
     // `FCOMPP` of the timer against the time, `TEST AH, 5; JP`: only below fires.
     if timer < now {
-        let interval = x87_m32(e.mem.u32(TIMER_INTERVAL_VALUE));
+        let interval = x87_m32(setting::float_bits(e, TIMER_INTERVAL));
         e.mem.set_u32(at, x87_store32(x87_add(now, interval)));
         return true;
     }

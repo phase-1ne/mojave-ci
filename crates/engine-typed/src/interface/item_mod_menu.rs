@@ -20,6 +20,7 @@ use super::hotkeys_wheel::set_trait_from_int as set_int;
 use super::interface_cpp::in_place;
 use super::menu_manager_p2::ftol2;
 use crate::dispatch;
+use crate::setting::{self, first_word};
 use engine_core::prelude::*;
 use engine_core::typed_call;
 
@@ -97,12 +98,7 @@ const DESCRIPTION_FLOAT: u32 = 0x0102_3cd8;
 const LANGUAGE_SETTING: u32 = 0x011c_3cb4;
 const LANGUAGE_DEFAULT: u32 = 0x0101_8348;
 const LABEL_CHILD_NAME: u32 = 0x0107_3c6c;
-/// The word at +0 (a string's characters, a list's head), at +4 (a count, a next node) and at +8
-/// (an item's object) of an object, done in place.
-#[inline]
-fn word_at_0(e: &Engine, at: u32) -> u32 {
-    e.mem.u32(at)
-}
+/// The word at +4 (a count, a next node) and at +8 (an item's object) of an object, done in place.
 #[inline]
 fn word_at_4(e: &Engine, at: u32) -> u32 {
     e.mem.u32(at.wrapping_add(4))
@@ -110,12 +106,6 @@ fn word_at_4(e: &Engine, at: u32) -> u32 {
 #[inline]
 fn word_at_8(e: &Engine, at: u32) -> u32 {
     e.mem.u32(at.wrapping_add(8))
-}
-
-/// A setting's float address (`00403e20`: its +4).
-#[inline]
-fn setting_float(setting: u32) -> u32 {
-    setting.wrapping_add(4)
 }
 
 /// `_ftol2_sse` of a double, as a signed integer.
@@ -138,18 +128,18 @@ fn node_item(e: &Engine, node: u32) -> u32 {
 }
 
 /// The first extra data list of an item, or 0 without one.
-fn first_extra_list(e: &Engine, item: u32) -> u32 {
-    let list = word_at_0(e, item);
-    if list == 0 {
+fn first_extra_list(e: &mut Engine, item: u32) -> u32 {
+    if first_word(e, item) == 0 {
         0
     } else {
+        let list = first_word(e, item);
         node_item(e, list)
     }
 }
 
 /// Sets the trait of an entry's tile through `006317a0` (the tile's word at +4).
 fn set_entry_trait(e: &mut Engine, tile: u32, trait_id: u32, value: u32) {
-    let word = word_at_0(e, tile.wrapping_add(4));
+    let word = first_word(e, tile.wrapping_add(4));
     // `006317a0` (a list node's item, in place): the node's +8.
     let target = e.mem.u32(word.wrapping_add(8));
     set_int(e, target, trait_id as i32, value as i32);
@@ -398,7 +388,7 @@ pub fn item_mod_menu_init_func(e: &mut Engine, tile: u32, item: u32) {
 /// Whether an entry's tile (through `006317a0`) is visible.
 fn entry_visible(e: &mut Engine, entry: u32) -> bool {
     let tile = e.mem.u32(entry);
-    let word = word_at_0(e, tile.wrapping_add(4));
+    let word = first_word(e, tile.wrapping_add(4));
     // `006317a0` (a list node's item, in place): the node's +8.
     let target = e.mem.u32(word.wrapping_add(8));
     engine_core::typed_call!(
@@ -436,7 +426,8 @@ pub fn item_mod_menu_item_mod_item(e: &mut Engine, _this: Ptr, item: u32) -> boo
     let entry = e
         .call(GET_OBJECT_IN_LIST, &args![changes, object, 1u32, 0u32])
         .u32();
-    let old_extra = first_extra_list(e, mod_item(e));
+    let modded = mod_item(e);
+    let old_extra = first_extra_list(e, modded);
     let block = typed_call!(
         crate::crt::FAMILY,
         0x0040_1000,
@@ -472,7 +463,8 @@ pub fn item_mod_menu_item_mod_item(e: &mut Engine, _this: Ptr, item: u32) -> boo
             )
         );
         super::set_stack_count(e, new_extra, 1);
-        let list = word_at_0(e, mod_item(e));
+        let modded = mod_item(e);
+        let list = first_word(e, modded);
         typed_call!(
             crate::sky::FAMILY,
             0x0063_f7b0,
@@ -505,7 +497,7 @@ pub fn item_mod_menu_item_mod_item(e: &mut Engine, _this: Ptr, item: u32) -> boo
                 break;
             }
         }
-        let mut node = word_at_0(e, entry);
+        let mut node = first_word(e, entry);
         while node != 0 {
             if node_item(e, node) == 0 {
                 break;
@@ -540,7 +532,8 @@ pub fn item_mod_menu_item_mod_item(e: &mut Engine, _this: Ptr, item: u32) -> boo
                 let other_count = super::stack_count(e, other);
                 let other = node_item(e, node);
                 super::set_stack_count(e, other, other_count + 1);
-                let list = word_at_0(e, mod_item(e));
+                let modded = mod_item(e);
+                let list = first_word(e, modded);
                 crate::forms::unplaced_a_005::prepend(e, list, node);
                 merged = true;
             }
@@ -549,9 +542,10 @@ pub fn item_mod_menu_item_mod_item(e: &mut Engine, _this: Ptr, item: u32) -> boo
         let mut result = 0u32;
         if !merged {
             if count > 1 {
-                let list = word_at_0(e, entry);
+                let list = first_word(e, entry);
                 crate::forms::unplaced_a_005::prepend(e, list, new_slot);
-                let list = word_at_0(e, mod_item(e));
+                let modded = mod_item(e);
+                let list = first_word(e, modded);
                 crate::forms::unplaced_a_005::prepend(e, list, new_slot);
                 result = e.mem.u32(new_slot);
             } else {
@@ -564,12 +558,13 @@ pub fn item_mod_menu_item_mod_item(e: &mut Engine, _this: Ptr, item: u32) -> boo
                         crate::word_as(u32::from(slot))
                     )
                 );
-                let list = word_at_0(e, mod_item(e));
+                let modded = mod_item(e);
+                let list = first_word(e, modded);
                 crate::forms::unplaced_a_005::prepend(e, list, old_slot);
                 result = e.mem.u32(old_slot);
             }
         } else if count == 1 {
-            let list = word_at_0(e, entry);
+            let list = first_word(e, entry);
             engine_core::typed_call!(
                 crate::ai::FAMILY,
                 0x0090_5330,
@@ -659,13 +654,13 @@ pub fn item_mod_menu_do_enter(e: &mut Engine, this: Ptr, id: i32, _unused_2: u32
         0
     };
     if e.global::<i32>(LAST_ROW) != row {
-        let step = setting_float(KNOB_STEP_SETTING);
+        let step = setting::float_at(e, KNOB_STEP_SETTING);
         let step = if e.global::<i32>(LAST_ROW) < row {
             x87_quiet_bits(e.mem.u32(step))
         } else {
             x87_store32(-x87_load32(e.mem.u32(step)))
         };
-        let time = setting_float(KNOB_TIME_SETTING);
+        let time = setting::float_at(e, KNOB_TIME_SETTING);
         let time = x87_quiet_bits(e.mem.u32(time));
         let manager = in_place::manager(e);
         let pipboy = typed_call!(
@@ -877,10 +872,10 @@ pub fn item_mod_menu_update(e: &mut Engine) {
                             word_at_8(e, stack)
                         });
                         let stack = node_item(e, node);
-                        let mut extra = word_at_0(e, stack);
+                        let mut extra = first_word(e, stack);
                         while extra != 0 && node_item(e, extra) != 0 {
                             let element = extra;
-                            let list = word_at_0(e, copy);
+                            let list = first_word(e, copy);
                             crate::forms::unplaced_a_005::prepend(e, list, element);
                             extra = word_at_4(e, extra);
                         }
@@ -1026,7 +1021,8 @@ pub fn item_mod_menu_init_item_mod_menu(e: &mut Engine, item: u32, flag: u8) {
                 crate::word_as(mod_item(e))
             )
         );
-        let extra = first_extra_list(e, mod_item(e));
+        let modded = mod_item(e);
+        let extra = first_extra_list(e, modded);
         let count = word_at_4(e, mod_item(e));
         let object = word_at_8(e, mod_item(e));
         let player = e.global::<u32>(PLAYER);

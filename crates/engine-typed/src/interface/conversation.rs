@@ -10,6 +10,7 @@
 //! exception frames (`FS:[0]`) are not translated, as in the translation.
 
 use super::menu_manager::empty_list as list_construct;
+use crate::setting;
 use engine_core::prelude::*;
 use engine_core::typed_call;
 
@@ -56,9 +57,6 @@ const TEXT_UNDERRUN_FORM: u32 = 0x0101_5500;
 const TEXT_OVERRUN: u32 = 0x0101_54a0;
 const TEXT_UNDERRUN: u32 = 0x0101_5440;
 
-/// The scratch word a null setting object uses (`01202800`).
-const SCRATCH_SETTING: u32 = 0x0120_2800;
-
 /// The low 16 bits of a word, as a 16-bit store or add keeps them.
 #[allow(clippy::cast_possible_truncation)]
 fn low_u16(value: u32) -> u16 {
@@ -78,16 +76,6 @@ pub(super) fn node_next(e: &mut Engine, node: u32) -> u32 {
 /// Whether a list node is empty (`008256d0`: both words zero, +4 read first).
 pub(super) fn node_is_empty(e: &mut Engine, node: u32) -> bool {
     e.mem.u32(node.wrapping_add(4)) == 0 && e.mem.u32(node) == 0
-}
-
-/// A setting's byte address (`00408d60`): its +4, or the zeroed scratch byte.
-pub(super) fn setting_byte_address(e: &mut Engine, at: u32) -> u32 {
-    if at == 0 {
-        e.mem.set_u8(SCRATCH_SETTING, 0);
-        SCRATCH_SETTING
-    } else {
-        at.wrapping_add(4)
-    }
 }
 
 /// The save/load singleton.
@@ -131,8 +119,7 @@ fn save_version(e: &mut Engine) -> u8 {
 
 /// Whether the trace setting's byte is set.
 fn tracing(e: &mut Engine) -> bool {
-    let at = setting_byte_address(e, TRACE_SETTING);
-    e.mem.u8(at) != 0
+    setting::byte(e, TRACE_SETTING) != 0
 }
 
 /// The form id at `info`, its form's name (virtual slot `+0x130`, no words) and the word at

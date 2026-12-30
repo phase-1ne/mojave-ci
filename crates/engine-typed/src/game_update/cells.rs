@@ -484,8 +484,8 @@ pub fn cell_node_update(e: &mut Engine, this: u32) {
 // Typed from 00554780
 /// With an exterior world (`TESObjectCELL::spExteriorWorld`'s word), its slot 0xc4. No arguments.
 pub fn exterior_world_step(e: &mut Engine) {
-    let world = e.mem.u32(EXTERIOR_WORLD);
-    if world != 0 {
+    if crate::setting::first_word(e, EXTERIOR_WORLD) != 0 {
+        let world = crate::setting::first_word(e, EXTERIOR_WORLD);
         e.vcall(world, SLOT_WORLD_STEP, &args![]);
     }
 }

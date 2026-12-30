@@ -60,11 +60,14 @@ pub mod pathing;
 pub mod process;
 pub mod refr_3d;
 pub mod render;
+#[cfg(test)]
+mod replaced_callees_tests;
 pub mod save;
 pub mod scene;
 pub mod scene_node;
 pub mod script_lines;
 pub mod scripts;
+pub(crate) mod setting;
 pub mod setup;
 pub mod shader;
 pub mod sky;

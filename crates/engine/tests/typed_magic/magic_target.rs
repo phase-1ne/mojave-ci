@@ -1849,7 +1849,7 @@ fn magic_target_add_target_takes_the_picked_limb() {
         adding::add_target(Ptr<target::MagicTarget>, u32, u32, u32, u32) -> bool
     ))
     .target()
-    .ignore_calls(&[0x0081_0fd0, 0x0040_3c80, 0x0070_ed80, 0x0055_9450])
+    .ignore_calls(&[0x0081_0fd0, 0x0040_3c80, 0x0070_ed80])
     .inputs(&[Input::Of(&[0])])
     .setup(|e, _| adding_limb(e).0)
     .run()

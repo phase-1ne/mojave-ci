@@ -18,6 +18,7 @@ use super::item_mod_menu::get_float;
 use super::item_mod_menu::set_float;
 use super::menu_manager::menu_base;
 use crate::dispatch;
+use crate::setting;
 use engine_core::args;
 use engine_core::prelude::*;
 use engine_core::typed_call;
@@ -68,8 +69,6 @@ const INTEGER_FORMAT: u32 = 0x0102_0764;
 const ZERO_DOUBLE: u32 = 0x0101_2060;
 const SPOT_SCALE: u32 = 0x0101_1590;
 const SPOT_STEPS: u32 = 0x0102_0998;
-/// The address `0043d4d0` answers for no setting, after storing 0.
-const EMPTY_SETTING_VALUE: u32 = 0x0120_2800;
 /// The enter alpha (`01023cd8`, a float) `DoLeave` restores on the root tile.
 const ENTER_ALPHA: u32 = 0x0102_3cd8;
 /// The pick's start depth and the angles `RotateLockpickModel` reads.
@@ -225,9 +224,9 @@ fn tile_at(e: &Engine, base: u32, index: u32) -> u32 {
     e.mem.u32(base + TILES + 4 * index)
 }
 
-/// `00559450` on the lock model static (in place): its first word.
-fn lock_model(e: &Engine) -> u32 {
-    e.mem.u32(LOCK_MODEL)
+/// The lock model (`00559450` on its static).
+fn lock_model(e: &mut Engine) -> u32 {
+    crate::setting::first_word(e, LOCK_MODEL)
 }
 
 /// A child of the lock model.
@@ -303,8 +302,7 @@ pub fn lock_pick_menu_lock_pick_menu(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem
         .set_u32(base + LOCKPICK_SKILL_FLOAT, x87_store32(f64::from(skill)));
     e.mem.set_u32(base + LOCK_ANGLE, 0.0f32.to_bits());
-    // `00403e20` (in place): a float setting's value is the setting's address +4.
-    let scale = e.mem.u32(SKILL_SCALE_SETTING.wrapping_add(4));
+    let scale = setting::float_bits(e, SKILL_SCALE_SETTING);
     let health = x87_add(
         x87_mul(
             x87_load32(e.mem.u32(base + LOCKPICK_SKILL_FLOAT)),
@@ -732,7 +730,7 @@ pub(super) fn float_min(a: u32, b: u32) -> f64 {
 fn widen_settings(e: &mut Engine, base: u32, low: u32, high: u32, step: i32, fraction: u32) {
     let level = e.mem.u32(base + LOCK_LEVEL);
     let setting = e.mem.u32(low.wrapping_add(level.wrapping_mul(4)));
-    let value = setting_float(e, setting);
+    let value = setting::integer_at(e, setting);
     let rest = x87_sub(1.0, x87_load32(fraction));
     let share = ftol(e, x87_mul(f64::from(step), rest));
     let total = share.wrapping_add(e.mem.i32(value));
@@ -749,7 +747,7 @@ fn widen_settings(e: &mut Engine, base: u32, low: u32, high: u32, step: i32, fra
     );
     let level = e.mem.u32(base + LOCK_LEVEL);
     let setting = e.mem.u32(high.wrapping_add(level.wrapping_mul(4)));
-    let value = setting_float(e, setting);
+    let value = setting::integer_at(e, setting);
     let share = ftol(e, x87_mul(f64::from(step), x87_m32(fraction)));
     let total = share.wrapping_add(e.mem.i32(value));
     let level = e.mem.u32(base + LOCK_LEVEL);
@@ -768,8 +766,7 @@ fn widen_settings(e: &mut Engine, base: u32, low: u32, high: u32, step: i32, fra
 /// Shows a sweet-spot width as text `0xfc4` of the tile at `tile_field`.
 fn show_width(e: &mut Engine, text: Ptr, tile_field: u32, width: u32) {
     engine_core::typed_call!(crate::magic::FAMILY, 0x0040_6f60, crate::magic::methods::format_string(e, &args![text, INTEGER_FORMAT, width]); words text, INTEGER_FORMAT, width);
-    // `00559450` (in place): the string's characters.
-    let shown = e.mem.u32(text.addr());
+    let shown = crate::setting::first_word(e, text.addr());
     let tile = e.mem.u32(tile_field);
     typed_call!(
         crate::dispatch::FAMILY,
@@ -1677,16 +1674,6 @@ fn deactivate_sequence(e: &mut Engine, manager: u32, sequence: u32) {
     );
 }
 
-/// A float setting's value address (`00403e20`: its +4; a null setting's a zeroed global).
-pub(super) fn setting_float(e: &mut Engine, setting: u32) -> u32 {
-    if setting == 0 {
-        e.mem.set_u32(EMPTY_SETTING_VALUE, 0);
-        EMPTY_SETTING_VALUE
-    } else {
-        setting.wrapping_add(4)
-    }
-}
-
 // Typed from 0078e900
 /// `LockPickMenu::Create3DCamera` (Xbox PDB): makes a camera (0x114 bytes), gives it the viewport
 /// `(0, 1, 1, 0)`, the aspect of the scene's far distance over the near setting, and a frustum
@@ -1738,7 +1725,7 @@ pub fn lock_pick_menu_create_3d_camera(e: &mut Engine, _this: Ptr) -> u32 {
         );
         let far = e.vcall(scene, SCENE_SLOT_FAR, &args![]).f64();
         e.mem.set_u32(frustum + 0x14, x87_store32(far));
-        let near_at = setting_float(e, NEAR_SETTING);
+        let near_at = setting::float_at(e, NEAR_SETTING);
         e.mem
             .set_u32(frustum + 0x10, x87_quiet_bits(e.mem.u32(near_at)));
         let ratio = x87_store32(x87_div(
@@ -1765,7 +1752,7 @@ pub fn lock_pick_menu_create_3d_camera(e: &mut Engine, _this: Ptr) -> u32 {
         let height = f64::from(e.mem.i32(RENDER_WIDTH_WORD));
         let aspect = x87_store32(x87_div(width, height));
         let scale = x87_quiet_bits(e.global::<u32>(FRUSTUM_SCALE));
-        let fov_at = setting_float(e, FOV_SETTING);
+        let fov_at = setting::float_at(e, FOV_SETTING);
         let first: f64 = e.global(DEGREES_TO_RADIANS);
         let second: f64 = e.global(HALF_70C80);
         let fov = x87_store32(x87_mul(
@@ -1930,14 +1917,14 @@ pub fn lock_pick_menu_create_sweet_spot(e: &mut Engine, this: Ptr) {
             ] {
                 let level = e.mem.u32(base + LOCK_LEVEL);
                 let low_setting = e.mem.u32(low_table + 4 * level);
-                let low_at = setting_float(e, low_setting);
+                let low_at = setting::integer_at(e, low_setting);
                 let low_value = f64::from(e.mem.i32(low_at));
                 let level = e.mem.u32(base + LOCK_LEVEL);
                 let high_setting = e.mem.u32(high_table + 4 * level);
-                let high_at = setting_float(e, high_setting);
+                let high_at = setting::integer_at(e, high_setting);
                 let level = e.mem.u32(base + LOCK_LEVEL);
                 let low_setting = e.mem.u32(low_table + 4 * level);
-                let low_at = setting_float(e, low_setting);
+                let low_at = setting::integer_at(e, low_setting);
                 let range = e.mem.i32(high_at).wrapping_sub(e.mem.i32(low_at));
                 let width = x87_add(x87_mul(f64::from(range), x87_m32(share)), low_value);
                 let width = ftol(e, width);
@@ -1946,7 +1933,7 @@ pub fn lock_pick_menu_create_sweet_spot(e: &mut Engine, this: Ptr) {
             for (width, tile_index) in [(SWEET_SPOT_WIDTH_A, 4u32), (SWEET_SPOT_WIDTH_B, 7)] {
                 let value: u32 = e.global(width);
                 engine_core::typed_call!(crate::magic::FAMILY, 0x0040_6f60, crate::magic::methods::format_string(e, &args![text, INTEGER_FORMAT, value]); words text, INTEGER_FORMAT, value);
-                let shown = e.mem.u32(text.addr());
+                let shown = crate::setting::first_word(e, text.addr());
                 let tile = tile_at(e, base, tile_index);
                 typed_call!(
                     crate::dispatch::FAMILY,
@@ -2160,7 +2147,7 @@ fn render_menu_3d(e: &mut Engine) {
             crate::word_as(1u32)
         )
     );
-    let camera = e.mem.u32(CAMERA);
+    let camera = crate::setting::first_word(e, CAMERA);
     let fov = x87_quiet_bits(e.global::<u32>(RENDER_FOV));
     typed_call!(
         crate::interface::FAMILY,
@@ -2186,7 +2173,8 @@ fn render_menu_3d(e: &mut Engine) {
             e.mem
                 .set_u32(texture.wrapping_add(4), count.wrapping_add(1));
         }
-        typed_call!(crate::scene::FAMILY, 0x004a_0fd0, crate::scene::frame::set_accumulator(e, crate::word_as(culling), crate::word_as(texture)));
+        let pointer = crate::setting::first_word(e, held.addr());
+        typed_call!(crate::scene::FAMILY, 0x004a_0fd0, crate::scene::frame::set_accumulator(e, crate::word_as(culling), crate::word_as(pointer)));
         let source = if camera != 0 {
             camera
         } else {
@@ -2194,7 +2182,8 @@ fn render_menu_3d(e: &mut Engine) {
         };
         let root = typed_call!(crate::multibound::FAMILY, 0x0045_0b80, crate::multibound::getters::shadow_scene_node(e, 1u32));
         engine_core::typed_call!(crate::shader::FAMILY, 0x00b6_bee0, crate::shader::shader_util::accumulate_scene(e, crate::word_as(source), crate::word_as(root), crate::word_as(culling)));
-        typed_call!(crate::draw::FAMILY, 0x00b6_c0d0, crate::draw::drivers::scene_draw(e, crate::word_as(source), crate::word_as(texture)); words source, texture; unused 0u32);
+        let pointer = crate::setting::first_word(e, held.addr());
+        typed_call!(crate::draw::FAMILY, 0x00b6_c0d0, crate::draw::drivers::scene_draw(e, crate::word_as(source), crate::word_as(pointer)); words source, pointer; unused 0u32);
         typed_call!(crate::scene::FAMILY, 0x004a_0fd0, crate::scene::frame::set_accumulator(e, crate::word_as(culling), engine_core::Ptr::new(0)));
         typed_call!(crate::scene::FAMILY, 0x0066_b0d0, crate::scene::helpers::pointer_assign(e, crate::word_as(held), engine_core::Ptr::new(0)));
         engine_core::typed_call!(crate::culling::FAMILY, 0x00c4_f2d0, crate::culling::bscullingprocess::fn_00c4f2d0(e,crate::word_as(culling)));
@@ -2358,8 +2347,8 @@ fn list_step(e: &mut Engine, position: u32) -> u32 {
 fn inside_sweet_spot(e: &mut Engine, base: u32, distance: u32) {
     e.with_stack(4, |e, iterator| {
         let spot = tile_at(e, base, 14);
-        // `00559450` (in place): the list's head.
-        let first = e.mem.u32(spot + 4);
+        // The list's head.
+        let first = setting::first_word(e, spot + 4);
         e.mem.set_u32(iterator.addr(), first);
         let spot = tile_at(e, base, 14);
         let mut best = x87_store32(tile_value(e, spot, 0xfb1));
@@ -3148,7 +3137,7 @@ fn open_lock(e: &mut Engine, base: u32) {
                 }
             }
             if karma {
-                let amount_at = setting_float(e, KARMA_SETTING);
+                let amount_at = setting::float_at(e, KARMA_SETTING);
                 let amount = ftol(e, x87_load32(e.mem.u32(amount_at)));
                 let player = e.global::<u32>(PLAYER);
                 engine_core::typed_call!(
@@ -3233,9 +3222,9 @@ fn idle_bending(e: &mut Engine, idle: &Idle) {
         let per_second: f64 = e.global(TICKS_PER_SECOND);
         let seconds = x87_store32(x87_div(f64::from(idle.ticks), per_second));
         let zero: f64 = e.global(ZERO);
-        let health_at = setting_float(e, HEALTH_SETTING);
+        let health_at = setting::float_at(e, HEALTH_SETTING);
         if x87_load32(e.mem.u32(health_at)) != zero {
-            let health_at = setting_float(e, HEALTH_SETTING);
+            let health_at = setting::float_at(e, HEALTH_SETTING);
             let wear = x87_div(x87_load32(seconds), x87_m32(e.mem.u32(health_at)));
             let health = x87_sub(x87_m32(e.mem.u32(base + PICK_HEALTH)), wear);
             e.mem.set_u32(base + PICK_HEALTH, x87_store32(health));
@@ -3495,7 +3484,7 @@ fn idle_new_pick(e: &mut Engine, idle: &Idle) {
             1u8
         )
     );
-    let scale_at = setting_float(e, SKILL_SCALE_SETTING);
+    let scale_at = setting::float_at(e, SKILL_SCALE_SETTING);
     let health = x87_add(
         x87_mul(
             x87_load32(e.mem.u32(base + LOCKPICK_SKILL_FLOAT)),

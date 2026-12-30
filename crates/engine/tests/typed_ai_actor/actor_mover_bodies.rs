@@ -789,7 +789,6 @@ fn doubles(e: &mut Engine, b: &mut Builder, w: World, cells: [u32; 2], node: u32
 /// The callees the translations call and the typed bodies do in place (see the `//!` header of
 /// `engine_typed::ai::actor_mover`).
 const IN_PLACE: &[u32] = &[
-    0x0055_9450,
     0x008d_8520,
     0x0045_cd60,
     0x0084_e3a0,

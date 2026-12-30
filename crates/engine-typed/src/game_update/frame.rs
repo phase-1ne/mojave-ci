@@ -67,8 +67,8 @@ fn timer_seconds(e: &Engine) -> u32 {
 
 /// The processor count setting's value, read in place each time the exe asks.
 #[inline]
-fn processors(e: &Engine) -> i32 {
-    e.mem.u32(PROCESSORS.wrapping_add(4)) as i32
+fn processors(e: &mut Engine) -> i32 {
+    crate::setting::integer(e, PROCESSORS).cast_signed()
 }
 
 /// A byte flag.
@@ -358,6 +358,8 @@ pub fn update_process_lists(e: &mut Engine, this: u32) {
             0x0043_d410,
             update_data_new(e, data.addr(), scaled, 1, 0)
         );
+        // The exe asks once more, and does the same with either answer.
+        processors(e);
         // `0045a190` reads no word; the record's address is `00c50610`'s.
         let holder = typed_call!(
             crate::cell_refs::FAMILY,

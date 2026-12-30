@@ -25,6 +25,7 @@ use super::{
     form_type, frame, node_is_end, node_item, node_next, readers, ref_3d, CELL_LOADED_DATA, FAMILY,
     REFERENCE_EXTRA_LIST,
 };
+use crate::setting;
 use crate::{
     ai, animation, cell_refs, dispatch, draw, extra_data, forms, multibound, pathing, scene,
 };
@@ -51,7 +52,7 @@ const CELL_INTERIOR_DATA: u32 = 0x28;
 const SLOT_WATER: u32 = 0xc4;
 const SLOT_NODE_UPDATE: u32 = 0xa8;
 const SLOT_EMITTANCE_COLOR: u32 = 0xc0;
-/// The pass count setting the queueing tests (`011c3ea4`: its value at +4, `0043d4d0` in place).
+/// The pass count setting the queueing tests (`011c3ea4`: read through `0043d4d0`).
 const PASS_COUNT_SETTING: u32 = 0x011c_3ea4;
 /// The fade's two factors (their product is the limit) and the frame timer (its seconds at +0xc,
 /// `0084d030` in place).
@@ -187,7 +188,7 @@ fn update_and_queue(e: &mut Engine, node: u32, time: f32, update_flag: u8, with_
                 cell_refs::lighting::update_object_lighting(e, shadow, node, 1)
             );
         }
-        if e.mem.i32(PASS_COUNT_SETTING + 4) > 1 {
+        if setting::integer(e, PASS_COUNT_SETTING).cast_signed() > 1 {
             let queue = typed_call!(ai::FAMILY, 0x0045_37b0, ai::actor_update::current_object(e));
             typed_call!(FAMILY, 0x0087_aad0, queue_update(e, queue, node));
             if update_flag != 0 && e.mem.u8(data + DATA_QUEUE_PENDING) != 0 {
@@ -476,8 +477,8 @@ pub fn cell_update_3d(e: &mut Engine, cell: u32, time: f32, large_only: u8) {
                 e.mem.set_u32(at, x87_store32(value));
             }
             let light = typed_call!(FAMILY, 0x0057_25f0, reference_light(e, reference));
-            if light != 0 && e.mem.u32(light) != 0 {
-                let object = e.mem.u32(light);
+            if light != 0 && crate::setting::first_word(e, light) != 0 {
+                let object = crate::setting::first_word(e, light);
                 typed_call!(FAMILY, 0x004b_c2e0, light_set_color(e, object, color));
             }
         },

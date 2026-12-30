@@ -24,6 +24,7 @@
 //! either precision too.
 
 use super::{actor_ammo, actor_frame, actor_mover, actor_packages, mobile_object, FAMILY};
+use crate::setting;
 use crate::{dispatch, extra_data, forms, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -34,7 +35,7 @@ use engine_core::{args, typed_call, Engine};
 /// The actor's (`MobileObject`'s) process (+0x68) and loaded data (+0x64).
 const PROCESS: u32 = 0x68;
 const LOADED_DATA: u32 = 0x64;
-/// The settings `Actor::Move`'s fall damage reads (their values at +4).
+/// The settings `Actor::Move`'s fall damage reads.
 const FALL_THRESHOLD: u32 = 0x011c_ff94;
 const FALL_MULTIPLIER: u32 = 0x011d_1410;
 const FALL_EXPONENT: u32 = 0x011d_0d20;
@@ -45,11 +46,6 @@ const LEG_DAMAGE_CHANCE: u32 = 0x011d_10c8;
 const ZERO_DOUBLE: u32 = 0x0101_2060;
 const LAND_HEAVY_SOUND: u32 = 0x0108_4dac;
 const LAND_LIGHT_SOUND: u32 = 0x0108_4d98;
-
-/// A setting's value (`00403e20`, `0043d4d0`: the word after the setting's own).
-fn setting(setting: u32) -> u32 {
-    setting.wrapping_add(4)
-}
 
 /// The process of an actor (`008d8520`, its word at +0x68).
 fn process_of(e: &Engine, actor: u32) -> u32 {
@@ -147,7 +143,7 @@ pub fn set_looking(e: &mut Engine, this: Ptr, angle: f32) {
         #[allow(clippy::cast_possible_wrap)]
         let state = state_of(e, object) as i32;
         if (1..=5).contains(&state) {
-            let limit = quiet(e.mem.f32(setting(0x011c_d8cc)));
+            let limit = quiet(f32::from_bits(setting::float_bits(e, 0x011c_d8cc)));
             // `FMUL qword` stored as a float (the translation's double step).
             #[allow(clippy::cast_possible_truncation)]
             {
@@ -358,14 +354,17 @@ pub fn actor_move(e: &mut Engine, this: Ptr, delta: f32, movement: u32, flags: u
             crate::word_as(moved)
         )
     );
-    let threshold = e.mem.f32(setting(FALL_THRESHOLD));
+    let threshold = f32::from_bits(setting::float_bits(e, FALL_THRESHOLD));
     // `fall > threshold`: false when either is not a number.
     if fall.partial_cmp(&threshold) != Some(std::cmp::Ordering::Greater) {
         return moved;
     }
+    // Asked for again (`008a638a`).
+    let threshold = f32::from_bits(setting::float_bits(e, FALL_THRESHOLD));
     let excess = fall - threshold;
-    let multiplier = e.mem.u32(setting(FALL_MULTIPLIER));
-    let exponent = e.mem.f32(setting(FALL_EXPONENT));
+    // The multiplier is read after the power (`FMUL dword [ESI]`, `008a63c2`).
+    let multiplier_at = setting::float_at(e, FALL_MULTIPLIER);
+    let exponent = f32::from_bits(setting::float_bits(e, FALL_EXPONENT));
     let power = f64::from(typed_call!(
         crate::dispatch::FAMILY,
         0x004d_d130,
@@ -378,7 +377,7 @@ pub fn actor_move(e: &mut Engine, this: Ptr, delta: f32, movement: u32, flags: u
     // `004dd150` ends `FSTP float` / `FLD float`: the power is an exact float, and a float times a
     // float stored as a float (`FMUL dword`) is the same at either precision.
     #[allow(clippy::cast_possible_truncation)]
-    let mut damage = (power as f32) * f32::from_bits(multiplier);
+    let mut damage = (power as f32) * e.mem.f32(multiplier_at);
     let base = e.mem.u32(actor.wrapping_add(0x20));
     if base != 0
         && typed_call!(
@@ -451,7 +450,7 @@ fn landing(e: &mut Engine, actor: u32, moved: u32, damage: f32) {
         0x0041_a250,
         extra_data::access::sound_handle_init(e, sound)
     );
-    let name = if damage > e.mem.f32(setting(HEAVY_LANDING)) {
+    let name = if damage > f32::from_bits(setting::float_bits(e, HEAVY_LANDING)) {
         LAND_HEAVY_SOUND
     } else {
         LAND_LIGHT_SOUND
@@ -475,14 +474,14 @@ fn landing(e: &mut Engine, actor: u32, moved: u32, damage: f32) {
         0x008a_6630,
         actor_packages::controller_flag_80(e, Ptr::new(moved))
     );
-    let share = damage * e.mem.f32(setting(LEG_DAMAGE_SHARE));
+    let share = damage * f32::from_bits(setting::float_bits(e, LEG_DAMAGE_SHARE));
     for value in [0x1du32, 0x1e] {
         let roll = typed_call!(
             forms::FAMILY,
             0x0048_7f50,
             forms::leveled_list::random_number(e)
         ) % 100;
-        if roll < e.mem.u32(setting(LEG_DAMAGE_CHANCE)) {
+        if roll < setting::integer(e, LEG_DAMAGE_CHANCE) {
             e.vcall(actor, 0x3ac, &args![value, -share, 0u32]);
         }
     }
@@ -689,7 +688,7 @@ pub fn sit_sleep_state(e: &mut Engine, this: Ptr) -> u32 {
 
 // ---- ActorMover -----------------------------------------------------------------------------
 
-/// `ActorMover`'s state (+0x6c), its path (the word at +0x20, `00559450` in place), and its
+/// `ActorMover`'s state (+0x6c), its path (the word at +0x20, `00559450`), and its
 /// bytes: the path failed (+0x70), the forced move mode (+0x71), waiting for a path (+0x74).
 const MOVER_STATE: u32 = 0x6c;
 const MOVER_PATH: u32 = 0x20;

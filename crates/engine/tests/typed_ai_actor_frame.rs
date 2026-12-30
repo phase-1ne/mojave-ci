@@ -763,18 +763,13 @@ const IN_PLACE: &[u32] = &[
     0x0045_6630,
     0x008d_8520,
     0x0045_cd60,
-    0x0043_d4d0,
-    0x0040_3e20,
-    0x0040_8d60,
     0x0084_d030,
     0x0044_ddc0,
     0x0048_3710,
     0x0088_6b10,
-    0x0052_6100,
     0x004f_8960,
     0x0049_3bb0,
     0x0047_c850,
-    0x0055_9450,
     0x007a_f430,
     0x0041_81e0,
     0x005d_43c0,
@@ -1115,13 +1110,12 @@ fn actor_frame_tests_and_getters() {
     .on_getter(1)
     .run()
     .assert_same();
-    // The two the translations read through `00559450` (in place on the typed side).
+    // The two read through `00559450`.
     Diff::new(entry!(
         0x008d_83e0,
         actor_frame::run_once_package(Ptr<_>) -> u32
     ))
     .common()
-    .ignore_calls(&[0x0055_9450])
     .on_getter(1)
     .run()
     .assert_same();
@@ -1130,7 +1124,6 @@ fn actor_frame_tests_and_getters() {
         actor_frame::process_char_controller(Ptr<_>) -> u32
     ))
     .common()
-    .ignore_calls(&[0x0055_9450])
     .on_getter(1)
     .run()
     .assert_same();

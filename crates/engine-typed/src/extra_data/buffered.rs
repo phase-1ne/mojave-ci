@@ -766,8 +766,8 @@ fn save_payload(e: &mut Engine, buffer: u32, extra: u32, kind: u8, flag: u32) {
         }
         // The actor cause: its handle's object's word at +0x14 (`00825c00`), -1 for none.
         0x60 => {
-            let object = read_word(e, at(0x0c));
-            let value = if object != 0 {
+            let value = if read_word(e, at(0x0c)) != 0 {
+                let object = read_word(e, at(0x0c));
                 word_at(e, object, 0x14)
             } else {
                 u32::MAX

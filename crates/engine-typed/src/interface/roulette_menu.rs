@@ -18,7 +18,6 @@ use engine_core::Ptr;
 /// The addresses this module does in place (their calls are left out of the differential tests).
 pub const IN_PLACE: &[u32] = &[
     0x004b_7210, // the manager singleton
-    0x0055_9450, // the word at +0
     0x0068_15c0, // a word's own address
     0x0072_6070, // the word at +4
     0x0045_cd60, // the manager's word at +0x28
@@ -280,8 +279,8 @@ fn tile(e: &Engine, this: u32, index: u32) -> u32 {
 }
 
 /// The model node (`spModel`).
-fn model(e: &Engine) -> u32 {
-    e.mem.u32(MODEL_NODE)
+fn model(e: &mut Engine) -> u32 {
+    crate::setting::first_word(e, MODEL_NODE)
 }
 
 /// A path from one of the casino's models (`00504e00(index)`, its vtable +0x14).
@@ -988,7 +987,7 @@ pub fn roulette_menu_shift_wheel_texture(e: &mut Engine, this: Ptr, number: u32)
 pub fn roulette_menu_set_tile_text_alpha(e: &mut Engine, _this: Ptr, index: u32, alpha: u32) {
     let menu = roulette_menu(e);
     let parent = tile(e, menu, index);
-    let mut node = e.mem.u32(parent.wrapping_add(4));
+    let mut node = crate::setting::first_word(e, parent.wrapping_add(4));
     let list = tile(e, menu, index).wrapping_add(4);
     while node != 0 && list != 0 {
         let head = e.mem.u32(list).wrapping_add(8);
@@ -1343,7 +1342,7 @@ fn roulette_render_draw(e: &mut Engine) {
             crate::word_as(1u32)
         )
     );
-    let camera = e.mem.u32(CAMERA_NODE);
+    let camera = crate::setting::first_word(e, CAMERA_NODE);
     let value = x87_quiet_bits(e.global::<u32>(CAMERA_VALUE));
     typed_call!(
         super::FAMILY,
@@ -1362,7 +1361,7 @@ fn roulette_render_draw(e: &mut Engine) {
             0x0063_3c90,
             crate::animation::queued::pointer_init(e, local, Ptr::new(target))
         );
-        let pointer = e.mem.u32(local.addr());
+        let pointer = crate::setting::first_word(e, local.addr());
         typed_call!(crate::scene::FAMILY, 0x004a_0fd0, crate::scene::frame::set_accumulator(e, crate::word_as(accumulator), crate::word_as(pointer)));
         let scene = if camera != 0 {
             camera
@@ -1371,7 +1370,7 @@ fn roulette_render_draw(e: &mut Engine) {
         };
         let node = typed_call!(crate::multibound::FAMILY, 0x0045_0b80, crate::multibound::getters::shadow_scene_node(e, 1u32));
         engine_core::typed_call!(crate::shader::FAMILY, 0x00b6_bee0, crate::shader::shader_util::accumulate_scene(e, crate::word_as(scene), crate::word_as(node), crate::word_as(accumulator)));
-        let pointer = e.mem.u32(local.addr());
+        let pointer = crate::setting::first_word(e, local.addr());
         typed_call!(crate::draw::FAMILY, 0x00b6_c0d0, crate::draw::drivers::scene_draw(e, crate::word_as(scene), crate::word_as(pointer)); words scene, pointer; unused 0u32);
         typed_call!(crate::scene::FAMILY, 0x004a_0fd0, crate::scene::frame::set_accumulator(e, crate::word_as(accumulator), engine_core::Ptr::new(0)));
         typed_call!(crate::scene::FAMILY, 0x0066_b0d0, crate::scene::helpers::pointer_assign(e, crate::word_as(local), engine_core::Ptr::new(0)));
@@ -1912,7 +1911,7 @@ fn idle_closing(e: &mut Engine, this: Ptr) {
             let sound = e
                 .call(GET_PICK_UP_SOUND_NAME, &args![player, item, 1u32, 0u32])
                 .u32();
-            let chars = e.mem.u32(text.addr());
+            let chars = crate::setting::first_word(e, text.addr());
             show_message(e, chars, LOST_ICON, sound);
             typed_call!(
                 crate::magic::FAMILY,
@@ -1976,7 +1975,7 @@ fn idle_closing(e: &mut Engine, this: Ptr) {
                     let sound = e
                         .call(GET_PICK_UP_SOUND_NAME, &args![player, item, 1u32, 0u32])
                         .u32();
-                    let chars = e.mem.u32(text.addr());
+                    let chars = crate::setting::first_word(e, text.addr());
                     show_message(e, chars, WON_ICON, sound);
                     typed_call!(
                         crate::magic::FAMILY,
@@ -2852,7 +2851,7 @@ pub fn roulette_menu_prepare_3d_elements(e: &mut Engine, this: Ptr) {
         let table = e.mem.u32(base.wrapping_add(TABLE_GEOMETRY));
         engine_core::typed_call!(crate::nimain::FAMILY, 0x00a6_d2d0, crate::nimain::time_controller::start_animations(e, crate::word_as(table)); registers table);
     }
-    if e.mem.u32(CAMERA_NODE) == 0 {
+    if crate::setting::first_word(e, CAMERA_NODE) == 0 {
         let camera = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::interface::FAMILY, 0x007c_2180, crate::interface::character_menus::create_slot_camera(e, crate::word_as(this)); words this)).u32();
         typed_call!(
             crate::scene::FAMILY,

@@ -737,8 +737,6 @@ fn threat_linear_velocity_all_paths() {
         combat_threat_map::threat_linear_velocity(Ptr<combat_threat_map::CombatThreat>, Ptr) -> Ptr
     ))
     .ctm()
-    // `actor_frame::process_char_controller` (`008d8480`) reads `+0x138` in place on the typed side.
-    .ignore_calls(&[0x0055_9450])
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
         Input::Of(&[0, 1]), // process uses char_controller fast-path 0x008d8480 vs vcall

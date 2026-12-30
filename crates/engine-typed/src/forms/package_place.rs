@@ -54,6 +54,7 @@
 //! reach adjustment's sums and quotient are the exe's x87 maths.
 
 use super::{object, package, FAMILY};
+use crate::setting;
 use crate::{ai_queries, cell_refs, crt, extra_data, interface, pathing};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -251,11 +252,6 @@ fn is_furniture(e: &Engine, reference: u32) -> bool {
 fn is_marker(e: &Engine, reference: u32) -> bool {
     let base = base_form(e, reference);
     base == e.mem.u32(MARKER_FORM_A) || base == e.mem.u32(MARKER_FORM_B)
-}
-
-/// A setting's value word (`0043d4d0`, `00403e20`, `00403df0` on a fixed setting object).
-fn setting(e: &Engine, object: u32) -> u32 {
-    e.mem.u32(at(object, SETTING_VALUE))
 }
 
 fn reference_world(e: &mut Engine, reference: u32) -> u32 {
@@ -888,8 +884,8 @@ fn second_radius(e: &mut Engine, this: u32) -> i32 {
 }
 
 /// The default radius setting.
-fn default_radius(e: &Engine) -> i32 {
-    i32::from_ne_bytes(setting(e, DEFAULT_RADIUS_SETTING).to_ne_bytes())
+fn default_radius(e: &mut Engine) -> i32 {
+    i32::from_ne_bytes(setting::integer(e, DEFAULT_RADIUS_SETTING).to_ne_bytes())
 }
 
 /// The radius the movement tests use for the reference a location stands for, and whether it is
@@ -1378,7 +1374,7 @@ fn actor_at_target(e: &mut Engine, [this, actor, point, gap]: [u32; 4], extra: i
     radius = radius.wrapping_add(extra);
     let height = f32::from_bits(e.mem.u32(at(gap, 8)));
     let flat = typed_call!(pathing::FAMILY, 0x0040_8840, pathing::point::abs(e, height));
-    let tolerance = f32::from_bits(setting(e, HEIGHT_TOLERANCE_SETTING));
+    let tolerance = f32::from_bits(setting::float_bits(e, HEIGHT_TOLERANCE_SETTING));
     if f64::from(tolerance) > f64::from(flat) {
         e.mem.set_f32(at(gap, 8), 0.0);
     }
@@ -1906,9 +1902,9 @@ fn refine_reference(e: &mut Engine, reference: u32) -> u32 {
 /// each with the follow radius setting) with the follow candidate callback and `context`; the
 /// first reference the callback took, read from its global and cleared.
 fn find_close_reference(e: &mut Engine, actor: u32, context: u32) -> u32 {
-    let radius_first = setting(e, FOLLOW_RADIUS_SETTING);
+    let radius_first = setting::float_bits(e, FOLLOW_RADIUS_SETTING);
     let position_first = e.vcall(actor, SLOT_POSITION, &args![]).u32();
-    let radius_second = setting(e, FOLLOW_RADIUS_SETTING);
+    let radius_second = setting::float_bits(e, FOLLOW_RADIUS_SETTING);
     let position_second = e.vcall(actor, SLOT_POSITION, &args![]).u32();
     let cell = parent_cell(e, actor);
     let handler = e.mem.u32(DATA_HANDLER);
@@ -2009,12 +2005,13 @@ pub fn follow_target(e: &mut Engine, this: u32, actor: u32, flag: u8) -> u32 {
                         crate::ai::player_character_p3::fn_00962620(e, crate::word_as(player))
                     ))
                     .i32();
-                    let limit =
-                        i32::from_ne_bytes(setting(e, FOLLOWER_LIMIT_SETTING).to_ne_bytes());
+                    let limit = i32::from_ne_bytes(
+                        setting::integer(e, FOLLOWER_LIMIT_SETTING).to_ne_bytes(),
+                    );
                     if count > limit {
                         let process = process_of(e, actor);
                         e.vcall(process, SLOT_PROCESS_REFUSE, &args![actor, u32::MAX]);
-                        let message = setting(e, MESSAGE_SETTING);
+                        let message = e.mem.u32(at(MESSAGE_SETTING, SETTING_VALUE));
                         e.call(
                             SHOW_MESSAGE,
                             &args![message, 0u32, 0u32, 0u32, MESSAGE_TIME, 0u32],

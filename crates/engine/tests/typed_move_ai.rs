@@ -496,8 +496,8 @@ fn search_travel_wait_failure_and_arrival() {
             e.mem.set_i32(path + 0x18, -1);
             vec![p]
         })
-        // The mover reads the path pointer, node count and path flags in place.
-        .ignore_calls(&[0x005a_4320, 0x0055_9450, 0x0076_b610, 0x006b_05d0])
+        // The mover reads the node count and path flags in place.
+        .ignore_calls(&[0x005a_4320, 0x0076_b610, 0x006b_05d0])
         .run()
         .assert_same();
 }
@@ -686,7 +686,6 @@ fn engage_target_update_states() {
         .family(&engine_typed::magic::MAGIC)
         .family(&engine_typed::pathing::PATHING)
         .family(&scripts::SCRIPTS)
-        .ignore_calls(&[0x0055_9450])
         .inputs(&[
             // eState: 0, 1, 2, 3, 4, 5, 6, 7, 8
             Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8]),
@@ -827,7 +826,7 @@ fn move_update_states() {
         .family(&scene::SCENE)
         .family(&scripts::SCRIPTS)
         .family(&engine_typed::sky::SKY)
-        .ignore_calls(&[0x005a_4320, 0x0055_9450, 0x0076_b610, 0x006b_05d0])
+        .ignore_calls(&[0x005a_4320, 0x0076_b610, 0x006b_05d0])
         .inputs(&[
             // eState: 1 moving, 2 moving using cover, 3 hiding
             Input::Of(&[1, 2, 3]),

@@ -26,8 +26,6 @@ impl Creating for Diff {
             .local_at(FIND, 2, 4)
             .local_at(NAME_CONSTRUCT, 0, 4)
             .local_at(NAME_DESTRUCT, 0, 4)
-            // The trees setting's reader, done in place.
-            .ignore_calls(&[0x0040_8d60])
     }
 }
 

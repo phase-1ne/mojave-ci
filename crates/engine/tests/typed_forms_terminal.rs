@@ -659,7 +659,6 @@ const IN_PLACE: &[u32] = &[
     0x0040_1020, // the memory manager (the reallocation's)
     0x0047_c050, // the component collection's
     0x0044_0e30, // the form type's name
-    0x0040_3e20, // a float setting's value
     0x0040_fbf0, // the queue lock's enter
     0x0040_fba0, // and leave
     0x0093_73f0, // the interface's first-init byte

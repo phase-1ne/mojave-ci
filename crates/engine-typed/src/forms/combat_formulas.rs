@@ -17,9 +17,7 @@
 //! `0084d030`, `008d85e0`, `00923000`, `00950a60`), `__RTDynamicCast` and `_ftol2_sse`. Called by
 //! address: what has no native body and the wrapped family's (`00525980`, `00525a90`,
 //! `004bda70`, `00646d00`). Virtual calls stay
-//! virtual. The one-line bodies are done in place: a float setting's value (`00403e20`, the
-//! setting's +4) and an integer setting's (`0043d4d0`, the same) for the fixed settings, and the
-//! form type (`00401170`, the byte at +4).
+//! virtual. One one-line body is done in place: the form type (`00401170`, the byte at +4).
 //!
 //! **Which thread.** Main, and the AI threads for the combat scores. The float code is the exe's
 //! x87 arithmetic under the running thread's control word ([`x87_add`], [`x87_sub`], [`x87_mul`],
@@ -29,6 +27,7 @@
 //! ([`x87_fistp64_chop`]) or the C runtime's typed `_ftol2_sse`.
 
 use crate::forms::impact_records::random;
+use crate::setting;
 use crate::{ai, crt, draw_f, game_update, pathing};
 use engine_core::x87::{x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_store32, x87_sub};
 use engine_core::{args, typed_call, Engine, Ptr};
@@ -111,11 +110,6 @@ pub(crate) fn load(e: &Engine, addr: u32) -> f64 {
     x87_load32(e.mem.u32(addr))
 }
 
-/// A float in memory as an arithmetic instruction's operand (a signalling NaN still signalling).
-fn operand(e: &Engine, addr: u32) -> f64 {
-    x87_m32(e.mem.u32(addr))
-}
-
 /// `FSTP dword`, then `FLD` of it: the value rounded to a float.
 fn store(value: f64) -> f64 {
     f64::from(f32::from_bits(x87_store32(value)))
@@ -126,24 +120,19 @@ fn store32(value: f64) -> f32 {
     f32::from_bits(x87_store32(value))
 }
 
-/// A fixed float setting's value's address (`00403e20` in place: the setting's +4).
-fn setting_at(setting: u32) -> u32 {
-    at(setting, 4)
+/// A float setting's value, loaded (`FLD dword [EAX]`).
+fn setting(e: &mut Engine, setting: u32) -> f64 {
+    x87_load32(setting::float_bits(e, setting))
 }
 
-/// A fixed float setting's value, loaded (`FLD dword [EAX]`).
-fn setting(e: &Engine, setting: u32) -> f64 {
-    load(e, setting_at(setting))
+/// A float setting's value as an operand (`FMUL dword [EAX]` and the like).
+fn setting_operand(e: &mut Engine, setting: u32) -> f64 {
+    x87_m32(setting::float_bits(e, setting))
 }
 
-/// A fixed float setting's value as an operand (`FMUL dword [EAX]` and the like).
-fn setting_operand(e: &Engine, setting: u32) -> f64 {
-    operand(e, setting_at(setting))
-}
-
-/// A fixed integer setting's value (`0043d4d0` in place: the setting's +4).
-fn integer_setting(e: &Engine, setting: u32) -> i32 {
-    e.mem.i32(setting_at(setting))
+/// An integer setting's value.
+fn integer_setting(e: &mut Engine, setting: u32) -> i32 {
+    setting::integer(e, setting).cast_signed()
 }
 
 fn double(e: &Engine, addr: u32) -> f64 {

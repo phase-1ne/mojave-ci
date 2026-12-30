@@ -514,7 +514,7 @@ pub fn on_npc_activate(e: &mut Engine, a: Command) -> bool {
         let pointer = e.vcall(reference, SLOT_168, &args![]).u32();
         if e.mem.u32(pointer) != 0 {
             let pointer = e.vcall(reference, SLOT_168, &args![]).u32();
-            value = e.mem.u32(pointer);
+            value = crate::setting::first_word(e, pointer);
         }
     }
     if reference != 0 && value == 0 {

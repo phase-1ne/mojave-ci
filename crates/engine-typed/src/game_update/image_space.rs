@@ -233,7 +233,7 @@ pub fn update_image_space(e: &mut Engine, _this: u32, running: u8) {
     let mut counted = 0u32;
     let mut positive = 0u32;
     while node != 0 {
-        let item = e.mem.u32(node);
+        let item = crate::setting::first_word(e, node);
         if item != 0 {
             if e.mem.u8(item.wrapping_add(I_WEATHER)) != 0 {
                 counted += 1;
@@ -383,8 +383,8 @@ pub fn form_instance_apply(e: &mut Engine, this: u32) {
         let transition = e.mem.u32(this.wrapping_add(F_TRANSITION));
         let position = difference_over(now, start, transition);
         if f64::from(f32::from_bits(position)) < e.mem.f64(ONE_DOUBLE) {
-            let target = e.mem.u32(this.wrapping_add(I_TARGET));
-            let last_target = e.mem.u32(this.wrapping_add(F_LAST_TARGET));
+            let target = crate::setting::first_word(e, this.wrapping_add(I_TARGET));
+            let last_target = crate::setting::first_word(e, this.wrapping_add(F_LAST_TARGET));
             let strength = quiet(e.mem.u32(this.wrapping_add(I_STRENGTH)));
             let last_strength = quiet(e.mem.u32(this.wrapping_add(F_LAST_STRENGTH)));
             let modifier = e.mem.u32(this.wrapping_add(F_MODIFIER));
@@ -418,7 +418,7 @@ pub fn form_instance_apply(e: &mut Engine, this: u32) {
             modifier_add_values(e, modifier, start, strength)
         );
     } else {
-        let target = e.mem.u32(this.wrapping_add(I_TARGET));
+        let target = crate::setting::first_word(e, this.wrapping_add(I_TARGET));
         let strength = f32::from_bits(quiet(e.mem.u32(this.wrapping_add(I_STRENGTH))));
         let start = f32::from_bits(quiet(e.mem.u32(this.wrapping_add(I_START))));
         typed_call!(
@@ -445,12 +445,12 @@ fn temp_apply_starts(e: &mut Engine, this: u32) -> bool {
 /// The target's world bound after its slot 0xbc, when the instance has a target (`NiPointer` at
 /// +0x10, read again after the slot).
 fn target_bound(e: &mut Engine, this: u32) -> Option<u32> {
-    let target = e.mem.u32(this.wrapping_add(I_TARGET));
-    if target == 0 {
+    if crate::setting::first_word(e, this.wrapping_add(I_TARGET)) == 0 {
         return None;
     }
+    let target = crate::setting::first_word(e, this.wrapping_add(I_TARGET));
     e.vcall(target, SLOT_TARGET_PREPARE, &args![]);
-    let target = e.mem.u32(this.wrapping_add(I_TARGET));
+    let target = crate::setting::first_word(e, this.wrapping_add(I_TARGET));
     Some(typed_call!(
         leaf::FAMILY,
         0x0043_d450,

@@ -226,10 +226,9 @@ impl Families for Diff {
             .family(&crt::CRT)
             .family(&multibound::MULTIBOUND)
             .family(&leaf::LEAVES)
-            // The typed code reads the settings, interpolates and takes the differences and the squared
-            // length in its own body: the translation's getter (`0043d4d0`), interpolation (`004b3ab0`),
-            // point difference (`00439ef0`) and squared length (`004a7290`) calls are left out.
-            .ignore_calls(&[0x0043_d4d0, 0x004b_3ab0, 0x0043_9ef0, 0x004a_7290])
+            // The typed code interpolates and takes the differences and the squared length in its own
+            // body: the translation's interpolation (`004b3ab0`), point difference (`00439ef0`) and squared length (`004a7290`) calls are left out.
+            .ignore_calls(&[0x004b_3ab0, 0x0043_9ef0, 0x004a_7290])
             .float_ulps(ULPS)
     }
 }

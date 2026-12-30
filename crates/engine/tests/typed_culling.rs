@@ -4078,13 +4078,7 @@ fn scene_graph_game_far_distance() {
         culling::scene_graph::game_far_distance(Ptr<_>) -> f32
     ))
     .scene_graph()
-    .ignore_calls(&[
-        0x004f_d3e0,
-        0x0045_4b70,
-        0x005f_36f0,
-        0x008d_8520,
-        0x0040_3e20,
-    ])
+    .ignore_calls(&[0x004f_d3e0, 0x0045_4b70, 0x005f_36f0, 0x008d_8520])
     .inputs(&[
         Input::Flag,
         Input::Of(&[0, 1, 2, 3]),

@@ -397,9 +397,8 @@ pub fn fn_0071d380(e: &mut Engine, this: Ptr<MenuConsole>, delta: i32) {
     if target > count {
         target = count;
     }
-    let visible = setting_int(e, CONSOLE_VISIBLE_LINES);
-    if target - visible <= 0 {
-        target = visible;
+    if target - setting_int(e, CONSOLE_VISIBLE_LINES) <= 0 {
+        target = setting_int(e, CONSOLE_VISIBLE_LINES);
     }
     if target > count {
         target = count;

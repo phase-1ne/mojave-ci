@@ -15991,7 +15991,7 @@ fn item_mod_menu_do_enter_diff() {
     .in_arena_unignored(&[Arg::Object, Arg::RepairOrModId, Arg::Word], CALLEES, &[])
     // Both sides call the Pip-Boy getter (00704370). Only skip the inline setting,
     // singleton and list node helpers here.
-    .ignore_calls(&[0x0040_3e20, 0x004b_7210, 0x0068_15c0, 0x0072_6070])
+    .ignore_calls(&[0x004b_7210, 0x0068_15c0, 0x0072_6070])
     .max_cases(32)
     .run()
     .assert_same();
