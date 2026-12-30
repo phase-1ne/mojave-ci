@@ -471,7 +471,6 @@ impl Common for Diff {
         self.family(&culling::CULLING)
             .family(&leaf::LEAVES)
             .family(&dispatch::DISPATCH)
-            .translation_calls_plainly(&[0x0040_19d0])
             .max_calls(MAX_CALLS)
             .float_sweep(FLOAT_SWEEP)
     }

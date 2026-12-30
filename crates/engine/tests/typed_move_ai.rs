@@ -526,7 +526,7 @@ fn ranged_update() {
         .family(&scene::SCENE)
         .family(&scripts::SCRIPTS)
         .family(&engine_typed::sky::SKY)
-        .ignore_calls(&[0x0040_19d0, 0x00ec_6054, 0x00ed_27c5, 0x00ec_605d])
+        .ignore_calls(&[0x00ec_6054, 0x00ed_27c5, 0x00ec_605d])
         .inputs(&[
             // the combat state's cooldown test (`0097ee90`) fails (0) or passes (1)
             Input::Flag,

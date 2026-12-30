@@ -1023,7 +1023,6 @@ fn probe_movement() {
         .family(&engine_typed::forms::FORMS)
         .family(&engine_typed::draw_f::DRAW_F)
         .family_with_doubles(&engine_typed::pathing::PATHING)
-        .translation_calls_plainly(&[0x0040_19d0])
         .family(&engine_typed::dispatch::DISPATCH)
         .inputs(&[
             Input::Of(&[0, 1, 2, 3, 4]),

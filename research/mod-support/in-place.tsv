@@ -1754,7 +1754,6 @@ typed_dispatch	00a5a170	00dc9e60	1	push_local_properties	return_constant_9	Obser
 typed_dispatch	00a5a170	00e09620	1	push_local_properties	hkpmoppdefaultassembler_return_constant	Observed before the first full joint check
 typed_dispatch	00a5a170	00e9e670	2	push_local_properties	type_id	Observed before the first full joint check
 typed_dispatch	00a74e10	00a69990	6	frustum_planes_set	plane_through	Observed before the first full joint check
-typed_distant_terrain	004019b0	00ec6054	1	root	sqrt	Observed before the first full joint check
 typed_distant_terrain	0042f5d0	00401020	1	reallocate	memory_manager	Observed before the first full joint check
 typed_distant_terrain	00484e60	00460140	1	get_file	at_10	Observed before the first full joint check
 typed_distant_terrain	00485b60	00464df0	1	packed_id	tesdatahandler_member_address_at_3ec	Observed before the first full joint check
@@ -1762,7 +1761,6 @@ typed_distant_terrain	00a74e10	00a69990	6	frustum_planes_set	plane_through	Obser
 typed_env	00544c30	005445d0	1	cell_grid_x	cell_exterior_data	Observed per invocation in the first recording
 typed_env	00544c60	005445d0	1	cell_grid_y	cell_exterior_data	Observed per invocation in the first recording
 typed_env	00719b20	009a3830	2	array_find	words_equal	Observed per invocation in the first recording
-typed_explored	004019b0	00ec6054	1	root	sqrt	Observed per invocation in the first recording
 typed_explored	00418a80	0040fe80	1	is_ghost	has_extra_type	Observed per invocation in the first recording
 typed_explored	00418ab0	0040fe80	2	worn	has_extra_type	Observed per invocation in the first recording
 typed_explored	00439940	00416870	24	multi_bound_marker_data_intersects_cell	point3_new	Observed per invocation in the first recording
@@ -2167,7 +2165,6 @@ typed_facegen_vectors	0065f430	0065f400	1	tidy	destroy_b	Observed before the fir
 typed_fade	00b4e490	00404010	1	on_visible	float_max	Observed before the first full joint check
 typed_fade	00b4e490	0040ebd0	2	on_visible	float_min	Observed before the first full joint check
 typed_fade	00b4e490	00ec6040	1	on_visible	ci_sqrt	Observed before the first full joint check
-typed_forms	004019b0	00ec6054	1	root	sqrt	Observed before the first full joint check
 typed_forms	0040e6c0	00401500	2	save	read_byte_order_flag	Observed before the first full joint check
 typed_forms	0040e780	00401680	1	load	tes_file_get_b_must_endian_convert	Observed before the first full joint check
 typed_forms	0040e9f0	00401170	1	global_of_owner	byte_at_4	Observed before the first full joint check
@@ -5072,7 +5069,6 @@ typed_magic	007df1d0	00825c00	1	fn_007df1d0	word_at_14	Observed before the first
 typed_magic	007e06b0	00559450	1	fn_007e06b0	word_at_0	Observed before the first full joint check
 typed_magic	007e06b0	0070ed80	1	fn_007e06b0	has_active_object_flag	Observed before the first full joint check
 typed_main	00877720	007fdf30	1	controls	controls_get_instance	Observed before the first full joint check
-typed_move_ai	004019b0	00ec6054	1	root	sqrt	Observed before the first full joint check
 typed_move_ai	009d6ca0	00559450	1	update	word_at_0	Observed before the first full joint check
 typed_move_ai	009dc530	006b05d0	1	path_is_usable	byte_at_40	Observed before the first full joint check
 typed_move_ai	009dc530	0076b610	1	path_is_usable	word_8_is_zero	Observed before the first full joint check
@@ -5095,7 +5091,6 @@ typed_particles	00c1eb20	00ec6040	1	face_emit	ci_sqrt	Observed before the first 
 typed_particles	00c207a0	00ec6040	1	rotation_initialize	ci_sqrt	Observed before the first full joint check
 typed_particles	00c2df20	00ec6040	1	bound_update	ci_sqrt	Observed before the first full joint check
 typed_particles	00c2e670	00ec6040	6	bomb	ci_sqrt	Observed before the first full joint check
-typed_pathing	004019b0	00ec6054	1	root	sqrt	Observed before the first full joint check
 typed_pathing	0042fb00	0042fd70	1	navmesh_ptr_null	navmesh_ptr_set	Observed before the first full joint check
 typed_pathing	0054db50	009604f0	1	door_references	playercharacter_member_address_at_ac	Observed before the first full joint check
 typed_pathing	0054dc00	009604f0	1	door_references_near	playercharacter_member_address_at_ac	Observed before the first full joint check
@@ -5135,7 +5130,6 @@ typed_process	00976680	005d43c0	11	reference_destructed	tesscriptfunctions_membe
 typed_process	00976680	006815c0	5	reference_destructed	same_word	Observed before the first full joint check
 typed_process	00976680	00726070	3	reference_destructed	word_at_4	Observed before the first full joint check
 typed_process	00976680	008256d0	3	reference_destructed	both_words_zero	Observed before the first full joint check
-typed_render	004019b0	00ec6054	1	root	sqrt	Observed before the first full joint check
 typed_save	0042f5d0	00401020	1	reallocate	memory_manager	Observed before the first full joint check
 typed_save	0042fb60	00ec7230	1	move_words	memmove	Observed before the first full joint check
 typed_save	00544c30	005445d0	1	cell_grid_x	cell_exterior_data	Observed before the first full joint check
@@ -5415,7 +5409,6 @@ typed_speedtree_treeengine	00b2fb30	00b17f50	1	set_num_lod_levels	tidy_words	Obs
 typed_speedtree_treeengine	00b2fb30	00b33bd0	1	set_num_lod_levels	short_vectors_insert_n	Observed before the first full joint check
 typed_speedtree_treeengine	00b2fb30	00b34450	1	set_num_lod_levels	word_vectors_insert_n	Observed before the first full joint check
 typed_speedtree_treeengine	00b2fb30	00b34d90	1	set_num_lod_levels	short_vector_tidy	Observed before the first full joint check
-typed_trees	004019b0	00ec6054	1	root	sqrt	Observed before the first full joint check
 typed_trees	0041b9a0	00559450	1	havok_world	word_at_0	Observed before the first full joint check
 typed_trees	0041bb10	00559450	1	cell_mopp	word_at_0	Observed before the first full joint check
 typed_trees	00437c10	006815c0	2	extradataobjects_construct_2	same_word	Observed before the first full joint check

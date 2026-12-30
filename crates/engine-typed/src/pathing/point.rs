@@ -205,12 +205,15 @@ pub fn abs(e: &mut Engine, value: f32) -> f32 {
 // Typed from 004579e0
 /// A float's square root (`cdecl(value)`), through `004019b0`.
 pub fn root_of(e: &mut Engine, value: f32) -> f32 {
+    let value = engine_core::x87::x87_quiet(value);
     typed_call!(FAMILY, 0x0040_19b0, root(e, value))
 }
 
 // Typed from 004019b0
-/// A float's square root (`cdecl(value)`), through `004019d0`.
+/// A float's square root (`cdecl(value)`), through `004019d0`. The exe's `FLD`/`FSTP` of the word it
+/// passes on quiets a signalling NaN.
 pub fn root(e: &mut Engine, value: f32) -> f32 {
+    let value = engine_core::x87::x87_quiet(value);
     typed_call!(FAMILY, 0x0040_19d0, root_rounded(e, value))
 }
 

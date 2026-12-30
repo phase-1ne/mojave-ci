@@ -397,7 +397,7 @@ fn build_corridor_fixture(e: &mut Engine, this: u32) {
 
 fn with_all_smoother_families(d: Diff) -> Diff {
     d.control_words(ROUNDING_BY_THREAD)
-        .translation_calls_plainly(&[0x0040_19d0, 0x006e_8f80])
+        .translation_calls_plainly(&[0x006e_8f80])
         // The CRT square root performs the finite load and root in place.
         .ignore_calls(&[0x00ed_27c5, 0x00ec_605d])
         .family(&engine_typed::crt::CRT)

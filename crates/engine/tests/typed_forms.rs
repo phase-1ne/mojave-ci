@@ -7065,9 +7065,7 @@ impl ObCases for Diff {
     /// The square root's chain: the translation of `004019b0` calls `004019d0` plainly, and the
     /// pathing family's root does the C runtime's `sqrt` (`00ec6054`) in place.
     fn ob_root(self) -> Diff {
-        ob_cases(self)
-            .translation_calls_plainly(&[0x0040_19d0])
-            .ignore_calls(&[0x00ec_6054])
+        ob_cases(self).ignore_calls(&[0x00ec_6054])
     }
 }
 
@@ -12350,7 +12348,6 @@ impl PlCases for Diff {
     fn pl(self) -> Diff {
         self.pf_reads(&[0x0041_ca90, 0x0055_b980])
             .family(&PATHING)
-            .translation_calls_plainly(&[0x0040_19d0])
             .ignore_calls(&[0x00ec_6054])
             .family_with_doubles(&CELL_REFS)
             .ignore_calls(PL_IN_PLACE)

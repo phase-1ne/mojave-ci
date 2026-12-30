@@ -40,7 +40,6 @@ use engine_typed::geometry::{test_objects, GEOMETRY};
 fn check(diff: Diff) -> Diff {
     diff.control_words(super::ROUNDING_BY_THREAD)
         .family(&leaf::LEAVES)
-        .translation_calls_plainly(&[0x0040_19d0])
         .ignore_calls(&[0x00ed_27c5, 0x00ec_605d])
         .family_with_doubles(&GEOMETRY)
         .family_with_doubles(&engine_typed::cell_refs::CELL_REFS)

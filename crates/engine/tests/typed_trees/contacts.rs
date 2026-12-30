@@ -565,7 +565,7 @@ const UPDATE_IN_PLACE: &[u32] = &[
 ];
 /// What the translations of its callees run without a call: the lock around the read of a phantom's
 /// collidable, and the square root under a point's length.
-const UPDATE_PLAIN: &[u32] = &[0x0043_b5b0, 0x0043_b5f0, 0x0043_b5d0, 0x0040_19d0];
+const UPDATE_PLAIN: &[u32] = &[0x0043_b5b0, 0x0043_b5f0, 0x0043_b5d0];
 
 trait Updates {
     /// What the comparisons of `UpdateBSTreeNode` have in common.

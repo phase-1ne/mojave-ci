@@ -1060,7 +1060,6 @@ fn facegen_small_helpers_and_bound_computation() {
     .family(&CRT)
     .family_with_doubles(&CELL_REFS)
     .control_words(ROUNDING_BY_THREAD)
-    .translation_calls_plainly(&[0x0040_19d0])
     // As in typed_crt::sqrt_root, finite nonnegative roots run in place.
     // Compare the sqrt call and radius, omitting only the two internal CRT steps.
     .ignore_calls(&[0x00ed_27c5, 0x00ec_605d])

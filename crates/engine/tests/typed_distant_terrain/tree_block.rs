@@ -1846,7 +1846,6 @@ fn tree_io_diff(diff: Diff) -> Diff {
 
 fn billboards_fixture(diff: Diff, append: bool, seen: Rc<Cell<u32>>) -> Diff {
     tree_io_diff(diff)
-        .translation_calls_plainly(&[0x0040_19d0])
         .ignore_calls(&[0x00ec_6054])
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(move |e, case| {
@@ -2046,7 +2045,6 @@ fn reads_zero_one_or_several_tree_types_and_builds_their_data() {
     let seen = (completed.clone(), built.clone());
     Diff::new(entry!(0x006f_8f80, tree_block::read_tree_types(u32)))
         .with_fixture(tree_reader_diff)
-        .translation_calls_plainly(&[0x0040_19d0])
         .ignore_calls(&[0x00ec_6054])
         .inputs(&[Input::Of(&[0, 1, 2, 4])])
         .setup(move |e, case| {
@@ -2278,7 +2276,6 @@ fn allocates_static_data_with_world_specific_atlas_and_optional_type_file() {
         .with_fixture(tree_reader_diff)
         .family(&engine_typed::sky::SKY)
         .family(&game_update::GAME_UPDATE)
-        .translation_calls_plainly(&[0x0040_19d0])
         .ignore_calls(&[0x00ec_6054])
         .inputs(&[
             Input::Flag,
@@ -2525,7 +2522,6 @@ fn bound_diff(diff: Diff) -> Diff {
     tree_io_diff(diff)
         .family(&culling::CULLING)
         .family(&scripts::SCRIPTS)
-        .translation_calls_plainly(&[0x0040_19d0])
         .ignore_calls(&[0x00ec_6054])
         .local_at(0x0062_40d0, 0, 16)
         .local_at(0x0068_15c0, 0, 16)
