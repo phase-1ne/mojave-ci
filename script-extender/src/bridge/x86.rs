@@ -134,7 +134,9 @@ pub struct State {
     dll_top: u32,
     modules: usize,
     tls: Vec<(u32, Vec<u8>, u32)>,
-    convs: HashMap<u32, Conv>,
+    /// By address and the number of words the engine gave: where the code leaves `this` open, that
+    /// number decides.
+    convs: HashMap<(u32, Option<u32>), Conv>,
     /// Game functions registered to run as x86, each with the engine's own version, and the ones
     /// only x86 code runs as x86.
     routed: HashMap<u32, Option<Displaced>>,
@@ -906,15 +908,14 @@ fn m_len(i: &str, reg: &str) -> usize {
 impl State {
     /// How the function at `at` takes its words; `given`: how many the engine gave it.
     fn conv(&mut self, e: &Engine, at: u32, given: Option<u32>) -> Conv {
-        let known = self.convs.get(&at).or_else(|| fixed().rows.get(&at));
-        if let Some(&c) = known {
+        let f = fixed();
+        let asked = (at, given);
+        let known = f.rows.get(&at).or_else(|| f.kept.get(&asked));
+        if let Some(&c) = known.or_else(|| self.convs.get(&asked)) {
             return c;
         }
-        let c = match fixed().kept.get(&(at, given)) {
-            Some(&c) => c,
-            None => self.conv_new(e, at, given),
-        };
-        self.convs.insert(at, c);
+        let c = self.conv_new(e, at, given);
+        self.convs.insert(asked, c);
         c
     }
     fn conv_new(&mut self, e: &Engine, at: u32, given: Option<u32>) -> Conv {
