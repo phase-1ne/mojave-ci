@@ -1364,8 +1364,11 @@ fn entry_new(e: &mut Engine, at: u32, n: u32) -> &'static Entry {
             edx: false,
         }
     };
-    let leaf = quick == 0 && !r && jit::is_leaf(at, false);
-    let fp = !leaf && quick == 0 && !r && jit::is_leaf(at, true);
+    let leaf = quick == 0 && !r && jit::is_leaf(at, true);
+    // A hook without the FPU can be taken back before the call arrives, and what it replaced may
+    // answer with a number.
+    let number = k.float != Some(false) && s.routed.contains_key(&at);
+    let fp = leaf && (number || !jit::is_leaf(at, false));
     let f = fixed();
     let index = unsafe { &*f.index.add(at as usize) };
     let first = index.load(Relaxed);
@@ -1376,7 +1379,7 @@ fn entry_new(e: &mut Engine, at: u32, n: u32) -> &'static Entry {
         off,
         k,
         quick,
-        leaf: leaf || fp,
+        leaf,
         fp,
         raw: r,
         row: owner(at),
@@ -1448,6 +1451,10 @@ pub fn entry_any(e: &mut Engine, words: &[u32]) -> Ret {
     if counts::on() {
         counts::add(e.thread_index(), x.row, Work::Calls, 1);
     }
+    enter(e, at, words, x)
+}
+#[inline(always)]
+fn enter(e: &mut Engine, at: u32, words: &[u32], x: &Entry) -> Ret {
     match x.quick {
         0 => {}
         1 => {
@@ -1561,6 +1568,9 @@ pub fn entry_any(e: &mut Engine, words: &[u32]) -> Ret {
             if x.fp {
                 let r = jit::leaf_fp(TEBS + 0x2000 * t as u32, at, sp, ecx, edx);
                 (c.esp, c.engine) = old;
+                if c.thrown != 0 {
+                    rethrow(c);
+                }
                 return Ret {
                     eax: r as u32,
                     edx: (r >> 32) as u32,
@@ -1569,6 +1579,9 @@ pub fn entry_any(e: &mut Engine, words: &[u32]) -> Ret {
             }
             let r = jit::leaf(TEBS + 0x2000 * t as u32, at, sp, ecx, edx);
             (c.esp, c.engine) = old;
+            if c.thrown != 0 {
+                rethrow(c);
+            }
             return Ret {
                 eax: r as u32,
                 edx: (r >> 32) as u32,
@@ -1591,6 +1604,20 @@ fn slot(e: &Engine) -> usize {
     let k = e.thread_index();
     assert!((k as u32) < THREADS, "a stack for thread {k}");
     k
+}
+/// [`entry_any`], with `between` after it has looked at the function and before it calls it: what
+/// another thread may do there.
+#[cfg(test)]
+pub fn entry_with(
+    e: &mut Engine,
+    at: u32,
+    words: &[u32],
+    between: impl FnOnce(&mut Engine),
+) -> Ret {
+    take_patches(e);
+    let x = entry(e, at, words.len() as u32);
+    between(e);
+    enter(e, at, words, x)
 }
 /// Runs x86 code at `at` until it returns.
 pub fn run(e: &mut Engine, at: u32, args: &[u32], ecx: u32, edx: u32) -> Result<Ret, String> {
@@ -1653,10 +1680,7 @@ pub fn run(e: &mut Engine, at: u32, args: &[u32], ecx: u32, edx: u32) -> Result<
     x.engine = old_e;
     if threw {
         e.mem.set_u32(fs, seh);
-        let b = unsafe {
-            Box::from_raw(std::mem::take(&mut x.thrown) as *mut Box<dyn std::any::Any + Send>)
-        };
-        std::panic::resume_unwind(*b);
+        rethrow(x);
     }
     if e.mem.u32(fs) != seh {
         note(format!("{}: left its exception frame", place(at)));
@@ -1843,6 +1867,13 @@ fn cross_engine(e: &mut Engine, x: &mut Ctx, s: &Site) -> bool {
         x.st0 = r.st0;
     }
     float
+}
+/// Goes on with what [`threw`] kept.
+#[cold]
+#[inline(never)]
+fn rethrow(x: &mut Ctx) -> ! {
+    let b = std::mem::take(&mut x.thrown) as *mut Box<dyn std::any::Any + Send>;
+    std::panic::resume_unwind(*unsafe { Box::from_raw(b) })
 }
 /// Nothing stands at `eip` yet: a translation or a crossing is put there.
 pub unsafe extern "sysv64" fn miss(x: *mut Ctx) -> u32 {

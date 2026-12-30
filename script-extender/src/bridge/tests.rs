@@ -92,6 +92,9 @@ fn made_code() -> Vec<u8> {
     }
     let i = (ITSELF - x86::TEXT.start) as usize;
     code[i..i + ITSELF_CODE.len()].copy_from_slice(&ITSELF_CODE);
+    // `fld1; ret`
+    let i = (NUMBER_LEAF - x86::TEXT.start) as usize;
+    code[i..i + 3].copy_from_slice(&[0xd9, 0xe8, 0xc3]);
     // The original's own bytes: `jmp [00fdf02c]`.
     let i = (x86::DIRECT_INPUT_THUNK - x86::TEXT.start) as usize;
     code[i..i + 6].copy_from_slice(&[0xff, 0x25, 0x2c, 0xf0, 0xfd, 0]);
@@ -327,6 +330,7 @@ fn the_mods_code_runs_on_several_threads_at_once() {
     let numbers = catch_unwind(AssertUnwindSafe(|| numbers_reach_the_x86_code(e)));
     let files = catch_unwind(AssertUnwindSafe(|| a_dll_sees_the_files_of_this_run(e)));
     assert!(numbers.is_ok() && files.is_ok(), "see above");
+    a_leaf_taken_back_on_the_way_answers_whole(e);
     a_mapping_leaves_the_file_where_it_stands(e);
     // The keys are the engine's to answer: Tab, left Ctrl, S and either Shift, by virtual key and
     // scan code. What the game polled, which a DLL may have changed, is not asked.
@@ -1509,6 +1513,64 @@ fn numbers_reach_the_x86_code(e: &mut Engine) {
         }
     }
     assert!(wrong.is_empty(), "wrong numbers:\n{}", wrong.join("\n"));
+}
+
+fn stop(_: &mut Engine, _: &[u32]) -> Ret {
+    std::panic::resume_unwind(Box::new("a stop"))
+}
+/// A function that answers with a number and calls nothing.
+const NUMBER_LEAF: u32 = 0x0040_19b0;
+fn answer_all(_: &mut Engine, _: &[u32]) -> Ret {
+    Ret {
+        eax: 3,
+        edx: 4,
+        st0: 2.5,
+    }
+}
+/// The engine is about to call a hook that calls nothing, and another thread takes the hook back.
+/// The call reaches the engine's function, or the original code where that calls nothing: its
+/// number must arrive and leave the FPU's stack as it was, more often than that has places, and a
+/// stop in the engine's function must not pass for an answer.
+fn a_leaf_taken_back_on_the_way_answers_whole(e: &mut Engine) {
+    let call = |e: &mut Engine, at: u32, hook: &[u8; 6], back: bool| {
+        let code: Vec<u8> = (0..6).map(|i| e.mem.u8(at + i)).collect();
+        e.mem.write(at, hook);
+        let r = x86::entry_with(e, at, &[0; 4], |e| {
+            if back {
+                e.mem.write(at, &code);
+                x86::take_patches(e);
+            }
+        });
+        e.mem.write(at, &code);
+        x86::take_patches(e);
+        r
+    };
+    let crossing = 0x008b_ebb0;
+    // `mov eax, 7; ret` and `fld1; fchs; ret`: without the FPU and with it.
+    for (hook, own) in [
+        ([0xb8, 7, 0, 0, 0, 0xc3], 0.0),
+        ([0xd9, 0xe8, 0xd9, 0xe0, 0xc3, 0xcc], -1.0),
+    ] {
+        for (at, number) in [(crossing, 2.5), (NUMBER_LEAF, 1.0)] {
+            x86::register(e, at, answer_all);
+            assert_eq!(call(e, at, &hook, false).st0, own, "the hook {hook:02x?}");
+            for _ in 0..9 {
+                let r = call(e, at, &hook, true);
+                assert_eq!(r.st0, number, "{at:08x} after {hook:02x?}");
+                assert!(
+                    at != crossing || (r.eax, r.edx) == (3, 4),
+                    "the other words"
+                );
+            }
+        }
+        // The second one answers without a number.
+        for at in [crossing, METHODS[2].0] {
+            x86::register(e, at, stop);
+            let stopped = catch_unwind(AssertUnwindSafe(|| call(e, at, &hook, true)));
+            let why = stopped.err().expect("the stop comes through");
+            assert_eq!(why.downcast_ref(), Some(&"a stop"));
+        }
+    }
 }
 
 /// What the game or a DLL writes in a run stays in the engine's memory: whoever asks for it by its
