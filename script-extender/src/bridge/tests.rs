@@ -174,6 +174,10 @@ const FIRSTS: u32 = WORDS + 0x100;
 const LIST: u32 = WORDS + 0x140;
 const SHARED: u32 = WORDS + 0x180;
 const SHARED_BY: u32 = WORDS + 0x1c0;
+const SET_UP: u32 = WORDS + 0x200;
+const SET_UPS: u32 = WORDS + 0x240;
+/// Two words for each thread.
+const ANSWERS: u32 = WORDS + 0x280;
 
 /// What thread `n` last wrote into its changed function.
 static WROTE: [AtomicU32; THREADS as usize] = [const { AtomicU32::new(0) }; THREADS as usize];
@@ -216,6 +220,20 @@ fn worker(e: &mut Engine, _: &[u32]) -> Ret {
     .map(nt);
     run(e, nt("InitOnceExecuteOnce"), &[FIRST, ONCE, FIRSTS, 0]);
     assert_eq!(e.mem.u32(FIRSTS), 1, "whoever comes back finds it done");
+    // The same in two calls. The first set-up fails, so one of those who wait gets a second go.
+    let (mine, word) = (ANSWERS + 8 * n, ANSWERS + 8 * n + 4);
+    let begin = nt("InitOnceBeginInitialize");
+    while {
+        assert_eq!(run(e, begin, &[SET_UP, 0, mine, word]), 1);
+        e.mem.u32(mine) != 0
+    } {
+        let goes = e.mem.u32(SET_UPS) + 1;
+        std::thread::yield_now();
+        e.mem.set_u32(SET_UPS, goes);
+        let how = if goes == 1 { [4, 0] } else { [0, 0x1230] };
+        assert_eq!(run(e, nt("InitOnceComplete"), &[SET_UP, how[0], how[1]]), 1);
+    }
+    assert_eq!([word, SET_UPS].map(|at| e.mem.u32(at)), [0x1230, 2]);
     let push = nt("InterlockedPushEntrySList");
     for k in 0..TURNS {
         run(e, add, &[COUNT]);
@@ -323,6 +341,7 @@ fn the_mods_code_runs_on_several_threads_at_once() {
     a_search_for_memory_below_the_game_finds_it(e, helper);
     released_memory_is_given_again(e);
     code_changed_before_a_flush_runs_as_it_is(e);
+    one_time_set_up_answers_as_documented(e);
     a_path_that_is_full_comes_back(e);
     a_call_that_is_not_provided_fails_as_documented(e, helper);
     a_thread_ends_itself(e, &imports);
@@ -1212,6 +1231,95 @@ fn code_changed_before_a_flush_runs_as_it_is(e: &mut Engine) {
         let got = [value, value + 4].map(|at| e.mem.u32(at));
         assert_eq!(got, want, "from {at:08x}");
     }
+}
+
+/// What one thread sees of `InitOnceBeginInitialize`, `InitOnceComplete` and their relatives.
+fn one_time_set_up_answers_as_documented(e: &mut Engine) {
+    let [check, several, failed] = [1, 2, 4];
+    let [not_yet, wrong] = [31, 87];
+    let [once, mine, word] = [0, 4, 8].map(|o| INPUT_WORDS + 0x200 + o);
+    // Success, whether the set-up is the caller's, and the word kept; or the error.
+    let begin = |e: &mut Engine, how: u32| {
+        e.mem.write(mine, &[0xff; 8]);
+        match run(e, nt("InitOnceBeginInitialize"), &[once, how, mine, word]) {
+            0 => Err(run(e, nt("GetLastError"), &[])),
+            _ => Ok((e.mem.u32(mine), e.mem.u32(word))),
+        }
+    };
+    let complete = |e: &mut Engine, how: u32, kept: u32| match run(
+        e,
+        nt("InitOnceComplete"),
+        &[once, how, kept],
+    ) {
+        0 => Err(run(e, nt("GetLastError"), &[])),
+        _ => Ok(()),
+    };
+    let none = u32::MAX;
+    // One at a time.
+    run(e, nt("InitOnceInitialize"), &[once]);
+    assert_eq!(complete(e, 0, 0), Err(not_yet), "nobody has begun");
+    assert_eq!(begin(e, check), Err(not_yet));
+    assert_eq!(begin(e, check | several), Err(wrong));
+    assert_eq!(begin(e, 8), Err(wrong));
+    assert_eq!(begin(e, 0), Ok((1, none)));
+    assert_eq!(begin(e, check), Err(not_yet));
+    assert_eq!(begin(e, several), Err(wrong), "begun the other way");
+    assert_eq!(complete(e, several, 0), Err(wrong), "begun the other way");
+    assert_eq!(
+        complete(e, 0, 0x1233),
+        Err(wrong),
+        "a word with its low bits set"
+    );
+    assert_eq!(
+        complete(e, failed, 0x1230),
+        Err(wrong),
+        "a word of no set-up"
+    );
+    assert_eq!(complete(e, failed, 0), Ok(()));
+    assert_eq!(begin(e, 0), Ok((1, none)), "after a failure anew");
+    assert_eq!(complete(e, 0, 0x1230), Ok(()));
+    for how in [0, check, several] {
+        assert_eq!(begin(e, how), Ok((0, 0x1230)), "done");
+    }
+    assert_eq!(complete(e, 0, 0), Err(not_yet), "done before");
+    // Several at a time: the first to finish counts.
+    run(e, nt("InitOnceInitialize"), &[once]);
+    assert_eq!(begin(e, several), Ok((1, none)));
+    assert_eq!(begin(e, several), Ok((1, none)));
+    assert_eq!(begin(e, 0), Err(wrong), "begun the other way");
+    assert_eq!(complete(e, several | failed, 0), Err(wrong));
+    assert_eq!(complete(e, several, 0x4560), Ok(()));
+    assert_eq!(complete(e, several, 0x7890), Err(not_yet), "too late");
+    assert_eq!(begin(e, several), Ok((0, 0x4560)));
+    // In one call, by `mov eax, [esp+12]; mov dword ptr [eax], 0x1230; mov eax, 1; ret 12`, and one
+    // that gives a word with its low bits set.
+    let [set_up, odd] = [(0x6400, 0x30), (0x6420, 0x33)].map(|(at, low)| {
+        let code = [0x8b, 0x44, 0x24, 12, 0xc7, 0, low, 0x12, 0, 0];
+        e.mem.write(INPUT_CODE + at, &code);
+        e.mem
+            .write(INPUT_CODE + at + 10, &[0xb8, 1, 0, 0, 0, 0xc2, 12, 0]);
+        INPUT_CODE + at
+    });
+    let execute = |e: &mut Engine, f: u32, to: u32| {
+        e.mem.set_u32(word, none);
+        let done = run(e, nt("InitOnceExecuteOnce"), &[once, f, 0, to]);
+        (done, e.mem.u32(word))
+    };
+    run(e, nt("InitOnceInitialize"), &[once]);
+    assert_eq!(execute(e, set_up, word), (1, 0x1230), "the first call");
+    assert_eq!(execute(e, set_up, word), (1, 0x1230), "the second call");
+    // The word is kept even if the first caller doesn't ask for it.
+    run(e, nt("InitOnceInitialize"), &[once]);
+    assert_eq!(execute(e, set_up, 0), (1, none));
+    assert_eq!(execute(e, set_up, word), (1, 0x1230));
+    // A function that gives no word, whatever stood in the caller's place: `mov eax, 1; ret 12`.
+    run(e, nt("InitOnceInitialize"), &[once]);
+    assert_eq!(execute(e, set_up + 10, word), (1, 0));
+    // After a wrong word the next caller begins anew.
+    run(e, nt("InitOnceInitialize"), &[once]);
+    assert_eq!(execute(e, odd, word), (0, none));
+    assert_eq!(run(e, nt("GetLastError"), &[]), wrong);
+    assert_eq!(begin(e, 0), Ok((1, none)));
 }
 
 /// `GetFullPathName`: a path on another machine or of a device is full, and one on another drive

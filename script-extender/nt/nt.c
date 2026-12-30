@@ -38,7 +38,12 @@ X void W InitializeConditionVariable(void*c){} X void W WakeAllConditionVariable
 X u32 W SleepConditionVariableSRW(void*c,int*l,u32 ms,u32 f){if(f&1)ReleaseSRWLockShared(l);else ReleaseSRWLockExclusive(l);hSleep(1);if(f&1)AcquireSRWLockShared(l);else AcquireSRWLockExclusive(l);return 1;}
 X u32 W SleepConditionVariableCS(void*c,CS*l,u32 ms){LeaveCriticalSection(l);hSleep(1);EnterCriticalSection(l);return 1;}
 X u32 W WaitOnAddress(void*a,void*b,u32 n,u32 ms){hSleep(1);return 1;} X void W WakeByAddressSingle(void*a){} X void W WakeByAddressAll(void*a){}
-X u32 W InitOnceExecuteOnce(u32*o,u32(W*f)(u32*,void*,void**),void*p,void**c){/* 0: not done, 1: a thread is at it, 2: done */for(u32 n=0;;nap(&n)){if(NOW(o)==2)return 1;if(CAS(o,0,1)){u32 r=f(o,p,c);SWAP(o,r?2:0);return r;}}}
+/* one-time set-up: 0 before it, 1 while a thread is at it, 3 while several may be (flag 2), then the caller's word | 2 */
+X void W SetLastError(u32); static u32 no(u32 why){SetLastError(why);return 0;}
+X void W InitOnceInitialize(u32*o){SWAP(o,0);}
+X u32 W InitOnceBeginInitialize(u32*o,u32 f,u32*mine,u32*c){if(f>2)return no(87);for(u32 n=0;;nap(&n)){u32 v=NOW(o);if((v&3)==2){if(c)*c=v&~3;*mine=0;return 1;}if(f==1)return no(31);if(v&&(v==3)!=(f==2))return no(87);if(v==3||!v&&CAS(o,0,f?3:1)){*mine=1;return 1;}}}
+X u32 W InitOnceComplete(u32*o,u32 f,u32 c){/* 4: it failed */if(c&3||f&&f!=2&&(f!=4||c))return no(87);u32 v=NOW(o);if(v!=1&&v!=3)return no(31);if((v==3)!=(f==2))return no(87);return CAS(o,v,f==4?0:c|2)||no(31);}
+X u32 W InitOnceExecuteOnce(u32*o,u32(W*f)(u32*,void*,u32*),void*p,u32*c){u32 mine,v=0;if(!InitOnceBeginInitialize(o,0,&mine,c))return 0;if(!mine)return 1;if(f(o,p,&v)&&InitOnceComplete(o,0,v)){if(c)*c=v;return 1;}InitOnceComplete(o,4,0);return 0;}
 X void W InitializeSListHead(u32*h){h[0]=h[1]=0;} X void* W InterlockedFlushSList(u32*h){return(void*)SWAP(h,0);} X void* W InterlockedPushEntrySList(u32*h,u32*e){u32 o;do{o=NOW(h);e[0]=o;}while(!CAS(h,o,(u32)e));return(void*)o;}
 X u32 W InterlockedIncrement(u32*p){return __sync_add_and_fetch(p,1);} X u32 W InterlockedDecrement(u32*p){return __sync_sub_and_fetch(p,1);} X u32 W InterlockedExchange(u32*p,u32 v){return SWAP(p,v);} X u32 W InterlockedCompareExchange(u32*p,u32 v,u32 c){return __sync_val_compare_and_swap(p,c,v);} X u32 W InterlockedExchangeAdd(u32*p,u32 v){return __sync_fetch_and_add(p,v);}
 X void W FlushProcessWriteBuffers(void){}
