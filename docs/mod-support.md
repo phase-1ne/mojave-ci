@@ -174,14 +174,16 @@ which calls `004dc200`, and the row says `00706e10`, `004dc200`. Look the
 call up in the original before you restore it. The harness skips generated variations. While
 the list is partial, its first line names the programs covered.
 
-Four of the listed helpers are known to be changed by plugins in ways that
-matter only for a null object: `00559450` by JIP LN, and `0043d4d0`,
-`00403e20` and `00408d60` by Stewie's Tweaks. Calls to them reach the
-plugin's version. The reads done in place don't. For Stewie's three the
-original passes a fixed setting there, so the result is the same. For
-`00559450` 148 of the 529 calls in the listed callers pass a pointer that
-could be null. MCI then stops as the original does without JIP LN.
-Use `typed_call!` for these helpers in new code.
+Four small helpers are known to be changed by plugins in ways that matter
+only for a null object: `00559450` by JIP LN, and `0043d4d0`, `00403e20`
+and `00408d60` by Stewie's Tweaks. They are no longer in the list: a read
+done in place would skip the plugin's version, so the hand-written code
+makes these calls as the translation does. New code uses the helpers in
+`crates/engine-typed/src/setting.rs` or `typed_call!`. The comparison can't
+see a read that the translation does in place too. Look the caller up in
+the original for that. Ten inventory functions still read `00559450`'s word
+themselves on both sides: `004c0cf0`, `004c3380`, `004c37d0`, `004c6f60`,
+`004c94f0`, `004ca330`, `004cb5f0`, `004cbbc0`, `004cd9c0` and `004ce380`.
 
 Record only the program that failed. Use a fresh folder, run every test
 in that program and merge only after success. For example, from the root:
