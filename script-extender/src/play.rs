@@ -158,6 +158,7 @@ fn play(data: &Path, found: Found) {
             ""
         },
     );
+    engine_core::typed::keep_objects_for_plugins();
     static FOUND: OnceLock<Found> = OnceLock::new();
     let _ = FOUND.set(found);
     host::set_after_static_init(|engine| match FOUND.get() {

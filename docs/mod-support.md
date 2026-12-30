@@ -48,6 +48,10 @@ functions stay until it ends.
 4. **Keep names and ordinals.** Preserve family membership, table order, DLL
    names, export names, ordinals and paths used outside the crate. Keep
    the overridable table and its readers intact.
+5. **Keep objects where plugins read them.** Plugins read the game's
+   objects at their offsets in 32-bit memory. While plugins run, a family
+   cannot move data out of it: the `NV_TYPED` switch refuses that before
+   the first engine starts.
 
 Test-only code can call a subject directly. The two memory file routes in
 `crates/host/src/game_file.rs` would call themselves if they dispatched
