@@ -1412,7 +1412,8 @@ fn vec_memcpy_keeps_completed_moves_before_a_fault() {
         e.typed_apply_for_test(&[&crt::CRT, &leaf::LEAVES], "");
         world(&mut e);
         globals(&mut e, 8);
-        e.mem.write(PAGE + offset, &vec![1; (0x1000 - offset) as usize]);
+        e.mem
+            .write(PAGE + offset, &vec![1; (0x1000 - offset) as usize]);
         e.mem.zero(OUT, count);
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             mem::vec_memcpy(&mut e, OUT, PAGE + offset, count)

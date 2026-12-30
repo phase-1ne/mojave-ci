@@ -391,8 +391,10 @@ pub fn hkp_vehicle_ray_cast_wheel_collide_get_collision_output_from_cast_result(
         );
         let relative = mulps(subps(chassis_velocity, owner_velocity), normal);
         let speed = sum_of_three(relative);
-        e.mem
-            .set_f32(output + 0x4c, (x87_step(f64::from(speed)) * f64::from(ratio)).single());
+        e.mem.set_f32(
+            output + 0x4c,
+            (x87_step(f64::from(speed)) * f64::from(ratio)).single(),
+        );
         e.mem.set_f32(output + 0x50, ratio);
     } else {
         e.mem.set_u32(output + 0x4c, 0);

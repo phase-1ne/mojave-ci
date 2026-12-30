@@ -741,13 +741,24 @@ fn linear_reduction_commits_before_removal() {
             // At 00e56fd8 the middle basis is one, so its distance already equals the height.
             assert_eq!(e.mem.f32(data + 4), height);
             let removed = havok::spline_removal::remove(
-                e, 2, 1, knots, controls, 0.5, 2, 1, 1, f32::from_bits(0x7f7f_ffee),
+                e,
+                2,
+                1,
+                knots,
+                controls,
+                0.5,
+                2,
+                1,
+                1,
+                f32::from_bits(0x7f7f_ffee),
             );
             assert_eq!(e.mem.u32(knots.addr() + 4), 4);
             removed.into_ret()
         });
         e.call_log = Some(Vec::new());
-        havok::spline_fit::reduce(&mut e, last, 1, knots, controls, 2, params, distances, 1.0, 0);
+        havok::spline_fit::reduce(
+            &mut e, last, 1, knots, controls, 2, params, distances, 1.0, 0,
+        );
         let calls = e.call_log.unwrap();
         let sizes: Vec<_> = calls
             .iter()
@@ -763,12 +774,18 @@ fn reduction_recomputes_only_the_affected_knots() {
     let [_, controls, params, _, _, _, last, _] = spline_fixture(&mut e, 0).map(Ptr::new);
     let knots = span::float_record(&mut e, &[0., 0., 1., 2., 3., 4., 5., 5.]);
     for i in 0..6 {
-        values(&mut e, controls.addr() + 64 + 16 * i, &[i as f32, 0., 0., 0.]);
+        values(
+            &mut e,
+            controls.addr() + 64 + 16 * i,
+            &[i as f32, 0., 0., 0.],
+        );
         e.mem.set_f32(params.addr() + 64 + 4 * i, i as f32);
     }
     let distances = span::float_record(&mut e, &[0.; 6]);
     e.call_log = Some(Vec::new());
-    havok::spline_fit::reduce(&mut e, last, 1, knots, controls, 5, params, distances, 0.01, 0);
+    havok::spline_fit::reduce(
+        &mut e, last, 1, knots, controls, 5, params, distances, 0.01, 0,
+    );
     let calls = e.call_log.unwrap();
     let (_, args) = calls
         .iter()
@@ -803,9 +820,7 @@ fn spline_reduction_rejects_nan_and_stops_at_the_last_removal() {
         e.mem.set_f32(knots + 64 + 4 * (count + 2), 1.0);
         let result = e.call(
             0x00e5_6a00,
-            &args![
-                last, 1u32, knots, controls, count, params, distances, tolerance, controls
-            ],
+            &args![last, 1u32, knots, controls, count, params, distances, tolerance, controls],
         );
         // Knot 2 lies on the line. 00e56e17 rejects NaN and 00e56ffc stops at four knots.
         assert_eq!(result.u32(), removed);

@@ -196,7 +196,16 @@ pub fn light_fog(e: &mut Engine, this: Ptr) {
     let offset = x87_m32(packet::fog_plane_offset(e));
     let dot = x87_dot3_store32(plane, sun);
     let distance = (x87_step(x87_load32(dot)) - offset).single();
-    let words = [far, 0, 0, 0, plane[0], plane[1], plane[2], distance.to_bits()];
+    let words = [
+        far,
+        0,
+        0,
+        0,
+        plane[0],
+        plane[1],
+        plane[2],
+        distance.to_bits(),
+    ];
     for (k, word) in (0u32..).zip(words) {
         own::set_constant_word(e, FOG + 4 * k, word);
     }

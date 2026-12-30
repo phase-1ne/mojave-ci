@@ -428,8 +428,18 @@ fn destructors_forward_the_base_destructor_word() {
     e.register(0x00a5_d3d0, |_, _| 0x77u32.into_ret());
     // Each body ends like 00aa09c6, jumping to the replacement with no further write to EAX.
     for addr in [
-        0x00aa_09c0, 0x00a5_c240, 0x00a6_2b60, 0x00a6_d290, 0x00a7_3080, 0x00a7_b300,
-        0x00a7_c390, 0x00a8_24d0, 0x00a9_5590, 0x00aa_0dc0, 0x00ee_8560, 0x00ee_88d0,
+        0x00aa_09c0,
+        0x00a5_c240,
+        0x00a6_2b60,
+        0x00a6_d290,
+        0x00a7_3080,
+        0x00a7_b300,
+        0x00a7_c390,
+        0x00a8_24d0,
+        0x00a9_5590,
+        0x00aa_0dc0,
+        0x00ee_8560,
+        0x00ee_88d0,
     ] {
         let this = e.mem.alloc(0x280);
         assert_eq!(e.call(addr, &args![this]).u32(), 0x77, "{addr:08x}");

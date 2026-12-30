@@ -519,8 +519,27 @@ fn packet_collector_uses_only_the_request_byte() {
             e.mem.set_u32(chain, 42);
             e.mem.set_u32(0x0126_ec04, 0);
             split(
-                &mut e, 0, ray, 0, nodes, collectors, scratch, command, 0, limit, index, 1, 0, 0,
-                0, 0, sizes, 0, sizes + 4, 0, 0,
+                &mut e,
+                0,
+                ray,
+                0,
+                nodes,
+                collectors,
+                scratch,
+                command,
+                0,
+                limit,
+                index,
+                1,
+                0,
+                0,
+                0,
+                0,
+                sizes,
+                0,
+                sizes + 4,
+                0,
+                0,
             );
             assert_eq!(e.mem.u32(collectors + 96), 0);
             assert_eq!(e.mem.u32(chain), 42);

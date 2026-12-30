@@ -687,8 +687,16 @@ fn compass_compares_float_distances_to_the_exact_squared_range() {
             entry.into_ret()
         });
         for addr in [
-            0x0044_0da0, 0x0043_8ef0, 0x0056_8cb0, 0x0077_2aa0, 0x0082_56d0, 0x0300_4010,
-            0x0077_8b80, 0x00a0_1350, 0x00a0_12d0, 0x0070_0320,
+            0x0044_0da0,
+            0x0043_8ef0,
+            0x0056_8cb0,
+            0x0077_2aa0,
+            0x0082_56d0,
+            0x0300_4010,
+            0x0077_8b80,
+            0x00a0_1350,
+            0x00a0_12d0,
+            0x0070_0320,
         ] {
             e.register(addr, |_, _| Ret::default());
         }

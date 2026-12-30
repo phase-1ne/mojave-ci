@@ -474,14 +474,7 @@ pub fn reduce(
                 FAMILY,
                 0x00e5_55f0,
                 crate::havok::spline_fitting::spline_removal::errors(
-                    e,
-                    n,
-                    degree,
-                    knots,
-                    controls,
-                    errors,
-                    first,
-                    upper
+                    e, n, degree, knots, controls, errors, first, upper
                 )
             );
             release(e, backup, 4);

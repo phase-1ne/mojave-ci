@@ -11936,7 +11936,12 @@ mod tests {
         e.mem.set_u32(vtable + 8, 0x7500_0008);
         e.register_double(0x7500_0008, |_, _| SHAPE_RTTI.into_ret());
         let angle = 0x5f00_0000;
-        give_trait(&mut e, image.tile, TRAIT_ROTATE_ANGLE, f32::from_bits(angle));
+        give_trait(
+            &mut e,
+            image.tile,
+            TRAIT_ROTATE_ANGLE,
+            f32::from_bits(angle),
+        );
         assert!(tile_update_tile(&mut e, image.tile, true));
         // At 2^63, 00a06238 pushes nothing. The two pops give the angle and x87 indefinite.
         assert_eq!(e.mem.u32(shape + 0x34), angle);

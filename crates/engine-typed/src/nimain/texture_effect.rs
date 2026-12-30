@@ -214,9 +214,8 @@ fn update_projection_in<R: Real>(e: &mut Engine, this: Ptr) {
         });
     }
     let r = |e: &Engine, i: u32| ld::<R>(e, base.wrapping_add(FIELD_WORLD_ROTATE + i * 4));
-    let p = |e: &Engine, i: u32| {
-        R::operand(e.mem.u32(base.wrapping_add(FIELD_MODEL_PLANE + i * 4)))
-    };
+    let p =
+        |e: &Engine, i: u32| R::operand(e.mem.u32(base.wrapping_add(FIELD_MODEL_PLANE + i * 4)));
     let nx = ((r(e, 1) * p(e, 1) + r(e, 0) * p(e, 0)) + r(e, 2) * p(e, 2)).store();
     let ny = ((r(e, 3) * p(e, 0) + r(e, 4) * p(e, 1)) + r(e, 5) * p(e, 2)).store();
     let nz = ((r(e, 6) * p(e, 0) + r(e, 7) * p(e, 1)) + r(e, 8) * p(e, 2)).store();

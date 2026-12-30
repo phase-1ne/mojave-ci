@@ -182,7 +182,10 @@ fn triangle_edges_keep_the_subtrahend_signalling() {
         });
     }
     let log = e.call_log.take().unwrap();
-    let calls = log.iter().filter(|(addr, _)| *addr == SCALE_TO_UNIT).count();
+    let calls = log
+        .iter()
+        .filter(|(addr, _)| *addr == SCALE_TO_UNIT)
+        .count();
     assert_eq!(calls, 4);
 }
 

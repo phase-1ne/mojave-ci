@@ -3643,8 +3643,7 @@ mod simplex_search {
             values(e, a[2], &[0., y, 0., 0.]);
             Ret::default()
         });
-        let result =
-            simplex_search::grow(&mut e, Ptr::new(machine), Ptr::new(out), Ptr::new(code));
+        let result = simplex_search::grow(&mut e, Ptr::new(machine), Ptr::new(out), Ptr::new(code));
         assert_eq!((result, e.mem.u32(code)), (1, 0));
         // 00e63163 and 00e63560 keep Y and Z. Crossing (0,4,0) with (0,0,-4) gives (-16,0,0).
         let directions = directions.borrow();

@@ -3131,7 +3131,8 @@ pub fn middle_high_process_get_automatic_shots_to_fire(
         (x87_step(setting) * frame_time * f64::from(scale)).value()
     };
     let counter = x87_m32(e.mem.u32(p + 0x1d4));
-    e.mem.set_f32(p + 0x1d4, (x87_step(counter) - reduction).single());
+    e.mem
+        .set_f32(p + 0x1d4, (x87_step(counter) - reduction).single());
     let step = automatic_shot_interval(e, p, form);
     let mut count = 0u8;
     while e.mem.f32(p + 0x1d4) < 0.0 {

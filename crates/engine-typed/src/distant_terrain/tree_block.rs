@@ -1051,35 +1051,42 @@ pub fn read_tree_block(e: &mut Engine, this: Ptr<BGSDistantTreeBlock>, file: u32
     // Instance at ebp-0x44, guard at ebp-0x14, type count at ebp-0x10.
     e.with_stack(0x38, |e, frame| {
         let guard = frame.byte_add(0x30);
-        with_heap_context_at(e, guard, HEAP_TREES, TREE_SOURCE, READ_TREE_BLOCK_LINE, |e| {
-            let instance = frame.cast();
-            let tree_type = frame.addr() + 0x24;
-            let instance_count = tree_type + WORD_SIZE;
-            let type_count = guard.addr() + HEAP_CONTEXT_GUARD_SIZE;
-            typed_call!(FAMILY, 0x006f_86e0, clear_groups(e, this));
-            e.call(BS_FILE_READ, &args![file, type_count, WORD_SIZE]);
-            let mut type_index = 0;
-            while type_index < e.mem.u32(type_count) {
-                e.call(BS_FILE_READ, &args![file, tree_type, WORD_SIZE]);
-                e.call(BS_FILE_READ, &args![file, instance_count, WORD_SIZE]);
-                let mut index = 0;
-                while index < e.mem.u32(instance_count) {
-                    engine_core::typed_call!(
-                        crate::havok::FAMILY,
-                        0x0062_40d0,
-                        crate::havok::collision_listener::construct_record(
-                            e,
-                            crate::word_as(instance)
-                        )
-                    );
-                    e.call(BS_FILE_READ, &args![file, instance, TreeInstance::SIZE]);
-                    let id = e.mem.u32(tree_type);
-                    typed_call!(FAMILY, 0x006f_8470, add_tree(e, this, id, instance));
-                    index += 1;
+        with_heap_context_at(
+            e,
+            guard,
+            HEAP_TREES,
+            TREE_SOURCE,
+            READ_TREE_BLOCK_LINE,
+            |e| {
+                let instance = frame.cast();
+                let tree_type = frame.addr() + 0x24;
+                let instance_count = tree_type + WORD_SIZE;
+                let type_count = guard.addr() + HEAP_CONTEXT_GUARD_SIZE;
+                typed_call!(FAMILY, 0x006f_86e0, clear_groups(e, this));
+                e.call(BS_FILE_READ, &args![file, type_count, WORD_SIZE]);
+                let mut type_index = 0;
+                while type_index < e.mem.u32(type_count) {
+                    e.call(BS_FILE_READ, &args![file, tree_type, WORD_SIZE]);
+                    e.call(BS_FILE_READ, &args![file, instance_count, WORD_SIZE]);
+                    let mut index = 0;
+                    while index < e.mem.u32(instance_count) {
+                        engine_core::typed_call!(
+                            crate::havok::FAMILY,
+                            0x0062_40d0,
+                            crate::havok::collision_listener::construct_record(
+                                e,
+                                crate::word_as(instance)
+                            )
+                        );
+                        e.call(BS_FILE_READ, &args![file, instance, TreeInstance::SIZE]);
+                        let id = e.mem.u32(tree_type);
+                        typed_call!(FAMILY, 0x006f_8470, add_tree(e, this, id, instance));
+                        index += 1;
+                    }
+                    type_index += 1;
                 }
-                type_index += 1;
-            }
-        });
+            },
+        );
     });
 }
 
@@ -1088,27 +1095,34 @@ pub fn read_tree_types(e: &mut Engine, file: u32) {
     // Type at ebp-0x38, count at ebp-0x14, guard at ebp-0x10.
     e.with_stack(0x2c, |e, frame| {
         let guard = frame.byte_add(0x28);
-        with_heap_context_at(e, guard, HEAP_TREES, TREE_SOURCE, READ_TREE_TYPES_LINE, |e| {
-            let this = Ptr::new(TREE_TYPES);
-            let tree_type = frame.cast();
-            let count = frame.addr() + 0x24;
-            typed_call!(FAMILY, 0x006f_9c70, clear_tree_types(e, this, 1));
-            e.mem.set_u32(count, 0);
-            e.call(BS_FILE_READ, &args![file, count, WORD_SIZE]);
-            let mut index = 0;
-            while index < e.mem.u32(count) {
-                typed_call!(FAMILY, 0x006f_9060, construct_tree_type(e, tree_type));
-                e.call(BS_FILE_READ, &args![file, tree_type, TreeType::SIZE]);
-                assign_scene_pointer(e, tree_type.byte_add(TreeType::geometry.off), 0);
-                typed_call!(
-                    FAMILY,
-                    0x006f_86b0,
-                    append_and_allocate_tree_type(e, tree_type)
-                );
-                typed_call!(FAMILY, 0x006f_9080, destroy_tree_type(e, tree_type));
-                index += 1;
-            }
-        });
+        with_heap_context_at(
+            e,
+            guard,
+            HEAP_TREES,
+            TREE_SOURCE,
+            READ_TREE_TYPES_LINE,
+            |e| {
+                let this = Ptr::new(TREE_TYPES);
+                let tree_type = frame.cast();
+                let count = frame.addr() + 0x24;
+                typed_call!(FAMILY, 0x006f_9c70, clear_tree_types(e, this, 1));
+                e.mem.set_u32(count, 0);
+                e.call(BS_FILE_READ, &args![file, count, WORD_SIZE]);
+                let mut index = 0;
+                while index < e.mem.u32(count) {
+                    typed_call!(FAMILY, 0x006f_9060, construct_tree_type(e, tree_type));
+                    e.call(BS_FILE_READ, &args![file, tree_type, TreeType::SIZE]);
+                    assign_scene_pointer(e, tree_type.byte_add(TreeType::geometry.off), 0);
+                    typed_call!(
+                        FAMILY,
+                        0x006f_86b0,
+                        append_and_allocate_tree_type(e, tree_type)
+                    );
+                    typed_call!(FAMILY, 0x006f_9080, destroy_tree_type(e, tree_type));
+                    index += 1;
+                }
+            },
+        );
     });
 }
 

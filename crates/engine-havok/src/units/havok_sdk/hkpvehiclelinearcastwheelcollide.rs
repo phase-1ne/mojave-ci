@@ -487,8 +487,10 @@ pub fn get_collision_output_from_cast_result(
     e.mem.set_u32(out_at + 0x28, hit_body);
     e.mem.set_u32(out_at + 0x2c, 0xffff_ffff);
     let fraction = x87_quiet(e.mem.f32(cast_at + 0x1c));
-    e.mem
-        .set_f32(out_at + 0x48, (x87_step(f64::from(fraction)) * f64::from(f)).single());
+    e.mem.set_f32(
+        out_at + 0x48,
+        (x87_step(f64::from(fraction)) * f64::from(f)).single(),
+    );
     let axis = lanes(e, info + 0x80);
     let normal = lanes(e, out_at + 0x10);
     let d = sum_xyz(std::array::from_fn(|i| axis[i] * normal[i]));
@@ -505,8 +507,10 @@ pub fn get_collision_output_from_cast_result(
         let r = (x87_step(MINUS_ONE) / f64::from(d)).single();
         let normal = lanes(e, out_at + 0x10);
         let relative = sum_xyz(std::array::from_fn(|i| (va[i] - vb[i]) * normal[i]));
-        e.mem
-            .set_f32(out_at + 0x4c, (x87_step(f64::from(relative)) * f64::from(r)).single());
+        e.mem.set_f32(
+            out_at + 0x4c,
+            (x87_step(f64::from(relative)) * f64::from(r)).single(),
+        );
         e.mem.set_f32(out_at + 0x50, r);
     } else {
         e.mem.set_f32(out_at + 0x4c, 0.0);

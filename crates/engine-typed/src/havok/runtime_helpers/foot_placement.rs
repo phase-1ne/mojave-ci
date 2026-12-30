@@ -305,7 +305,13 @@ mod tests {
         e.mem.set_u8(t + 0x84, 1);
         e.mem.set_f32(t + 0x64, 1.25);
         e.mem.set_f32(t + 0x70, 0.);
-        place(&mut e, Ptr::new(t), Ptr::new(p), Ptr::new(out), Ptr::new(pose));
+        place(
+            &mut e,
+            Ptr::new(t),
+            Ptr::new(p),
+            Ptr::new(out),
+            Ptr::new(pose),
+        );
         assert_eq!(e.mem.u8(out + 4), 0);
         assert_eq!(e.mem.f32(t + 0xc8), 2.15625);
         // cd9514 replaces the point, so cd99f8..cd9a43 save (4.5 - 2.5 × 0.9375) + 0.5 - 1.
@@ -330,7 +336,13 @@ mod tests {
         }
         let track = e.mem.alloc(48);
         e.register_double(0x00cd_ad80, move |_, _| track.into_ret());
-        place(&mut e, Ptr::new(t), Ptr::new(p), Ptr::new(out), Ptr::new(pose));
+        place(
+            &mut e,
+            Ptr::new(t),
+            Ptr::new(p),
+            Ptr::new(out),
+            Ptr::new(pose),
+        );
         // cd98dc adds -3 to the rotated hit's w, then cd98eb adds 1.25 times the local up's w.
         let w = e.mem.f32(target + 12);
         assert!((w - (-4.25 - 3. - 1.25 * 0.5)).abs() < 2e-6, "{w}");

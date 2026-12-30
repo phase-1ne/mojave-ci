@@ -1436,7 +1436,8 @@ mod quantized_rays_havok {
             e.mem.set_u16(p + 6, (i + 1) as u16);
             e.mem.set_u16(p + 8, if i < 3 { 39321 } else { 65535 });
             e.mem.set_u16(p + 10, 65535);
-            e.mem.set_u16(p + 12, if i % 3 == 0 { 65535 } else { 10000 });
+            e.mem
+                .set_u16(p + 12, if i % 3 == 0 { 65535 } else { 10000 });
         }
         e.mem.set_u32(collector, table);
         for slot in [4, 8, 12] {

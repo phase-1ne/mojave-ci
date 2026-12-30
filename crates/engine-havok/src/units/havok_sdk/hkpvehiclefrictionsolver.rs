@@ -77,10 +77,14 @@ pub fn hk_vehicle_friction_description_init_values(e: &mut Engine, description: 
     }
     e.mem.set_f32(p + 0x60, (1.0 / load(e, d + 0x9c)) as f32);
     e.mem.set_f32(p + 0xc4, (1.0 / load(e, d + 0xa0)) as f32);
-    e.mem
-        .set_f32(p + 0x50, (x87_step(load(e, d + 0x94)) * load(e, p + 0x60)).single());
-    e.mem
-        .set_f32(p + 0xb4, (x87_step(load(e, d + 0x98)) * load(e, p + 0xc4)).single());
+    e.mem.set_f32(
+        p + 0x50,
+        (x87_step(load(e, d + 0x94)) * load(e, p + 0x60)).single(),
+    );
+    e.mem.set_f32(
+        p + 0xb4,
+        (x87_step(load(e, d + 0x98)) * load(e, p + 0xc4)).single(),
+    );
     e.mem.set_f32(p + 0x54, (1.0 / load(e, p + 0x50)) as f32);
     e.mem.set_f32(p + 0xb8, (1.0 / load(e, p + 0xb4)) as f32);
 
@@ -95,12 +99,16 @@ pub fn hk_vehicle_friction_description_init_values(e: &mut Engine, description: 
     let damping = load(e, d + 0xa4);
     e.mem.set_f32(p + 0x64, (1.0 - damping) as f32);
     let first_ratio = x87_quiet((x87_step(-f64::from(b)) * f64::from(inverse)).single()).abs();
-    e.mem
-        .set_f32(p + 0x68, (x87_step(f64::from(first_ratio)) * damping).single());
+    e.mem.set_f32(
+        p + 0x68,
+        (x87_step(f64::from(first_ratio)) * damping).single(),
+    );
     e.mem.set_f32(p + 0xc8, (1.0 - damping) as f32);
     let second_ratio = x87_quiet((x87_step(f64::from(a)) * f64::from(inverse)).single()).abs();
-    e.mem
-        .set_f32(p + 0xcc, (x87_step(f64::from(second_ratio)) * damping).single());
+    e.mem.set_f32(
+        p + 0xcc,
+        (x87_step(f64::from(second_ratio)) * damping).single(),
+    );
 
     let cross_a = read_vec4(e, d + 0x30);
     let weight_axis = read_vec4(e, d + 0x50);

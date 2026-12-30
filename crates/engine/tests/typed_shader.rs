@@ -13045,11 +13045,7 @@ fn lighting30_setup_constants_quiets_parallax_words() {
     let property = e.mem.u32(words[1] + 0xc);
     set(&mut e, property + 0xe8, 0x7f80_0001);
     set(&mut e, property + 0xec, ONE);
-    engine_typed::draw::lighting30::setup_constants(
-        &mut e,
-        Ptr::new(words[0]),
-        Ptr::new(words[1]),
-    );
+    engine_typed::draw::lighting30::setup_constants(&mut e, Ptr::new(words[0]), Ptr::new(words[1]));
     // 00bbf14d-00bbf15f sets bit 22 of the signaling NaN and leaves 1.0 unchanged.
     assert_eq!(e.mem.u32(0x0120_1ba0), 0x7fc0_0001);
     assert_eq!(e.mem.u32(0x0120_1ba4), ONE);

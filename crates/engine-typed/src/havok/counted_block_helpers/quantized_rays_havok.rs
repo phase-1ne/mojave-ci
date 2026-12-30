@@ -148,7 +148,10 @@ pub(in crate::havok) fn walk<const N: usize>(
     let refresh = |e: &mut Engine, rays: &mut [Segment; N]| {
         for (i, ray) in (0u32..).zip(rays) {
             let distance = if N == 1 {
-                stored(x87_mul(e.vcall(listener, 12, &[]).st0, f64::from(ray.length)))
+                stored(x87_mul(
+                    e.vcall(listener, 12, &[]).st0,
+                    f64::from(ray.length),
+                ))
             } else {
                 e.mem.f32(frame + 0x170 + 4 * i) * ray.length
             };
@@ -165,7 +168,11 @@ pub(in crate::havok) fn walk<const N: usize>(
             let right = left + 8;
             let parallel = rays.iter().any(|r| r.enabled() && r.direction[axis] == 0.);
             let forward = rays.iter().any(|r| r.enabled() && r.direction[axis] >= 0.);
-            let (first, second) = if forward { (left, right) } else { (right, left) };
+            let (first, second) = if forward {
+                (left, right)
+            } else {
+                (right, left)
+            };
             // The high half caps child zero. The low half starts child one.
             let lo = data & 65535;
             let hi = data >> 16;
@@ -406,7 +413,8 @@ fn packet_visits_overlapping_children_and_limits_only_on_pop() {
         e.mem.set_u16(p + 6, 1 + i);
         e.mem.set_u16(p + 8, if i < 3 { 39321 } else { 65535 });
         e.mem.set_u16(p + 10, 65535);
-        e.mem.set_u16(p + 12, if i % 3 == 0 { 65535 } else { 10000 });
+        e.mem
+            .set_u16(p + 12, if i % 3 == 0 { 65535 } else { 10000 });
     }
     let from = e.mem.alloc(48);
     let to = e.mem.alloc(48);

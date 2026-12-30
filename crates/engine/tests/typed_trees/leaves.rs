@@ -614,7 +614,9 @@ fn leaves_scale_the_record_and_store_the_shape_before_cleanup() {
     let tree = e.mem.u32(model + 0xc);
     collision_objects(&mut e, tree, &[SPHERE, SPHERE], &[2.0f32.to_bits()]);
     let node = node(&mut e, model);
-    slot(&mut e, (NODE_VTABLE, 0x108), 1, |_, _| 0x1234_5670.into_ret());
+    slot(&mut e, (NODE_VTABLE, 0x108), 1, |_, _| {
+        0x1234_5670.into_ret()
+    });
     let frame = e.next_stack_local(0xf0);
     stand_in(&mut e, 0x0066_d7a0, 1, move |e, _| {
         // 0066d1a6 stores 2 * 0.5 * 1 in the radius, 0066d26d stores the shape before cleanup.

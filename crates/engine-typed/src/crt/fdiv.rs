@@ -786,12 +786,7 @@ pub fn form7_st7(e: &mut Engine, regs: Registers) -> Written<6> {
 
 /// Forms 5 and 7 and the two-register entries pop ST0 and replace ST(i) with the quotient.
 /// Neither needs the extra divisor copy at +0x20.
-fn divide_popped(
-    e: &mut Engine,
-    mut regs: Registers,
-    i: usize,
-    st0_is_divisor: bool,
-) -> Registers {
+fn divide_popped(e: &mut Engine, mut regs: Registers, i: usize, st0_is_divisor: bool) -> Registers {
     let top = regs.pop();
     let other = regs.st(i - 1);
     e.with_stack(0x2c, |e, frame| {

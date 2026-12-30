@@ -158,7 +158,8 @@ pub fn set_sun_light(e: &mut Engine, this: Ptr, light: u32) {
         e.mem.set_u32(ambient.wrapping_add(8), blue);
         for offset in [0, 4, 8] {
             let word = e.mem.u32(SUN_COLOUR + offset);
-            e.mem.set_u32(directional.wrapping_add(LIGHT_DIFFUSE + offset), word);
+            e.mem
+                .set_u32(directional.wrapping_add(LIGHT_DIFFUSE + offset), word);
         }
         e.mem.set_u32(revision, count.wrapping_add(1));
         directional

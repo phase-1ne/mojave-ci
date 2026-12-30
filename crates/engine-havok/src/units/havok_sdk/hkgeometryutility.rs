@@ -2673,7 +2673,10 @@ mod tests {
                 eax: other,
                 ..Ret::default()
             });
-            e.call(0x00d5_beb0, &args![out, points + 0x40, 0u32, support, margin]);
+            e.call(
+                0x00d5_beb0,
+                &args![out, points + 0x40, 0u32, support, margin],
+            );
             assert_eq!(load_vec4(&e, out), sphere);
         }
     }
@@ -2685,7 +2688,10 @@ mod tests {
         let b = vector(&mut e, [2.0, 0.0, 0.0, 0.0]);
         let c = vector(&mut e, [0.0, 2.0, 0.0, 0.0]);
         let out = e.mem.alloc(16);
-        assert_eq!(e.call(0x00d5_bb80, &args![out, a, b, c, 0.25f32]).u32(), out);
+        assert_eq!(
+            e.call(0x00d5_bb80, &args![out, a, b, c, 0.25f32]).u32(),
+            out
+        );
         let sphere = load_vec4(&e, out);
         assert_eq!(sphere[..3], [1.0, 1.0, 0.0]);
         assert!((sphere[3] - (2.0f32.sqrt() + 0.25)).abs() < 1e-6);
@@ -3299,7 +3305,10 @@ mod tests {
         let c = vector(&mut e, [0.0, 2.0, 0.0, 0.0]);
         let d = vector(&mut e, [0.0, 0.0, 2.0, 0.0]);
         let out = e.mem.alloc(16);
-        assert_eq!(e.call(0x00d5_bce0, &args![out, a, b, c, d, 0.25f32]).u32(), out);
+        assert_eq!(
+            e.call(0x00d5_bce0, &args![out, a, b, c, d, 0.25f32]).u32(),
+            out
+        );
         let sphere = load_vec4(&e, out);
         for centre in &sphere[..3] {
             assert_close(*centre, 1.0, 1e-5);

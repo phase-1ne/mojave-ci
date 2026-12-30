@@ -647,7 +647,8 @@ fn box_shape(e: &mut Engine, locals: Locals, [x, y, z, extents @ ..]: [u32; 6]) 
     typed_call!(FAMILY, 0x0066_d550, construct_transform_info(e, info));
     let [a, b, c] = extents.map(|extent| x87_store32(x87_mul(x87_load32(extent), 0.5)));
     for (offset, half) in [0, 4, 8].into_iter().zip([a, b, c]) {
-        e.mem.set_u32(locals.object() + OBJECT_EXTENT + offset, half);
+        e.mem
+            .set_u32(locals.object() + OBJECT_EXTENT + offset, half);
     }
     let centre = x87_store32(x87_add(x87_load32(z), x87_m32(c)));
     construct_vector(e, translation, [x, y, centre, 0]);
@@ -756,6 +757,7 @@ fn spheres_shape(e: &mut Engine, locals: Locals, tree: Ptr<CSpeedTreeRT>, count:
         .addr()
     });
     let shape = wrapped(e, shape);
-    e.mem.set_u32(locals.phantom_info() + PHANTOM_INFO_SHAPE, shape);
+    e.mem
+        .set_u32(locals.phantom_info() + PHANTOM_INFO_SHAPE, shape);
     typed_call!(FAMILY, 0x0066_d7a0, destruct_spheres_info(e, info));
 }

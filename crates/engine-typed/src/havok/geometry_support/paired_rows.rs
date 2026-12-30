@@ -94,7 +94,8 @@ pub fn solve(e: &mut Engine, factor: u32, settings: u32, state: u32, out: u32) {
                 if off == 0 {
                     let index = u32::try_from(i).expect("bounded index");
                     let adjusted = (st(mass) + st(e.mem.f32(settings + 84 + index * 100))).single();
-                    e.mem.set_f32(row + 120, (x87_step(1.0) / st(adjusted)).single());
+                    e.mem
+                        .set_f32(row + 120, (x87_step(1.0) / st(adjusted)).single());
                     e.mem.set_f32(row + 124, adjusted);
                 } else {
                     e.mem.set_f32(row + 112, inverse_mass);
@@ -176,7 +177,10 @@ pub fn solve(e: &mut Engine, factor: u32, settings: u32, state: u32, out: u32) {
             let slope = e.mem.f32(p + 60);
             let mut friction = e.mem.f32(p + 56);
             if slope != 0. {
-                let norm = root(e, (st(forward) * st(forward) + st(speed) * st(speed)).single());
+                let norm = root(
+                    e,
+                    (st(forward) * st(forward) + st(speed) * st(speed)).single(),
+                );
                 let raw = (st(norm) * st(slope) + st(friction)).single();
                 let cap = e.mem.f32(p + 64);
                 friction = if cap > raw { raw } else { cap };
@@ -208,8 +212,8 @@ pub fn solve(e: &mut Engine, factor: u32, settings: u32, state: u32, out: u32) {
         );
         let axle = [e.mem.f32(state + 76), e.mem.f32(state + 172)];
         if (st(axle[1]) + st(axle[0])).value() > 0. {
-            let total = (st(e.mem.f32(state + 68).abs()) + st(e.mem.f32(state + 164).abs()))
-                .single();
+            let total =
+                (st(e.mem.f32(state + 68).abs()) + st(e.mem.f32(state + 164).abs())).single();
             let threshold = mul(dt, mul(total, e.mem.f32(settings + 4)));
             let [u, v] = axle.map(|value| {
                 let d = if value > 0. { value } else { 0. };

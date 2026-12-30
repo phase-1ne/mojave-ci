@@ -618,7 +618,8 @@ mod hkgeometryprocessing_face_selection {
         // Keep the plane distance fixed even on CPUs whose RSQRTSS refines to just below 1.
         let estimate = engine_core::x87::rsqrt_estimate(1.0);
         let normal_z = (0.5 * estimate) * (3.0 - estimate * estimate);
-        e.mem.set_f32(point + 8, f32::from_bits(0x1fff_effe) / normal_z);
+        e.mem
+            .set_f32(point + 8, f32::from_bits(0x1fff_effe) / normal_z);
         let saved = engine_core::x87::control_word();
         engine_core::x87::set_control_word(0x007f);
         let squared = hkgeometryprocessing_face_selection::hk_geometry_processing_squared_distance_from_point_to_triangle(
@@ -2087,9 +2088,10 @@ mod hkgeometryprocessing_service {
         });
         let saved = engine_core::x87::control_word();
         engine_core::x87::set_control_word(0x007f);
-        let ok = hkgeometryprocessing_service::the_relaxation_without_iterations_only_samples_the_shape(
-            &mut e, 0x7000, 1, points, 1, 0x1234, function,
-        );
+        let ok =
+            hkgeometryprocessing_service::the_relaxation_without_iterations_only_samples_the_shape(
+                &mut e, 0x7000, 1, points, 1, 0x1234, function,
+            );
         engine_core::x87::set_control_word(saved);
         assert!(ok);
         // FDIVRP and FSTP give 0x00555556, then multiplying by the weight twice gives 0x7ec00002.

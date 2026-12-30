@@ -254,7 +254,9 @@ fn projection_uses_the_model_plane_as_a_memory_operand() {
     e.mem.set_u32(this + 0x6c, 0x7fc0_0001);
     e.mem.set_u32(this + 0x140, 0x7f80_0002);
     for cw in [MAIN_THREAD, WORKER_THREAD] {
-        with_cw(cw, || texture_effect::update_projection(&mut e, Ptr::new(this)));
+        with_cw(cw, || {
+            texture_effect::update_projection(&mut e, Ptr::new(this))
+        });
         // At 00a92e03 the quiet rotation NaN wins over the signalling model normal.
         assert_eq!(e.mem.u32(this + 0x14c), 0x7fc0_0001);
     }

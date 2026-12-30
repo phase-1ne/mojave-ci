@@ -16562,7 +16562,12 @@ fn repair_menu_warns_when_the_filtered_count_exceeds_the_list_size() {
     e.register_double(0x007a_1910, move |_, _| item.into_ret());
     e.register(0x0072_6c40, |_, _| 2u32.into_ret());
     for addr in [
-        0x00ec_62c0, 0x004b_cdb0, 0x00a0_1350, 0x00a0_1860, 0x00a0_12d0, 0x007b_6970,
+        0x00ec_62c0,
+        0x004b_cdb0,
+        0x00a0_1350,
+        0x00a0_1860,
+        0x00a0_12d0,
+        0x007b_6970,
     ] {
         e.register(addr, |_, _| Ret::default());
     }

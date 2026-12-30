@@ -151,8 +151,10 @@ pub fn calc_transmission(
             let ratio = f64::from(x87_quiet(e.mem.f32(ratios.wrapping_add(wheel * 4))));
             let torques = e.mem.u32(out + 8);
             let main = f64::from(e.mem.f32(out + 4));
-            e.mem
-                .set_f32(torques.wrapping_add(wheel * 4), (x87_step(ratio) * main).single());
+            e.mem.set_f32(
+                torques.wrapping_add(wheel * 4),
+                (x87_step(ratio) * main).single(),
+            );
             wheel += 1;
             if wheel as i32
                 >= e.get(

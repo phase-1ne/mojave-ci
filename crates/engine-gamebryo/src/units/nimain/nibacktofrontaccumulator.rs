@@ -544,7 +544,10 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
             0x00aa0f00,
             fn_00aa0f00(Ptr<NiBackToFrontAccumulator>) -> Ptr<NiBackToFrontAccumulator>
         ),
-        entry!(0x00aa0dc0, fn_00aa0dc0(Ptr<NiBackToFrontAccumulator>) -> u32),
+        entry!(
+            0x00aa0dc0,
+            fn_00aa0dc0(Ptr<NiBackToFrontAccumulator>) -> u32
+        ),
         entry!(0x00aa_0ae0, ni_back_to_front_accumulator_is_equal(Ptr, Ptr) -> bool),
         entry!(
             0x00aa_0c00,

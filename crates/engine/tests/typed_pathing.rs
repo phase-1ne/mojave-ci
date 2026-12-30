@@ -24557,7 +24557,12 @@ fn sol_partial_paths_keep_the_rounded_distance() {
     sol_globals(&mut e);
     sol_stubs(&mut e);
     let tiny = 0x3380_0000;
-    let points = [[0; 3], [ONE, 0, 0], [ONE, tiny, 0], [ONE, tiny, 0x3480_0000]];
+    let points = [
+        [0; 3],
+        [ONE, 0, 0],
+        [ONE, tiny, 0],
+        [ONE, tiny, 0x3480_0000],
+    ];
     let path = Ptr::new(sol_solution(&mut e, &[], 0, &points, 0, &[[0; 3]; 4]));
     let index = Ptr::new(e.mem.alloc(4));
     let target = f32::from_bits(0x3f80_0002);
@@ -24568,7 +24573,8 @@ fn sol_partial_paths_keep_the_rounded_distance() {
     let translated = [
         e.call(0x006e_84b0, &args![path, 1.5f32]).f32(),
         e.call(0x006e_84b0, &args![path, 2.0f32]).f32(),
-        e.call(0x006e_8680, &args![path, 1.0f32, target, index]).f32(),
+        e.call(0x006e_8680, &args![path, 1.0f32, target, index])
+            .f32(),
     ];
     engine_core::units::crt::set_x87_control_word(&mut e, OTHER_THREADS);
     // By hand, adding half or all of 2^-24 to 1 rounds up one ulp, leaving one of two ulps.
