@@ -2058,3 +2058,82 @@ fn a_diagnostic_keeps_threads_stepped() {
     assert!(start(&mut e).is_err());
     assert!(e.real.is_none());
 }
+
+/// A thread that has not taken the end of a replacement yet replaces the function again: what it
+/// answers for [`Engine::put_back`] is the engine's own function, not the replacement.
+#[test]
+fn a_thread_behind_the_others_displaces_what_stands_there_now() {
+    const AT: u32 = 0x0068_15c0;
+    let mut e = Engine::new_untyped();
+    e.typed_apply_for_test(&[&crate::typed::leaf::LEAVES], "leaves");
+    start(&mut e).unwrap();
+    let world = e.real.as_ref().unwrap().world;
+    let child = &mut world.context(2, 1);
+    let own = e.displace(AT, |_, _| 33u32.into_ret()).unwrap();
+    child.take_registrations();
+    e.put_back(AT, own);
+    let was = child.displace(AT, |_, _| 44u32.into_ret()).unwrap();
+    e.take_registrations();
+    assert_eq!(e.call(AT, &[11]).eax, 44);
+    e.put_back(AT, was);
+    child.take_registrations();
+    assert_eq!(child.call(AT, &[11]).eax, 11);
+    assert!(!child.is_replaced(AT));
+}
+
+/// One thread replaces a function and puts it back while three others call it.
+#[test]
+fn replacements_during_calls_reach_every_thread() {
+    const AT: u32 = 0x0068_15c0;
+    let mut e = Engine::new_untyped();
+    e.typed_apply_for_test(&[&crate::typed::leaf::LEAVES], "leaves");
+    start(&mut e).unwrap();
+    let world = e.real.as_ref().unwrap().world;
+    let stop = &AtomicBool::new(false);
+    /// The callers end also when the thread that replaces fails.
+    struct Stop<'a>(&'a AtomicBool);
+    impl Drop for Stop<'_> {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::Release);
+        }
+    }
+    std::thread::scope(|s| {
+        s.spawn(move || {
+            let _stop = Stop(stop);
+            let c = &mut world.context(2, 1);
+            for n in 0..4000 {
+                let own = c.displace(AT, |_, _| 7u32.into_ret()).unwrap();
+                assert_eq!(c.call(AT, &[11]).eax, 7, "{n}");
+                c.put_back(AT, own);
+                assert_eq!(c.call(AT, &[11]).eax, 11, "{n}");
+            }
+        });
+        for i in 1..4 {
+            s.spawn(move || {
+                let c = &mut world.context(2 + i, 1 + i as usize);
+                while !stop.load(Ordering::Acquire) {
+                    let got = c.call(AT, &[11]).eax;
+                    assert!(got == 7 || got == 11, "{got}");
+                }
+                assert_eq!(c.call(AT, &[11]).eax, 11);
+                assert!(!c.is_replaced(AT));
+            });
+        }
+    });
+}
+
+/// The end of a swap inside a swap does not let a waiting replacement displace the outer one.
+#[test]
+fn a_swap_inside_a_swap_keeps_the_outer_one() {
+    const AT: u32 = 0x0040_7100;
+    let mut e = Engine::new_untyped();
+    start(&mut e).unwrap();
+    e.register(AT, |_, _| 1u32.into_ret());
+    with_caller_swaps(&mut e, &[(AT, |_, _| 2u32.into_ret())], |e, all| {
+        assert!(all);
+        register_on_another_thread_for_tests(e, AT, |_, _| 3u32.into_ret());
+        with_caller_swaps(e, &[], |_, _| ());
+        assert_eq!(e.call(AT, &[]).eax, 2);
+    });
+    assert_eq!(e.call(AT, &[]).eax, 3);
+}

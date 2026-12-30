@@ -234,7 +234,7 @@ pub fn with_caller_swaps<R>(
     functions: &[(u32, AbiFn)],
     job: impl FnOnce(&mut Engine, bool) -> R,
 ) -> R {
-    hold_replacements(e, true);
+    let held = hold_replacements(e, true);
     let mut put_back: Vec<(u32, AbiFn)> = Vec::with_capacity(functions.len());
     for &(addr, f) in functions {
         match caller_swap(e, addr, f) {
@@ -252,7 +252,7 @@ pub fn with_caller_swaps<R>(
     for (addr, old) in put_back {
         e.register_here(addr, old);
     }
-    hold_replacements(e, false);
+    hold_replacements(e, held);
     out.unwrap_or_else(|payload| std::panic::resume_unwind(payload))
 }
 

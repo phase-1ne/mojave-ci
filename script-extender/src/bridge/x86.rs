@@ -1188,7 +1188,8 @@ impl State {
         for s in changed {
             let end = end_of(s);
             let all = (s - TEXT.start) as usize..(end - TEXT.start) as usize;
-            match classify(&fixed().original[all.clone()], &self.seen[all]) {
+            let (original, now) = (&fixed().original[all.clone()], &self.seen[all]);
+            match classify(original, now) {
                 Patch::BehavioralHook if !self.routed.contains_key(&s) => {
                     if !e.is_registered(s) {
                         note(format!(
@@ -1203,6 +1204,12 @@ impl State {
                 Patch::BehavioralHook => {}
                 // Seen half written before, or hooked and the hook taken back.
                 Patch::EquivalentOptimization => {
+                    if original != now {
+                        note(format!(
+                            "patch: {} does the same as before, the engine's own version stays",
+                            place(s)
+                        ));
+                    }
                     if let Some(Some(own)) = self.routed.get(&s) {
                         e.put_back(s, *own);
                         self.routed.remove(&s);

@@ -101,6 +101,13 @@ impl Word {
         self.of.retain(|_, n| *n != 0);
         self
     }
+    fn of_the_stack(&self) -> bool {
+        self.of.keys().any(|u| match u {
+            Unknown::Entry(r) => *r == Register::ESP,
+            Unknown::LowByte(w, _) => w.of_the_stack(),
+            _ => false,
+        })
+    }
     /// The low byte, where it is known apart from the rest.
     fn low(&self) -> Option<Byte> {
         if self.of.is_empty() {
@@ -200,7 +207,8 @@ impl Run {
                 at = r.is_gpr32().then(|| at.add(&self.get(r), times))?;
             }
         }
-        Some(at)
+        // An unknown distance into the stack: what stands there is not followed.
+        (self.own(&at).is_some() || !at.of_the_stack()).then_some(at)
     }
     /// A read outside the frame, by its number.
     fn read_game(&mut self, at: Word, bytes: u8) -> Option<usize> {
@@ -473,6 +481,19 @@ mod tests {
         }
         assert_eq!(classify(&itself, &[]), Hook);
         assert_eq!(classify(&itself, &[0x90; 32]), Hook, "no end");
+    }
+
+    /// `[esp + eax * 4]` can be any word of the frame, also one written just before.
+    #[test]
+    fn an_unknown_place_in_the_stack_is_a_hook() {
+        // The word pushed before the read is ECX in one and EDX in the other.
+        let ecx = [0x51, 0x8b, 0x04, 0x94, 0x83, 0xc4, 4, 0xc3];
+        let edx = [0x52, 0x8b, 0x04, 0x94, 0x83, 0xc4, 4, 0xc3];
+        assert_eq!(classify(&ecx, &edx), Hook);
+        // An argument read after the write, and before it.
+        let after = [0x89, 0x44, 0x94, 4, 0x8b, 0x44, 0x24, 4, 0xc3];
+        let before = [0x8b, 0x4c, 0x24, 4, 0x89, 0x44, 0x94, 4, 0x89, 0xc8, 0xc3];
+        assert_eq!(classify(&after, &before), Hook);
     }
 
     /// A patch is looked at after each write, so half of one is seen too.

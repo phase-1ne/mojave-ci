@@ -952,6 +952,8 @@ impl Engine {
     /// [`Engine::register`] over a game function, answering what stood there for
     /// [`Engine::put_back`]: `None` when that was nothing or a test double.
     pub fn displace(&mut self, addr: u32, f: AbiFn) -> Option<Displaced> {
+        // What another thread displaced or put back there counts, not what this one knew.
+        self.take_registrations();
         let was = self.registered_fn(addr).map(|f| Displaced {
             f,
             replaced: self.is_replaced(addr),

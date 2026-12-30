@@ -1938,14 +1938,14 @@ fn publish(world: &World, registration: Late) {
 
 /// While `held`, this engine keeps the functions it has: what other threads register at an address
 /// that has one waits, so it cannot displace a function swapped in for a parallel job. A function at a
-/// new address is taken at once.
-fn hold_replacements(e: &mut Engine, held: bool) {
-    if let Some(r) = &mut e.real {
-        r.held = held;
-        if !held {
-            sync_registered(e);
-        }
+/// new address is taken at once. Answers what it was, for the end of a hold inside another.
+fn hold_replacements(e: &mut Engine, held: bool) -> bool {
+    let Some(r) = &mut e.real else { return false };
+    let was = std::mem::replace(&mut r.held, held);
+    if !held {
+        sync_registered(e);
     }
+    was
 }
 
 /// `Engine::register` on a real thread's engine: kept there (under the kernel lock when it is a
