@@ -9,6 +9,8 @@ here, which comparing those two can't find. `GetOwnerLastTarget` (`005deaa0`, #7
 for the rest: a function's memory, objects and callees are made up. Nothing in `scripts/check` or
 CI depends on it.
 
+Before a run over many functions, see [what has been checked already](../reading/README.md).
+
 ## Pieces
 
 | Step | What | Output |
