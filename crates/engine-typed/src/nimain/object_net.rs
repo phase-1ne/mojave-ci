@@ -642,14 +642,19 @@ pub fn get_rtti(_e: &mut Engine) -> Ptr {
 }
 
 // Typed from 00a5c240
-pub fn destruct(e: &mut Engine, this: Ptr<NiObjectNET>) {
+pub fn destruct(e: &mut Engine, this: Ptr<NiObjectNET>) -> u32 {
     e.set(this, NiObjectNET::m_vtable, NI_OBJECT_NET_VTABLE);
     typed_call!(super::FAMILY, 0x00a5_bfa0, remove_all_extra_data(e, this));
     let controller = e.get(this, NiObjectNET::m_spControllers);
     release_ref(e, controller.addr());
     let name = e.get(this, NiObjectNET::m_kName);
     name_release(e, name);
-    typed_call!(super::FAMILY, 0x00a5_d3d0, object::destruct(e, this.cast()));
+    typed_call!(
+        super::FAMILY,
+        0x00a5_d3d0,
+        object::destruct(e, this.cast()); registers this
+    )
+    .u32()
 }
 
 // Typed from 00a5c290
@@ -1132,7 +1137,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         ),
         entry!(0x00a5_c200, construct(Ptr<NiObjectNET>) -> Ptr<NiObjectNET>),
         entry!(0x00a5_c230, get_rtti() -> Ptr),
-        entry!(0x00a5_c240, destruct(Ptr<NiObjectNET>)),
+        entry!(0x00a5_c240, destruct(Ptr<NiObjectNET>) -> u32),
         entry!(
             0x00a5_c290,
             copy_members(Ptr<NiObjectNET>, Ptr<NiObjectNET>, Ptr)

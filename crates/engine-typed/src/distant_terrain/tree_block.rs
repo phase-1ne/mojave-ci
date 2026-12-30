@@ -1,6 +1,6 @@
 use super::{
     array_len, array_slot, assign_scene_pointer, delete_terrain_allocation, held,
-    with_heap_context, with_heap_context_at,
+    with_heap_context_at,
 };
 use engine_core::typed::leaf;
 use engine_core::x87::x87_step;
@@ -737,8 +737,10 @@ pub fn add_tree(
     tree_type: u32,
     instance: Ptr<TreeInstance>,
 ) {
-    with_heap_context(e, HEAP_TREES, TREE_SOURCE, ADD_TREE_LINE, |e| {
-        e.with_stack(WORD_SIZE, |e, group_slot| {
+    // Group slot at ebp-0x20, guard at ebp-0x14.
+    e.with_stack(0x10, |e, group_slot| {
+        let guard = group_slot.byte_add(0xc);
+        with_heap_context_at(e, guard, HEAP_TREES, TREE_SOURCE, ADD_TREE_LINE, |e| {
             let group_slot: Ptr<u32> = group_slot.cast();
             e.mem.set_u32(group_slot.addr(), 0);
             let types = Ptr::new(TREE_TYPES);
@@ -1046,12 +1048,14 @@ pub fn load_task_description(
 
 // Typed from 006f8b40
 pub fn read_tree_block(e: &mut Engine, this: Ptr<BGSDistantTreeBlock>, file: u32) {
-    with_heap_context(e, HEAP_TREES, TREE_SOURCE, READ_TREE_BLOCK_LINE, |e| {
-        e.with_stack(TreeInstance::SIZE + 3 * WORD_SIZE, |e, frame| {
+    // Instance at ebp-0x44, guard at ebp-0x14, type count at ebp-0x10.
+    e.with_stack(0x38, |e, frame| {
+        let guard = frame.byte_add(0x30);
+        with_heap_context_at(e, guard, HEAP_TREES, TREE_SOURCE, READ_TREE_BLOCK_LINE, |e| {
             let instance = frame.cast();
-            let tree_type = frame.addr() + TreeInstance::SIZE;
+            let tree_type = frame.addr() + 0x24;
             let instance_count = tree_type + WORD_SIZE;
-            let type_count = instance_count + WORD_SIZE;
+            let type_count = guard.addr() + HEAP_CONTEXT_GUARD_SIZE;
             typed_call!(FAMILY, 0x006f_86e0, clear_groups(e, this));
             e.call(BS_FILE_READ, &args![file, type_count, WORD_SIZE]);
             let mut type_index = 0;
@@ -1081,11 +1085,13 @@ pub fn read_tree_block(e: &mut Engine, this: Ptr<BGSDistantTreeBlock>, file: u32
 
 // Typed from 006f8f80
 pub fn read_tree_types(e: &mut Engine, file: u32) {
-    with_heap_context(e, HEAP_TREES, TREE_SOURCE, READ_TREE_TYPES_LINE, |e| {
-        e.with_stack(TreeType::SIZE + WORD_SIZE, |e, frame| {
+    // Type at ebp-0x38, count at ebp-0x14, guard at ebp-0x10.
+    e.with_stack(0x2c, |e, frame| {
+        let guard = frame.byte_add(0x28);
+        with_heap_context_at(e, guard, HEAP_TREES, TREE_SOURCE, READ_TREE_TYPES_LINE, |e| {
             let this = Ptr::new(TREE_TYPES);
             let tree_type = frame.cast();
-            let count = frame.addr() + TreeType::SIZE;
+            let count = frame.addr() + 0x24;
             typed_call!(FAMILY, 0x006f_9c70, clear_tree_types(e, this, 1));
             e.mem.set_u32(count, 0);
             e.call(BS_FILE_READ, &args![file, count, WORD_SIZE]);
@@ -1131,8 +1137,10 @@ fn store_words(e: &mut Engine, address: u32, words: &[u32]) {
 
 // Typed from 006f7a80
 pub fn allocate_static_data_for_tree_type(e: &mut Engine, tree_type: Ptr<TreeType>) {
-    with_heap_context(e, HEAP_TREES, TREE_SOURCE, ALLOCATE_TYPE_LINE, |e| {
-        e.with_stack(WORD_SIZE, |e, shape_pointer| {
+    // Shape pointer at ebp-0x3c, guard at ebp-0x38.
+    e.with_stack(WORD_SIZE + HEAP_CONTEXT_GUARD_SIZE, |e, shape_pointer| {
+        let guard = shape_pointer.byte_add(WORD_SIZE);
+        with_heap_context_at(e, guard, HEAP_TREES, TREE_SOURCE, ALLOCATE_TYPE_LINE, |e| {
             let triangles = engine_core::typed_call!(
                 crate::shader::FAMILY,
                 0x00bb_6030,

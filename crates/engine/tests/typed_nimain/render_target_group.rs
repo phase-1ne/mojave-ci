@@ -80,7 +80,7 @@ fn render_target_group_lifecycle_and_rtti() {
         .run()
         .assert_same();
 
-    Diff::new(entry!(0x00ee_8560, render_target_group::destruct(Ptr)))
+    Diff::new(entry!(0x00ee_8560, render_target_group::destruct(Ptr) -> u32))
         .family(&NIMAIN)
         .control_words(&[MAIN_THREAD])
         .inputs(&[Input::Flag, Input::Flag])

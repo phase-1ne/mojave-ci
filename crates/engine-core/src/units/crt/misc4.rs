@@ -133,15 +133,20 @@ pub fn set_abort_behavior(e: &mut Engine, flags: u32, mask: u32) -> u32 {
     old
 }
 
-/// A copy of the text at `text` in a new `malloc` block of its length plus one
-/// (`strlen`, `malloc`, `strcpy_s`), or 0 when the allocation fails.
-fn copy_text(e: &mut Engine, text: u32) -> u32 {
+/// Publish the buffer before copying. Allocation can change the referenced text.
+fn copy_text(e: &mut Engine, this: u32, text_ref: u32) {
+    let text = e.mem.u32(text_ref);
+    if text == 0 {
+        e.mem.set_u32(this.wrapping_add(4), 0);
+        return;
+    }
     let size = e.call(STRLEN, &args![text]).u32().wrapping_add(1);
     let copy = e.call(MALLOC, &args![size]).u32();
+    e.mem.set_u32(this.wrapping_add(4), copy);
     if copy != 0 {
-        e.call(STRCPY_S, &args![copy, size, text]);
+        let source = e.mem.u32(text_ref);
+        e.call(STRCPY_S, &args![copy, size, source]);
     }
-    copy
 }
 
 // Translated from 00ec78f1 (disassembled, FalloutNV.exe 1.4.0.525)
@@ -150,9 +155,7 @@ fn copy_text(e: &mut Engine, text: u32) -> u32 {
 /// null text or a failed allocation) and 1 ("owns its text") at +8. Answers `this`.
 pub fn exception_from_text(e: &mut Engine, this: u32, text_ref: u32) -> u32 {
     e.mem.set_u32(this, EXCEPTION_VTABLE);
-    let text = e.mem.u32(text_ref);
-    let copy = if text != 0 { copy_text(e, text) } else { 0 };
-    e.mem.set_u32(this.wrapping_add(4), copy);
+    copy_text(e, this, text_ref);
     e.mem.set_u32(this.wrapping_add(8), 1);
     this
 }
@@ -165,15 +168,12 @@ pub fn exception_copy(e: &mut Engine, this: u32, other: u32) -> u32 {
     e.mem.set_u32(this, EXCEPTION_VTABLE);
     let owns = e.mem.u32(other.wrapping_add(8));
     e.mem.set_u32(this.wrapping_add(8), owns);
-    let text = e.mem.u32(other.wrapping_add(4));
-    let kept = if owns == 0 {
-        text
-    } else if text != 0 {
-        copy_text(e, text)
+    let text_ref = other.wrapping_add(4);
+    if owns == 0 {
+        e.mem.set_u32(this.wrapping_add(4), e.mem.u32(text_ref));
     } else {
-        0
-    };
-    e.mem.set_u32(this.wrapping_add(4), kept);
+        copy_text(e, this, text_ref);
+    }
     this
 }
 
@@ -571,6 +571,40 @@ mod tests {
         });
         nothing(&mut e, &[EXCEPTION_DTOR, OPERATOR_DELETE]);
         e
+    }
+
+    #[test]
+    fn exception_constructors_reload_the_source_after_allocation() {
+        for constructor in [EXCEPTION_COPY, EXCEPTION_CTOR] {
+            let mut e = exception_engine();
+            let this = e.mem.alloc(12);
+            let other = e.mem.alloc(12);
+            let old = text(&mut e, b"old");
+            let new = text(&mut e, b"new");
+            e.mem.set_u32(other + 4, old);
+            e.mem.set_u32(other + 8, 1);
+            let copy = e.mem.alloc(4);
+            e.register_double(MALLOC, move |e, a| {
+                assert_eq!(a[0], 4);
+                e.mem.set_u32(other + 4, new);
+                copy.into_ret()
+            });
+            // 00ec7979/00ec791b publish the buffer, then 00ec7980/00ec7922 reload the text.
+            e.register_double(STRCPY_S, move |e, a| {
+                assert_eq!(e.mem.u32(this + 4), copy);
+                assert_eq!(a, &[copy, 4, new]);
+                let bytes = e.mem.bytes(a[2], a[1]);
+                e.mem.write(a[0], &bytes);
+                0u32.into_ret()
+            });
+            let source = if constructor == EXCEPTION_COPY {
+                other
+            } else {
+                other + 4
+            };
+            e.call(constructor, &[this, source]);
+            assert_eq!(e.mem.cstr(copy), b"new");
+        }
     }
 
     #[test]

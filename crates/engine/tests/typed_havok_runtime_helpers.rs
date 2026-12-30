@@ -596,6 +596,15 @@ mod foot_placement {
 
     #[test]
     fn foot_placement_place() {
+        check_foot_placement(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    }
+
+    #[test]
+    fn foot_placement_keeps_the_inverse_translation_w_sign() {
+        check_foot_placement(&[12]);
+    }
+
+    fn check_foot_placement(modes: &'static [u32]) {
         Diff::new(entry!(
             0x00cd_8d90,
             foot_placement::place(Ptr, Ptr, Ptr, Ptr)
@@ -616,9 +625,7 @@ mod foot_placement {
         .local_at(0x00c6_6320, 1, 16)
         .local_at(0x0056_11c0, 0, 16)
         .ignore_calls(&[0x0056_11e0])
-        .inputs(&[engine_core::typed::diff::Input::Of(&[
-            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
-        ])])
+        .inputs(&[engine_core::typed::diff::Input::Of(modes)])
         .setup(|e, case| {
             let [a, b, c, d, u, v, track, _] = buffers(e);
             let mode = case.word(0);
@@ -676,7 +683,19 @@ mod foot_placement {
             if mode == 7 {
                 e.mem.set_f32(a + 112, 2.5);
             }
-            if mode >= 8 {
+            if mode == 12 {
+                e.mem.set_u16(a + 22, 1);
+                e.mem.set_u16(a + 24, 2);
+                values(e, a + 48, &[0.; 4]);
+                e.mem.set_f32(a + 96, -0.11);
+                values(e, a + 108, &[2., -3.5]);
+                e.mem.set_f32(b + 8, 0.5);
+                values(e, b + 48, &[0., 0., 1., 0., 0., 0., 0.6, 0.8]);
+                e.mem.set_f32(b + 104, 0.01);
+                values(e, u + 96, &[0., 0., 0.5, 0.]);
+                e.mem.set_f32(u + 96 + 28, 1.);
+                values(e, u + 96 + 32, &[1.; 4]);
+            } else if mode >= 8 {
                 e.mem.set_u8(a + 132, 1);
                 e.mem.set_u8(a + 180, u8::from(mode != 8));
                 e.mem.set_f32(a + 100, if mode < 10 { 2. } else { 0. });
@@ -695,16 +714,24 @@ mod foot_placement {
                 if mode == 1 {
                     return false.into_ret();
                 }
-                values(e, args[4], &[2., 3., 3.5, 0.]);
+                if mode == 12 {
+                    values(e, args[4], &[0.; 4]);
+                } else {
+                    values(e, args[4], &[2., 3., 3.5, 0.]);
+                }
                 values(e, args[5], &[0., 0., 1., 0.]);
                 true.into_ret()
             });
             e.register_double(0x00cd_bae0, move |e, args| {
                 assert_eq!(args[2], d);
+                if mode == 12 {
+                    // 00cd98dc adds -2 * 0.6 * 0.8, then 00cd98eb adds (0.5 + 0.11) * -0.96.
+                    assert!((e.mem.f32(args[1] + 0x4c) + 1.5456).abs() < 1e-6);
+                }
                 assert_eq!(
                     e.mem.u32(args[1] + 40),
                     match mode {
-                        4 => 0x3c23_d70a,
+                        4 | 12 => 0x3c23_d70a,
                         11 => 0x3f20_0000,
                         _ => 0x3f00_0000,
                     }

@@ -126,7 +126,7 @@ fn submerged(e: &mut Engine, sky: u32, water: u32, z: f32) {
         0x004e_3d00,
         cell_refs::records::get_tes_water_form_f_underwater_fog_dist_near(e, Ptr::new(water))
     );
-    e.mem.set_f32(sky + NEAR, near);
+    e.mem.set_f32(sky + NEAR, x87_quiet(near));
     let far = typed_call!(
         forms::FAMILY,
         0x0050_7b20,
@@ -281,15 +281,15 @@ fn inside(e: &mut Engine, sky: u32, mode: u32) {
     if f64::from(near) <= zero || far < near {
         near = (x87_step(f64::from(far)) * e.global::<f64>(0x0104_ee90)).single();
     }
-    e.mem.set_f32(sky + NEAR, near);
-    e.mem.set_f32(sky + FAR, far);
+    e.mem.set_f32(sky + NEAR, x87_quiet(near));
+    e.mem.set_f32(sky + FAR, x87_quiet(far));
     let cell = room(e);
     let power = typed_call!(
         cell_refs::FAMILY,
         0x0054_4b70,
         cell_refs::cell_lighting::fog_power(e, cell)
     );
-    e.mem.set_f32(sky + POWER, power);
+    e.mem.set_f32(sky + POWER, x87_quiet(power));
 }
 
 fn fit_camera(e: &mut Engine, sky: u32) {

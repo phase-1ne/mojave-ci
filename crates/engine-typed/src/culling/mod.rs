@@ -15,15 +15,12 @@
 //! ADR-0014's float rule (since 2026-11-11): what also runs off the main thread in `f64` locals
 //! rounded where the exe stores a float ([`crate::anim_keys::narrow`]), in the exe's order, which on
 //! the other threads' 53-bit precision is the exe's arithmetic bit for bit (the bounds' and planes'
-//! dot products, the merge); a single operation on two floats stored at once in plain `f32`, which
-//! rounds to the same float (a product of two floats is exact in an `f64`; a sum, difference or
-//! quotient rounded to 53 bits and then to 24 rounds as once, since 53 >= 2 * 24 + 2); what only the
-//! main thread runs (the fade-node culler) in plain `f32`, the exe's 24-bit arithmetic there.
-//! Comparisons read the floats plainly, NaN-aware as the exe; a float the exe copies through the x87
-//! stack is copied as it is (a signalling NaN keeps its payload). The billboard node's turn to the camera and
-//! the camera's matrix, frustum and projection ([`billboard`], [`camera`]) are written over
-//! [`crate::native::Real`] (the exe's arithmetic at either thread's precision) and move a float the exe
-//! moves through the x87 stack quiet, as the exe does.
+//! dot products, the merge). The bound transforms use x87 helpers for products and nonfinite
+//! sums to keep subnormal rounding and NaN selection. The fade-node culler runs only on the main
+//! thread, in plain `f32` for the exe's 24-bit arithmetic there.
+//! Comparisons read the floats plainly, NaN-aware as the exe. The billboard node's turn to the
+//! camera and the camera's matrix, frustum and projection ([`billboard`], [`camera`]) use
+//! [`crate::native::Real`] at the thread's precision and quiet signalling NaNs on x87 loads.
 
 use engine_core::ptr::{Field, Ptr};
 use engine_core::typed::{Family, FamilyId, Threads};

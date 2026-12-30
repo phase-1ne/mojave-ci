@@ -16540,6 +16540,52 @@ fn repair_menu_repair_item_diff() {
 }
 
 #[test]
+fn repair_menu_warns_when_the_filtered_count_exceeds_the_list_size() {
+    let mut e = Engine::new_untyped_for_test();
+    e.map(0x011d_0000, 0x10000);
+    e.map(0x0101_e000, 0x1000);
+    e.map(0x0102_f000, 0x1000);
+    let menu = e.mem.alloc(0x100);
+    let item = e.mem.alloc(12);
+    let form = e.mem.alloc(8);
+    let tile = e.mem.alloc(0x40);
+    e.mem.set_u32(item + 8, form);
+    e.mem.set_u32(0x011d_a75c, menu);
+    e.mem.set_u32(0x011d_a760, item);
+    e.mem.set_u32(0x011d_2710, 0x1234);
+    e.mem.set_u32(0x011d_8cdc, 1);
+    e.mem.set_u32(0x011d_8cd8, 0x1200);
+    e.mem.set_u32(menu + 0x54, tile);
+    e.put_vtable(0x0300_0000, &[0, 0x0300_1010]);
+    e.mem.set_u32(menu + 0x5c, 0x0300_0000);
+    e.register_double(0x0300_1010, move |_, _| tile.into_ret());
+    e.register_double(0x007a_1910, move |_, _| item.into_ret());
+    e.register(0x0072_6c40, |_, _| 2u32.into_ret());
+    for addr in [
+        0x00ec_62c0, 0x004b_cdb0, 0x00a0_1350, 0x00a0_1860, 0x00a0_12d0, 0x007b_6970,
+    ] {
+        e.register(addr, |_, _| Ret::default());
+    }
+    for (filtered, warn) in [(1.0f32, false), (2.0, false), (3.0, true)] {
+        e.register_double(0x00a0_11b0, move |_, a| {
+            (if a[1] == 0x1200 { filtered } else { 0.0 }).into_ret()
+        });
+        e.call_log = Some(vec![]);
+        interface::repair_menu::repair_menu_do_enter(&mut e, Ptr::new(menu), 14, tile);
+        let calls = e.call_log.take().unwrap();
+        // The unsigned JBE at 007b62d2 skips the warning for 0 and 1, but 2 - 3 is 0xffffffff.
+        let mut updates = calls
+            .iter()
+            .filter(|(addr, _)| matches!(*addr, 0x007b_6970 | 0x00a0_12d0));
+        if warn {
+            assert_eq!(updates.next().unwrap(), &(0x007b_6970, vec![menu, 0x1234]));
+        }
+        assert_eq!(updates.next().unwrap().0, 0x00a0_12d0);
+        assert!(updates.next().is_none());
+    }
+}
+
+#[test]
 fn repair_menu_do_enter_diff() {
     Diff::new(engine_core::entry!(
         0x007b_6120,

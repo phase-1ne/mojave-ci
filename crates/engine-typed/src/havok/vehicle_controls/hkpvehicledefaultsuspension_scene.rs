@@ -55,7 +55,7 @@ pub fn calc_suspension(
             let net = (x87_step(f64::from(spring))
                 - x87_step(f64::from(speed)) * f64::from(damping))
             .single();
-            let force = crate::native::to_float(f64::from(x87_quiet(net)) * mass);
+            let force = (x87_step(f64::from(x87_quiet(net))) * mass).single();
             e.mem.set_f32(force_at, force);
         }
         wheel += 1;

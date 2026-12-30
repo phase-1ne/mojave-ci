@@ -706,9 +706,17 @@ pub fn update_to_target(e: &mut Engine, this: Ptr, time: f32, target: u32) -> bo
         let goal = get(e, source, i);
         let current = get(e, base, i);
         let difference = goal - current;
-        // `00408860`: `fabs` of the float (exact). For a NaN difference the exe's `fabs` also sets
-        // the C runtime's `errno`, which nothing on this path reads; that is left out.
-        if step > difference.abs() {
+        // The CRT reports a domain error for a NaN difference (0064fa37).
+        let distance = if difference.is_nan() {
+            typed_call!(
+                crate::magic::FAMILY,
+                0x0040_8860,
+                crate::magic::effect_setting::float_abs(e, difference)
+            )
+        } else {
+            difference.abs()
+        };
+        if step > distance {
             let value = get(e, source, i);
             set(e, base, i, value);
         } else if difference < 0.0 {

@@ -10,7 +10,7 @@ use crate::native::to_float;
 use crate::{extra_data, forms};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
-use engine_core::x87::x87_quiet_bits;
+use engine_core::x87::{x87_m32, x87_quiet_bits, x87_step};
 use engine_core::{args, typed_call, Engine};
 
 /// The vtable `NavMeshSearchMaxCost` stores at `+0` (RTTI `.?AVNavMeshSearchMaxCost@@`).
@@ -606,7 +606,7 @@ fn max_cost_connection(
         super::point::length_2d(e, Ptr::<Point2>::new(step))
     ));
     // FADD m32; FSTP dword: one operation with the node's cost float, stored.
-    let cost = to_float(length + f64::from(e.mem.f32(node)));
+    let cost = (x87_step(length) + x87_m32(e.mem.u32(node))).single();
     e.mem.set_u32(ebp - 0x30, cost.to_bits());
     // FCOM; the cost must not exceed `fMaxDist` (unordered passes).
     if f64::from(e.mem.f32(this + MAX_DIST)) < f64::from(cost) {

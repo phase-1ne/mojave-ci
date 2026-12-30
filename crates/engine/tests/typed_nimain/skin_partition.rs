@@ -416,7 +416,7 @@ fn get_rtti_construct_create_object_and_register_streamables() {
 
 #[test]
 fn destruct_and_scalar_deleting_destructor() {
-    Diff::new(entry!(0x00a8_24d0, skin_partition::destruct(Ptr)))
+    Diff::new(entry!(0x00a8_24d0, skin_partition::destruct(Ptr) -> u32))
         .family(&NIMAIN)
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {

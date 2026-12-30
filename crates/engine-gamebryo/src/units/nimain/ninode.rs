@@ -548,11 +548,15 @@ pub fn ni_node_set_selective_update_flags(
     } else {
         flags &= !4;
     }
+    e.mem.set_u32(t + AV_FLAGS, flags);
+    let mut flags = e.mem.u32(t + AV_FLAGS);
     if has_property != 0 {
         flags |= 8;
     } else {
         flags &= !8;
     }
+    e.mem.set_u32(t + AV_FLAGS, flags);
+    let mut flags = e.mem.u32(t + AV_FLAGS);
     if e.mem.u8(rigid) != 0 {
         flags |= 0x10;
     } else {

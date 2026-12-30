@@ -372,7 +372,7 @@ fn pixel_data_copy_constructor() {
 fn pixel_data_destructor_body() {
     Diff::new(entry!(
         0x00a7_c390,
-        pixel_data::destructor_body(Ptr<layout::NiPixelData>)
+        pixel_data::destructor_body(Ptr<layout::NiPixelData>) -> u32
     ))
     .family(&NIMAIN)
     .control_words(&[MAIN_THREAD])

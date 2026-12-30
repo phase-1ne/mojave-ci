@@ -603,6 +603,7 @@ pub fn ni_path_interpolator_load_binary(
     e.call(KEY_BASED_INTERPOLATOR_LOAD_BINARY, &args![this, stream]);
     stream_read(e, stream, this.addr() + 0xc, 2);
     let bank = e.with_stack(4, |e, local| {
+        e.mem.set_u32(local.addr(), this.addr());
         stream_read(e, stream, local.addr(), 4);
         e.mem.u32(local.addr())
     });
@@ -2437,6 +2438,19 @@ mod tests {
             }
         });
         Ptr::new(stream)
+    }
+
+    #[test]
+    fn a_missing_bank_word_keeps_the_interpolator_address() {
+        let mut e = path_engine();
+        e.register(KEY_BASED_INTERPOLATOR_LOAD_BINARY, |_, _| Ret::default());
+        e.register(STREAM_READ_LINK_ID, |_, _| Ret::default());
+        let this = interpolator(&mut e);
+        let stream = stream(&mut e);
+        e.register(0x0090_0300, |_, _| Ret::default());
+        e.call(0x00a3ed90, &args![this, stream]);
+        // 00a3ed90 pushes this into the bank slot that 00a3ede4 leaves intact at EOF.
+        assert_eq!(e.get(this, NiPathInterpolator::m_eBankDir), this.addr());
     }
 
     #[test]

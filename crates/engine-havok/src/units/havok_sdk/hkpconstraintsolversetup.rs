@@ -803,7 +803,7 @@ pub fn hkp_constraint_solver_setup_solve(
                         let data_word = e.mem.u32(data + 0x28);
                         e.call(FIRE_CALLBACKS, &args![data, context, data_word, 2u32]);
                     }
-                    if flags & 4 != 0 {
+                    if e.mem.u8(record + 0x12) & 4 != 0 {
                         let constraint = e.mem.u32(record);
                         let data = e.mem.u32(constraint + 0xc);
                         e.vcall(data, 0x38, &args![context]);
@@ -2006,6 +2006,27 @@ mod solve_tests {
         let atoms = &second[0];
         assert_eq!(atoms[1], 0x40);
         assert_eq!(atoms[2], r.context);
+    }
+
+    #[test]
+    fn contact_listener_can_request_the_data_callback_in_this_pass() {
+        let mut r = rig([&[(0, 8, true)], &[]]);
+        let record = r.e.mem.u32(r.e.mem.u32(r.entities) + 0xac);
+        let constraint = r.e.mem.u32(record);
+        let data = r.e.mem.u32(constraint + 0xc);
+        r.e.mem.set_u32(constraint + 0x30, record);
+        let island = r.info;
+        r.e.register_double(FIRE_CALLBACKS, move |e, a| {
+            assert_eq!(a[0], data);
+            // The listener sets bit 4 and 00d92ddb clears mask 9, leaving 4 for 00d88e4b.
+            e.call(0x00d0_7100, &args![island, constraint, 4u32]);
+            let flags = e.mem.u8(record + 0x12);
+            e.mem.set_u8(record + 0x12, flags & !9);
+            Ret::default()
+        });
+        run(&mut r, 0, 0);
+        assert_eq!(r.e.mem.u8(record + 0x12), 4);
+        assert_eq!(calls(&r.seen, DATA_SLOT), vec![vec![data, r.context]]);
     }
 
     #[test]

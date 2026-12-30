@@ -1,6 +1,7 @@
 use crate::havok::proxy_integration::hkpcharacterproxy_movement::memory_router as router;
 use crate::havok::FAMILY;
 use engine_core::prelude::*;
+use engine_core::sse::{max, min};
 use engine_core::typed_call;
 fn child(e: &mut Engine, tree: u32, key: u16, packed: bool) -> u32 {
     if packed {
@@ -26,11 +27,9 @@ fn copy(e: &mut Engine, to: u32, from: u32, size: u32) {
 }
 
 fn intersects(e: &Engine, tree: u32, ray: u32, node: u32, packed: bool) -> bool {
-    let mut lo = e.mem.f32(0x01267e30);
-    let mut hi = e.mem.f32(0x01012068);
-    for axis in 0..3 {
+    let [(lx, hx), (ly, hy), (lz, hz)] = [0u32, 1, 2].map(|axis| {
         let j = axis * 4;
-        let plane = |side| {
+        let plane = |side: u32| {
             let bound = if packed {
                 f32::from(e.mem.u16(ray + axis * 2 + side * 6))
                     * 32768.0
@@ -41,11 +40,16 @@ fn intersects(e: &Engine, tree: u32, ray: u32, node: u32, packed: bool) -> bool 
             };
             (bound - e.mem.f32(node + j)) * e.mem.f32(node + 16 + j)
         };
-        let a = plane(0u32);
-        let b = plane(1u32);
-        lo = lo.max(a.min(b));
-        hi = hi.min(a.max(b));
-    }
+        // MINPS and MAXPS take the second operand on NaN. Packed bounds come in reverse order.
+        let (a, b) = if packed {
+            (plane(1), plane(0))
+        } else {
+            (plane(0), plane(1))
+        };
+        (min(a, b), max(a, b))
+    });
+    let lo = max(max(lx, e.mem.f32(0x0126_7e30)), max(ly, lz));
+    let hi = min(min(hx, e.mem.f32(0x0101_2068)), min(hy, hz));
     lo < hi
 }
 
@@ -145,11 +149,8 @@ fn partition(
                     }
                     e.mem
                         .set_u32(f + 80 + lane * 4, engine_core::x87::x87_quiet_bits(limit));
-                    let chain = if e.mem.u32(src + 60) != 0 {
-                        chains + lane * 28
-                    } else {
-                        0
-                    };
+                    let collect = e.mem.u8(src + 60) != 0;
+                    let chain = if collect { chains + lane * 28 } else { 0 };
                     if chain != 0 {
                         let p = e.mem.u32(src + 48);
                         for (i, w) in [0x010dbb04, 0x3f800000, p, p, e.mem.u32(src + 52), 0, 0]
@@ -159,9 +160,11 @@ fn partition(
                             e.mem
                                 .set_u32(chain + u32::try_from(i).expect("bounded index") * 4, w);
                         }
-                        e.mem.set_u32(0x0126ec04, 0x00e2b9b0);
                     }
                     e.mem.set_u32(dst + 96, chain);
+                    if collect {
+                        e.mem.set_u32(0x0126ec04, 0x00e2b9b0);
+                    }
                 }
                 let [a, b, c, d] = ids.map(|id| nodes + id * 32);
                 typed_call!(
@@ -489,4 +492,39 @@ pub fn cast_packed(
     traverse(
         e, true, tree, nodes, leaves, extra, collectors, chains, count,
     )
+}
+
+#[cfg(test)]
+#[test]
+fn packet_collector_uses_only_the_request_byte() {
+    let mut e = Engine::new_untyped_for_test();
+    e.map(0x011b_3834, 4);
+    e.map(0x0126_ec04, 4);
+    for addr in [0x00e2_baa0, 0x00e2_baf0, 0x00d1_ca00, 0x00d1_bfa0] {
+        e.register(addr, |_, _| Ret::default());
+    }
+    let ray = e.mem.alloc(48);
+    let nodes = e.mem.alloc(32);
+    let collectors = e.mem.alloc(512);
+    let chain = e.mem.alloc(28);
+    let command = e.mem.alloc(64);
+    let limit = e.mem.alloc(4);
+    let index = e.mem.alloc(4);
+    let sizes = e.mem.alloc(8);
+    for split in [split_float, split_packed] {
+        // e2bf0c and e2c6ac test +60 alone. A request installs the callback even with no chain.
+        for (flags, scratch, callback) in [(0x100, chain, 0), (1, 0, 0x00e2_b9b0)] {
+            e.mem.set_u32(command + 60, flags);
+            e.mem.set_u32(collectors + 96, u32::MAX);
+            e.mem.set_u32(chain, 42);
+            e.mem.set_u32(0x0126_ec04, 0);
+            split(
+                &mut e, 0, ray, 0, nodes, collectors, scratch, command, 0, limit, index, 1, 0, 0,
+                0, 0, sizes, 0, sizes + 4, 0, 0,
+            );
+            assert_eq!(e.mem.u32(collectors + 96), 0);
+            assert_eq!(e.mem.u32(chain), 42);
+            assert_eq!(e.mem.u32(0x0126_ec04), callback);
+        }
+    }
 }

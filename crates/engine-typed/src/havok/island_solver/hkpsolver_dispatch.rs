@@ -41,7 +41,7 @@ pub fn hk_solver_solve_stiff_spring_chain(
         let relative = sub(linear0, linear1);
         let first = mul(add_lanes(weighted, mul(relative, row_a)), splat(b));
         let factor = x87_quiet(e.mem.f32(solver_info + 0x40));
-        let scale = crate::native::to_float(f64::from(factor) * f64::from(a));
+        let scale = (x87_step(f64::from(factor)) * f64::from(a)).single();
         let second = add_lanes(
             add_lanes(
                 mul(load_vec(e, body1 + 0x50), row_c),

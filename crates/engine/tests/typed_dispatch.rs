@@ -3368,6 +3368,37 @@ fn extra_get_extra_data() {
     .assert_same();
 }
 
+#[test]
+fn get_extra_data_reuses_the_cache_after_an_invalidation_during_clear() {
+    for typed in [false, true] {
+        let mut e = Engine::new_untyped_for_test();
+        let list = extra_world(&mut e, 1, 0, 2, 0x1d);
+        let head = e.mem.u32(list + 4);
+        let cache = e.tls();
+        e.register(0x0040_3d30, |e, a| {
+            e.mem.zero(a[0], a[2]);
+            if e.mem.u32(0x011c_38e4) == 5 {
+                e.mem.set_u32(0x011c_38e4, 6);
+            }
+            ret(a[0])
+        });
+        e.call_log = Some(vec![]);
+        for _ in 0..2 {
+            let found = if typed {
+                dispatch::extra::get_extra_data(&mut e, Ptr::new(list), 0x1d).addr()
+            } else {
+                e.call(0x0041_0220, &[list, 0x1d]).u32()
+            };
+            assert_eq!(found, head);
+            // 0040f975 stores 6, so the second lookup skips the lock at 0041026f.
+            assert_eq!(e.mem.u32(cache + 0xc), 6);
+        }
+        let log = e.call_log.take().unwrap();
+        let locks = log.iter().filter(|(addr, _)| *addr == 0x0040_fbf0).count();
+        assert_eq!(locks, 1);
+    }
+}
+
 /// The four getters over the lookup: each the typed getter against its translation, which calls the
 /// lookup by address too, with the type it asks for.
 trait ExtraGetter {

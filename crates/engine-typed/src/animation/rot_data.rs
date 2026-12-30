@@ -267,6 +267,7 @@ pub fn load_binary(e: &mut Engine, this: Ptr<NiRotData>, stream: u32) {
         let size_word = locals.addr();
         let type_slot = size_word + 4;
         let count_slot = size_word + 8;
+        e.mem.set_u32(count_slot, stream);
         transfer_word(e, (0x24c, 8), stream, count_slot, size_word);
         if e.mem.u32(count_slot) == 0 {
             return;

@@ -25,7 +25,7 @@
 use super::maths::{self, Vec4};
 use crate::crt;
 use crate::native::Real;
-use engine_core::x87::x87_step;
+use engine_core::x87::{x87_mul_store32, x87_step};
 use engine_core::{args, typed_call, Engine};
 
 /// The license flag (`01269204`) and the check that sets it (`hkpProcessFlyingColors`).
@@ -274,7 +274,7 @@ pub fn solve_constraints(
             gravity,
             block: stack.addr(),
         };
-        at_precision!(iterations::<R>(e, &solve, schema, accumulators));
+        x87_steps!(iterations::<R>(e, &solve, schema, accumulators));
     });
     1
 }
@@ -305,7 +305,10 @@ fn prepare_elements(e: &mut Engine, elements: u32, gravity: Vec4) {
 
 fn iterations<R: Real>(e: &mut Engine, solve: &Solve, schema: u32, accumulators: u32) {
     let info = solve.info;
-    let scale = f(x::<R>(fl(e, info + 0x120)) * x::<R>(fl(e, info + 0x40)));
+    let scale = f32::from_bits(x87_mul_store32(
+        e.mem.u32(info + 0x120),
+        e.mem.u32(info + 0x40),
+    ));
     if e.mem.i32(info + 0x114) <= 0 {
         return;
     }
@@ -625,7 +628,7 @@ pub(in crate::havok) fn position_corrected<R: Real>(
             sub(ld(e, a + PSEUDO_LINEAR), ld(e, b + PSEUDO_LINEAR)),
         ),
     );
-    let k = f(x::<R>(fl(e, solve.info + 0x40)) * x::<R>(tau));
+    let k = f32::from_bits(x87_mul_store32(tau.to_bits(), e.mem.u32(solve.info + 0x40)));
     let p = corrected(factor, relative, k, pseudo);
     let d = f(x::<R>(tau) * x::<R>(rhs) - x::<R>(p));
     let impulse = d * fl(e, row + 0x1c);
@@ -774,7 +777,7 @@ pub(in crate::havok) fn motor<R: Real>(
             ld(e, row),
         ),
     );
-    let k = f(x::<R>(tau) * x::<R>(fl(e, solve.info + 0x40)));
+    let k = f32::from_bits(x87_mul_store32(tau.to_bits(), e.mem.u32(solve.info + 0x40)));
     let p = corrected(factor, relative, k, pseudo);
     let d = f(x::<R>(tau) * x::<R>(target) - x::<R>(p));
     let impulse = f(x::<R>(fl(e, row + 0x1c)) * x::<R>(d));
@@ -812,7 +815,7 @@ pub(in crate::havok) fn angular_limits<R: Real>(
         mul(ld(e, b + PSEUDO_ANGULAR), ld(e, row + 0x10)),
         mul(ld(e, row), ld(e, a + PSEUDO_ANGULAR)),
     );
-    let k = f(x::<R>(tau) * x::<R>(fl(e, solve.info + 0x40)));
+    let k = f32::from_bits(x87_mul_store32(tau.to_bits(), e.mem.u32(solve.info + 0x40)));
     let p = corrected(factor, relative, k, pseudo);
     let d = f(x::<R>(tau) * x::<R>(rhs) - x::<R>(p));
     let negated = -fl(e, acc);
@@ -857,7 +860,7 @@ pub(in crate::havok) fn angular_motor<R: Real>(
         mul(ld(e, b + PSEUDO_ANGULAR), ld(e, row + 0x10)),
         mul(ld(e, a + PSEUDO_ANGULAR), ld(e, row)),
     );
-    let k = f(x::<R>(tau) * x::<R>(fl(e, solve.info + 0x40)));
+    let k = f32::from_bits(x87_mul_store32(tau.to_bits(), e.mem.u32(solve.info + 0x40)));
     let p = corrected(factor, relative, k, pseudo);
     let d = f(x::<R>(tau) * x::<R>(target) - x::<R>(p));
     let impulse = f(x::<R>(fl(e, row + 0xc)) * x::<R>(d));

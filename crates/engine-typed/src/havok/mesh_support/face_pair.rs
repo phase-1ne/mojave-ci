@@ -1,6 +1,8 @@
 use crate::havok::contact_storage::terrain_cast_havok::stored;
+use crate::havok::linear_casting::hkplimitedhingeconstraintdata_scene::normalised_sse;
+use crate::havok::maths::{load, store};
 use engine_core::prelude::*;
-use engine_core::x87::rsqrt_estimate;
+use engine_core::sse::{addps, mulps};
 use engine_core::x87::x87_step;
 use std::cmp::Ordering;
 
@@ -63,23 +65,52 @@ pub fn closest_pair(e: &mut Engine, a: u32, b: u32, out: u32, first: u32, second
             }
         }
     }
-    let p = e.mem.u32(first);
-    let q = e.mem.u32(second);
-    let [x, y, z] =
-        [0, 4, 8].map(|k| weights[0] * e.mem.f32(p + k) + weights[1] * e.mem.f32(q + k));
-    let len = z * z + (y * y + x * x);
-    let est = rsqrt_estimate(len);
-    let scale = if len == 0. {
-        0.
-    } else {
-        0.5 * est * (3. - len * est * est)
-    };
-    for (k, v) in [x, y, z].into_iter().enumerate() {
-        e.mem.set_f32(
-            out + 4 * u32::try_from(k).expect("bounded index"),
-            v * scale,
-        );
-    }
+    let weighted = mulps([weights[0]; 4], load(e, e.mem.u32(first)));
+    store(e, out, weighted);
+    let other = mulps([weights[1]; 4], load(e, e.mem.u32(second)));
+    let normal = normalised_sse(e, addps(other, weighted));
+    store(e, out, normal);
     let dist = engine_core::typed_call!(crate::crt::FAMILY, 0x00ec_6040, crate::crt::math::ci_sqrt(e,f64::from(best.max(0.))); registers f64::from(best.max(0.))).f64();
     e.mem.set_f32(out + 12, stored(dist));
+}
+
+#[cfg(test)]
+#[test]
+fn closest_pair_stores_both_vectors_before_sqrt() {
+    let mut e = Engine::new_untyped_for_test();
+    e.map(0x0101_0000, 0x40000);
+    e.mem.set_u32(0x0104_da48, 0x7f7f_ffee);
+    e.mem.set_u32(0x0104_da4c, 0x3400_0000);
+    e.mem.set_f32(0x0102_295c, -0.5);
+    e.mem.set_f32(0x0101_6248, 0.5);
+    e.mem.set_f32(0x0101_7718, 3.);
+    let a = e.mem.alloc(0x1100);
+    let b = e.mem.alloc(0x1100);
+    let faces = e.mem.alloc(8);
+    e.mem.set_u32(a + 16, 1);
+    e.mem.set_u32(b + 16, 2);
+    store(&mut e, a + 0xf70, [1., 0., 0., 0.5]);
+    e.mem.set_f32(a + 0xfb0, 1.);
+    let q = b + 0xfc0;
+    for out in [e.mem.alloc(16), q] {
+        if out == q {
+            store(&mut e, q, [0., 1., 0., 0.25]);
+            e.mem.set_f32(q + 64, 1.);
+        } else {
+            store(&mut e, q, [1., 0., 0., 0.25]);
+            e.mem.set_f32(q + 64, 0.5);
+        }
+        // Weights (1, 0) give A. With (1, 1) the first store replaces B, so 2A normalises to A.
+        e.register_double(0x00ec_6040, move |e, args| {
+            let [x, y, z, w] = load(e, out);
+            assert!((x - 1.).abs() < 1e-6 && y == 0. && z == 0. && (w - 0.5).abs() < 1e-6);
+            let bits = u64::from(args[0]) | (u64::from(args[1]) << 32);
+            Ret {
+                st0: f64::from_bits(bits).sqrt(),
+                ..Ret::default()
+            }
+        });
+        closest_pair(&mut e, a, b, out, faces, faces + 4);
+        assert_eq!(e.mem.f32(out + 12), if out == q { 2f32.sqrt() } else { 1. });
+    }
 }

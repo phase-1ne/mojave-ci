@@ -557,10 +557,19 @@ fn store_center_and_extents(e: &mut Engine, shape: u32, low: Vec4, high: Vec4) {
 
 /// The corner `first * second` (lane by lane, three lanes; the fourth lane is the float at
 /// `01011d78`) moved by `transform` (`setTransformedPos`) and grown into the box at `aabb`.
-fn grow_by_scaled_corner(e: &mut Engine, first: u32, second: u32, transform: u32, aabb: u32) {
+fn grow_by_scaled_corner(
+    e: &mut Engine,
+    first: [u32; 3],
+    second: [u32; 3],
+    transform: u32,
+    aabb: u32,
+) {
     let products: [f32; 3] = std::array::from_fn(|lane| {
         let offset = 4 * lane as u32;
-        x87_product(e.mem.f32(first + offset), e.mem.f32(second + offset))
+        x87_product(
+            e.mem.f32(first[lane] + offset),
+            e.mem.f32(second[lane] + offset),
+        )
     });
     let fourth = e.mem.u32(FOURTH_LANE);
     let moved = e.with_stack(0x20, |e, scratch| {
@@ -603,15 +612,15 @@ pub fn get_num_child_shapes_in_shapes_subpart(e: &mut Engine, part: u32) -> u32 
 /// argument `transform` (the caller removes it). The product goes through
 /// `hkVector4::setTransformedPos` with `transform` and the box grows by the result.
 pub fn fn_00d55600(e: &mut Engine, first: u32, second: u32, aabb: u32, transform: u32) {
-    grow_by_scaled_corner(e, first, second, transform, aabb);
+    grow_by_scaled_corner(e, [first; 3], [second; 3], transform, aabb);
 }
 
 // Translated from 00d55680 (decompiled, FalloutNV.exe 1.4.0.525)
 /// No map name (cdecl). The box of a triangle subpart: `aabb` starts empty, then each of the
 /// `subpart` `+0x14` triangles has its three vertices (indices at `+0x40` with record stride
 /// `+0x44`, bytes when the type byte `+0x48` is 1, 16-bit when 2, else 32-bit; vertices at
-/// `+0x18` with stride `+0x1c`) scaled by the vector `scale` (the third one as `scale *
-/// vertex`), moved by the identity transform (`01268370`) and grown into the box.
+/// `+0x18` with stride `+0x1c`) scaled by the vector `scale`, moved by the identity transform
+/// (`01268370`) and grown into the box.
 pub fn fn_00d55680(e: &mut Engine, subpart: u32, scale: u32, aabb: u32) {
     empty_aabb(e, aabb);
     let mut triangle = 0i32;
@@ -642,9 +651,12 @@ pub fn fn_00d55680(e: &mut Engine, subpart: u32, scale: u32, aabb: u32) {
                 ],
             };
             let corner = |index: u32| index.wrapping_mul(stride).wrapping_add(vertices);
-            grow_by_scaled_corner(e, corner(first), scale, IDENTITY_TRANSFORM, aabb);
-            grow_by_scaled_corner(e, corner(second), scale, IDENTITY_TRANSFORM, aabb);
-            grow_by_scaled_corner(e, scale, corner(third), IDENTITY_TRANSFORM, aabb);
+            let identity = IDENTITY_TRANSFORM;
+            grow_by_scaled_corner(e, [corner(first); 3], [scale; 3], identity, aabb);
+            grow_by_scaled_corner(e, [corner(second); 3], [scale; 3], identity, aabb);
+            // FLD quiets its operand. Only X of the third corner loads scale first.
+            let v = corner(third);
+            grow_by_scaled_corner(e, [scale, v, v], [v, scale, scale], identity, aabb);
             triangle += 1;
             if triangle >= e.mem.i32(subpart + 0x14) {
                 break;
@@ -2128,6 +2140,34 @@ mod tests {
         assert_eq!(calls_to(&log, SET_TRANSFORMED_POS), expected);
         assert_eq!(load_vec(&e, aabb), [14.0, 30.0, 48.0, 0.0]);
         assert_eq!(load_vec(&e, aabb + 0x10), [14.0, 30.0, 48.0, 0.0]);
+    }
+
+    #[test]
+    fn third_corner_loads_vertex_y_before_scale_y() {
+        let mut e = box_engine();
+        let log = new_log();
+        move_double(&mut e, &log);
+        let vertices = e.mem.alloc(36);
+        e.mem.set_f32(vertices + 12, 1.0);
+        e.mem.set_u32(vertices + 28, 0x7f80_0002);
+        e.mem.set_f32(vertices + 32, 1.0);
+        let indices = e.mem.alloc(3);
+        e.mem.write(indices, &[0, 1, 2]);
+        let subpart = e.mem.alloc(0x60);
+        e.mem.set_u32(subpart + 0x14, 1);
+        e.mem.set_u32(subpart + 0x18, vertices);
+        e.mem.set_u32(subpart + 0x1c, 12);
+        e.mem.set_u32(subpart + 0x40, indices);
+        e.mem.set_u32(subpart + 0x44, 3);
+        e.mem.set_u8(subpart + 0x48, 1);
+        let scale = e.mem.alloc(16);
+        store_vec(&mut e, scale, [1.0, f32::from_bits(0x7fc0_0001), 1.0, 0.0]);
+        let aabb = e.mem.alloc(32);
+        e.call(0x00d5_5680, &args![subpart, scale, aabb]);
+        // 00d55835 quiets payload 2 before FMUL, so it wins over quiet payload 1.
+        assert_eq!(calls_to(&log, SET_TRANSFORMED_POS)[2][2], 0x7fc0_0002);
+        assert_eq!(e.mem.u32(aabb + 4), 0x7fc0_0002);
+        assert_eq!(e.mem.u32(aabb + 0x14), 0x7fc0_0002);
     }
 
     #[test]

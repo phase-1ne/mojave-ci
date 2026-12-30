@@ -3504,7 +3504,7 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
             let audio = e.call(AUDIO_INSTANCE, &args![]).u32();
             let level = e.call(0x00ad_7c80, &args![audio]).f64();
             if level > level_limit && (setting_float(e, VATS_AUDIO_SETTING) as f64) < level_limit {
-                let volume = setting_float(e, VATS_AUDIO_SETTING);
+                let volume = x87_quiet(setting_float(e, VATS_AUDIO_SETTING));
                 let audio = e.call(AUDIO_INSTANCE, &args![]).u32();
                 e.call(0x00ad_7da0, &args![audio, volume]);
                 if !e
@@ -3583,7 +3583,7 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
                 e.call(0x0052_99a0, &args![modifier, 1.0f32, 0u32]);
                 e.set(this, PlayerCharacter::bTurboISM, true);
             }
-            let scale = setting_float(e, TURBO_TIME_SCALE_SETTING);
+            let scale = x87_quiet(setting_float(e, TURBO_TIME_SCALE_SETTING));
             e.call(0x00aa_4db0, &args![GAME_TIMER, scale, 0u32]);
             let ratio = e.call(0x0071_6440, &args![]).f64();
             // `FLD1; FDIVRP` at the thread's precision, then `FSTP` (twice rounded below the float's range).
@@ -3788,7 +3788,7 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
         let check = (check as f64 - delta as f64) as f32;
         e.set(this, PlayerCharacter::fCheckForItems, check);
         if item_delay as f64 > zero && check as f64 <= zero && cached {
-            let interval = setting_float(e, ITEM_CHECK_INTERVAL_SETTING);
+            let interval = x87_quiet(setting_float(e, ITEM_CHECK_INTERVAL_SETTING));
             e.set(this, PlayerCharacter::fCheckForItems, interval);
             e.call(0x0093_df50, &args![this]);
         }
@@ -3831,7 +3831,7 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
             if value <= zero {
                 e.call(0x0096_2190, &args![this]);
                 let tes_object = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, this));
-                let amount = setting_float(e, CHASE_SETTING);
+                let amount = x87_quiet(setting_float(e, CHASE_SETTING));
                 e.vcall(tes_object, 0x2c8, &args![amount]);
             } else {
                 e.vcall(this.addr(), 0x2b8, &args![]);
@@ -3868,7 +3868,7 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
             );
         } else {
             e.call(0x0096_e570, &args![PROCESS_LISTS]);
-            let interval = setting_float(e, SORT_ACTOR_DISTANCE_SETTING);
+            let interval = x87_quiet(setting_float(e, SORT_ACTOR_DISTANCE_SETTING));
             e.set(this, PlayerCharacter::fSortActorDistanceTimer, interval);
         }
         if e.get(this, PlayerCharacter::bReturnToLastKnownGoodPosition) {
@@ -4133,7 +4133,7 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
                     let value: f32 = e.global(TIMER_011A3B34);
                     if (value as f64) < zero {
                         e.call(0x0070_9c40, &args![0u32]);
-                        let setting = setting_float(e, CAMERA_SETTING_011CD62C);
+                        let setting = x87_quiet(setting_float(e, CAMERA_SETTING_011CD62C));
                         e.set_global(TIMER_011A3B34, setting);
                     }
                     let value: f32 = e.global(TIMER_011A3B34);
@@ -4215,7 +4215,7 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
                     if e.global::<u32>(STATIC_FLAGS_011E0BC8) & 1 == 0 {
                         let flags = e.global::<u32>(STATIC_FLAGS_011E0BC8);
                         e.set_global(STATIC_FLAGS_011E0BC8, flags | 1);
-                        let interval = setting_float(e, ACTIVATE_INTERVAL_SETTING);
+                        let interval = x87_quiet(setting_float(e, ACTIVATE_INTERVAL_SETTING));
                         e.set_global(ACTIVATE_TIMER_011E0BC4, interval);
                     }
                     let wait_a = e.call(0x00a2_4660, &args![main_state, 5u32, 1u32]).u32() != 0
@@ -4245,7 +4245,7 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
                             e.call(SOUND_HANDLE_STOP, &args![handle]);
                             let node = e.vcall(this.addr(), 0x1e4, &args![]).u32();
                             e.call(0x0092_2650, &args![node, 7u32, 0u32]);
-                            let interval = setting_float(e, ACTIVATE_INTERVAL_SETTING);
+                            let interval = x87_quiet(setting_float(e, ACTIVATE_INTERVAL_SETTING));
                             e.set_global(ACTIVATE_TIMER_011E0BC4, interval);
                             e.set_global(PENDING_OBJECT_011E0788, 0u32);
                             e.call(SOUND_HANDLE_DESTRUCT, &args![handle]);
@@ -4736,7 +4736,7 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
                     if run {
                         or_word(e, word_slot, 0x200);
                     } else {
-                        let walk = setting_float(e, WALK_SPEED_SETTING);
+                        let walk = x87_quiet(setting_float(e, WALK_SPEED_SETTING));
                         e.set_global(MOVE_SPEED_011A3B3C, walk);
                         or_word(e, word_slot, 0x100);
                     }
@@ -5727,7 +5727,7 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
                 && yield_timer as f64 <= zero
                 && e.call(0x0096_7da0, &args![this]).u32() != 0
             {
-                let interval = setting_float(e, YIELD_SETTING_011CEDB8);
+                let interval = x87_quiet(setting_float(e, YIELD_SETTING_011CEDB8));
                 e.set(this, PlayerCharacter::fYieldTimer, interval);
             }
         }
@@ -16684,6 +16684,30 @@ mod tests {
         let n = log.len();
         assert_eq!(&log[n - 2..], &[SOUND_HANDLE_DESTRUCT, 0x0040_4ee0]);
         assert!(called(&e, 0x0095_f6c0).is_empty());
+    }
+
+    #[test]
+    fn update_quiets_the_detection_timer_when_a_chase_ends() {
+        let mut e = engine();
+        let this = update_world(&mut e);
+        e.set(this, PlayerCharacter::bBeingChased, true);
+        let process = e.mem.u32(this.addr() + 0x68);
+        let table = e.mem.u32(process);
+        e.mem.set_u32(table + 0x2c8, 0x00b1_02c8);
+        e.register(0x00b1_02c8, |_, _| Ret::default());
+        e.register_double(0x008d_8520, move |_, a| {
+            int(if a[0] == this.addr() { process } else { 0 })
+        });
+        e.mem.set_u32(CHASE_SETTING + 4, 0x7f80_0001);
+        e.mem.set_u32(SORT_ACTOR_DISTANCE_SETTING + 4, 0xff80_0002);
+        e.register(SETTING_FLOAT_GETTER, |_, a| match a[0] {
+            CHASE_SETTING | SORT_ACTOR_DISTANCE_SETTING => int(a[0] + 4),
+            _ => int(0x0300_0000),
+        });
+        player_character_update(&mut e, this, 0.5);
+        // The x87 copies at 0093f51c and 0093f5ee set bit 22 and preserve the sign.
+        assert_eq!(called(&e, 0x00b1_02c8), vec![vec![process, 0x7fc0_0001]]);
+        assert_eq!(e.mem.u32(this.addr() + 0x6e0), 0xffc0_0002);
     }
 
     #[test]

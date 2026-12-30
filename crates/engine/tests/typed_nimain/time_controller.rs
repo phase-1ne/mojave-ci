@@ -158,7 +158,7 @@ fn time_controller_equality_start_stop_and_lifecycle() {
 
     Diff::new(entry!(
         0x00a6_d290,
-        time_controller::destruct(Ptr<NiTimeController>)
+        time_controller::destruct(Ptr<NiTimeController>) -> u32
     ))
     .family(&NIMAIN)
     .control_words(&[MAIN_THREAD])

@@ -142,8 +142,7 @@ fn write_negated(e: &mut Engine, from: u32, out: u32) {
     write3(e, out, words);
 }
 
-/// The spheres' contact once they touch from the start: the contact normal from `normal` (into
-/// `first`, normalized by `004a0c10`) and its opposite into `second`.
+/// Normalizes the offset in the first output and writes its opposite to the second.
 fn write_normals(e: &mut Engine, normal: [u32; 3], first: u32, second: u32) {
     write3(e, first, normal);
     e.call(UNITIZE, &args![first]);
@@ -239,12 +238,15 @@ pub fn fn_00eabb20(
             ];
             write3(e, point_out, point);
             if normals != 0 {
-                let normal = if c > operand(e, SMALL_0104DA4C) {
-                    offset
+                if c > operand(e, SMALL_0104DA4C) {
+                    write_normals(e, offset, n0, n1);
                 } else {
-                    [0u32, 4, 8].map(|i| e.mem.u32(DEFAULT_NORMAL_011A946C + i))
-                };
-                write_normals(e, normal, n0, n1);
+                    for i in [0u32, 4, 8] {
+                        let word = e.mem.u32(DEFAULT_NORMAL_011A946C + i);
+                        e.mem.set_u32(n0.wrapping_add(i), word);
+                    }
+                    write_negated(e, n0, n1);
+                }
             }
             return true;
         }
@@ -511,6 +513,29 @@ mod find_tests {
         assert_eq!(time, 0.0);
         assert_eq!(point, vec![0.5, 0.0, 0.0]);
         assert_eq!(n0, vec![1.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn coincident_spheres_copy_the_axis_without_unitizing_it() {
+        let mut e = Engine::new();
+        setup(&mut e);
+        e.mem.set_f32(DEFAULT_NORMAL_011A946C, 1.0);
+        e.register(UNITIZE, |e, a| {
+            write3(e, a[0], [0, 1.0f32.to_bits(), 0]);
+            Ret::default()
+        });
+        e.call_log = Some(Vec::new());
+        let (hit, time, point, n0, n1) = find(&mut e, 0.0, 1.0);
+        assert!(hit);
+        assert_eq!(time, 0.0);
+        assert_eq!(point, [0.0; 3]);
+        // At zero separation 00eabd42 copies +X, then FCHS flips all three signs.
+        let bits = |v: Vec<f32>| v.into_iter().map(f32::to_bits).collect::<Vec<_>>();
+        assert_eq!(bits(n0), [0x3f80_0000, 0, 0]);
+        assert_eq!(bits(n1), [0xbf80_0000, 0x8000_0000, 0x8000_0000]);
+        let log = e.call_log.take().unwrap();
+        assert!(!log.iter().any(|(address, _)| *address == UNITIZE));
+        assert_eq!(find(&mut e, -1.0, 1.0).3, [0.0, 1.0, 0.0]);
     }
 
     #[test]

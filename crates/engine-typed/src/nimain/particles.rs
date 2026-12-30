@@ -45,9 +45,9 @@ pub fn calculate_consistency(e: &mut Engine, this: Ptr, _unused_0: u32) -> u32 {
     typed_call!(
         super::FAMILY,
         0x00a6_7050,
-        geometry_data::set_consistency(e, Ptr::new(data), 0u32)
-    );
-    0
+        geometry_data::set_consistency(e, Ptr::new(data), 0u32); registers data, 0u32
+    )
+    .u32()
 }
 
 // Typed from 00a9b250

@@ -657,7 +657,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 crate::audio::bsaudio::fn_00ad7c80(e, crate::word_as(audio))
             ));
             if level > level_limit && (setting(e, VATS_AUDIO_SETTING) as f64) < level_limit {
-                let volume = setting(e, VATS_AUDIO_SETTING);
+                let volume = x87_quiet(setting(e, VATS_AUDIO_SETTING));
                 let audio = e.mem.u32(AUDIO);
                 typed_call!(
                     crate::audio::FAMILY,
@@ -799,7 +799,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 ));
                 e.mem.set_u8(this.wrapping_add(F_TURBO), 1);
             }
-            let scale = setting(e, TURBO_TIME_SCALE_SETTING);
+            let scale = x87_quiet(setting(e, TURBO_TIME_SCALE_SETTING));
             engine_core::typed_call!(
                 crate::bs_core::FAMILY,
                 0x00aa_4db0,
@@ -1174,7 +1174,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         let check = check - delta;
         e.mem.set_f32(this.wrapping_add(F_CHECK_FOR_ITEMS), check);
         if item_delay as f64 > zero && check as f64 <= zero && cached {
-            let interval = setting(e, ITEM_CHECK_INTERVAL_SETTING);
+            let interval = x87_quiet(setting(e, ITEM_CHECK_INTERVAL_SETTING));
             e.mem
                 .set_f32(this.wrapping_add(F_CHECK_FOR_ITEMS), interval);
             engine_core::typed_call!(
@@ -1270,7 +1270,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     crate::ai::actor_state::playercharacter_clear(e, crate::word_as(this))
                 );
                 let tes_object = e.mem.u32(this.wrapping_add(F_PROCESS));
-                let amount = setting(e, CHASE_SETTING);
+                let amount = x87_quiet(setting(e, CHASE_SETTING));
                 e.vcall(tes_object, 0x2c8, &args![amount]);
             } else {
                 e.vcall(this, 0x2b8, &args![]);
@@ -1302,7 +1302,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 0x0096_e570,
                 ai::process_lists::sort_close_to_player(e, Ptr::new(PROCESS_LISTS))
             );
-            let interval = setting(e, SORT_ACTOR_DISTANCE_SETTING);
+            let interval = x87_quiet(setting(e, SORT_ACTOR_DISTANCE_SETTING));
             e.mem.set_f32(this.wrapping_add(F_SORT_TIMER), interval);
         }
         if byte(e, this.wrapping_add(F_RETURN_TO_GOOD_POSITION)) {
@@ -1679,7 +1679,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                             0x0070_9c40,
                             interface::interface_cpp_p3::interface_set_gun_scope_visible(e, 0)
                         );
-                        let setting = setting(e, DEATH_RELOAD_TIME);
+                        let setting = x87_quiet(setting(e, DEATH_RELOAD_TIME));
                         e.mem.set_f32(DEATH_RELOAD_TIMER, setting);
                     }
                     let value: f32 = e.mem.f32(DEATH_RELOAD_TIMER);
@@ -1854,7 +1854,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     if e.mem.u32(AI_ACTIVATE_STARTED) & 1 == 0 {
                         let flags = e.mem.u32(AI_ACTIVATE_STARTED);
                         e.mem.set_u32(AI_ACTIVATE_STARTED, flags | 1);
-                        let interval = setting(e, ACTIVATE_INTERVAL_SETTING);
+                        let interval = x87_quiet(setting(e, ACTIVATE_INTERVAL_SETTING));
                         e.mem.set_f32(AI_ACTIVATE_TIMER, interval);
                     }
                     let wait_a = typed_call!(
@@ -1920,7 +1920,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                                     0u32
                                 )
                             );
-                            let interval = setting(e, ACTIVATE_INTERVAL_SETTING);
+                            let interval = x87_quiet(setting(e, ACTIVATE_INTERVAL_SETTING));
                             e.mem.set_f32(AI_ACTIVATE_TIMER, interval);
                             e.mem.set_u32(PENDING_ACTIVATION, 0u32);
                             e.call(SOUND_HANDLE_DESTRUCT, &args![handle]);
@@ -2819,7 +2819,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     if run {
                         or_word(e, word_slot, 0x200);
                     } else {
-                        let walk = setting(e, WALK_SPEED_SETTING);
+                        let walk = x87_quiet(setting(e, WALK_SPEED_SETTING));
                         e.mem.set_f32(MOVE_SPEED, walk);
                         or_word(e, word_slot, 0x100);
                     }
@@ -4700,7 +4700,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     crate::ai::playercharacter_p4::fn_00967da0(e, crate::word_as(this))
                 ) != 0
             {
-                let interval = setting(e, YIELD_INTERVAL);
+                let interval = x87_quiet(setting(e, YIELD_INTERVAL));
                 e.mem.set_f32(this.wrapping_add(F_YIELD_TIMER), interval);
             }
         }

@@ -3914,7 +3914,8 @@ fn update_tile_position(e: &mut Engine, this: Ptr<Tile>, flag: bool, result: &mu
             let axis_x = e.call(0x00a0_11b0, &args![this, TRAIT_ROTATE_AXIS_X]).f32();
             let axis_z = -e.call(0x00a0_11b0, &args![this, TRAIT_ROTATE_AXIS_Y]).f32();
             let angle = e.call(0x00a0_11b0, &args![this, TRAIT_ROTATE_ANGLE]).f32();
-            let (sine, cosine) = ((angle as f64).sin() as f32, (angle as f64).cos() as f32);
+            let (sin_bits, cos_bits) = engine_core::x87::x87_fsincos32(angle.to_bits());
+            let (sine, cosine) = (f32::from_bits(sin_bits), f32::from_bits(cos_bits));
             let rotation = [cosine, 0.0, -sine, 0.0, 1.0, 0.0, sine, 0.0, cosine];
             if shape != 0 {
                 for (slot, value) in rotation.iter().enumerate() {
@@ -11919,6 +11920,29 @@ mod tests {
             property,
             geometry,
         }
+    }
+
+    #[test]
+    fn update_tile_preserves_the_out_of_range_fsincos_result() {
+        let mut e = tile_engine();
+        provide_constants(&mut e);
+        install_value_array_doubles(&mut e);
+        install_point_math(&mut e);
+        let parent = typed_tile(&mut e, TYPE_RECT);
+        let image = image_tile(&mut e, UPDATE_POSITION, 0);
+        add_child(&mut e, parent, image.tile);
+        let shape = image.geometry;
+        let vtable = e.mem.u32(shape);
+        e.mem.set_u32(vtable + 8, 0x7500_0008);
+        e.register_double(0x7500_0008, |_, _| SHAPE_RTTI.into_ret());
+        let angle = 0x5f00_0000;
+        give_trait(&mut e, image.tile, TRAIT_ROTATE_ANGLE, f32::from_bits(angle));
+        assert!(tile_update_tile(&mut e, image.tile, true));
+        // At 2^63, 00a06238 pushes nothing. The two pops give the angle and x87 indefinite.
+        assert_eq!(e.mem.u32(shape + 0x34), angle);
+        assert_eq!(e.mem.u32(shape + 0x3c), 0x7fc0_0000);
+        assert_eq!(e.mem.u32(shape + 0x4c), 0xffc0_0000);
+        assert_eq!(e.mem.u32(shape + 0x54), angle);
     }
 
     #[test]

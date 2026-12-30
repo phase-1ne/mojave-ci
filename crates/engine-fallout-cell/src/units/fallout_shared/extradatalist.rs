@@ -670,10 +670,11 @@ pub fn base_extra_list_clear_last_extra_all(e: &mut Engine, list: Ptr<BaseExtraL
 /// current counter.
 pub fn fn_0040f900(e: &mut Engine) {
     let cache = thread_cache(e);
-    let dirty = e.global::<u32>(DIRTY);
-    if e.get(cache, BaseExtraListThreadCache::iThreadDirty) != dirty {
+    if e.get(cache, BaseExtraListThreadCache::iThreadDirty) != e.global::<u32>(DIRTY) {
         e.set(cache, BaseExtraListThreadCache::pLastExtraList, Ptr::NULL);
         clear_cache_entries(e, cache);
+        let cache = thread_cache(e);
+        let dirty = e.global::<u32>(DIRTY);
         e.set(cache, BaseExtraListThreadCache::iThreadDirty, dirty);
     }
 }
@@ -6214,6 +6215,24 @@ mod tests {
             Ptr::NULL
         );
         assert_eq!(e.get(cache, BaseExtraListThreadCache::iThreadDirty), 9);
+    }
+
+    #[test]
+    fn stale_cache_takes_the_count_after_clearing_entries() {
+        let mut e = extra_engine();
+        let (list, _) = list_with(&mut e, &[0x1d]);
+        let cache = cache_of(&mut e);
+        e.set(cache, BaseExtraListThreadCache::pLastExtraList, list.cast());
+        e.set(cache, BaseExtraListThreadCache::iThreadDirty, 6);
+        e.set_global(DIRTY, 7u32);
+        e.register(MEMSET, |e, a| {
+            e.mem.zero(a[0], a[2]);
+            e.set_global(DIRTY, 8u32);
+            Ret::default()
+        });
+        e.call(0x0040_f900, &args![]);
+        // 0040f96f reloads the count after memset, so the intervening increment counts.
+        assert_eq!(e.get(cache, BaseExtraListThreadCache::iThreadDirty), 8);
     }
 
     #[test]

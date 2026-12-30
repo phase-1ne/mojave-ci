@@ -219,7 +219,7 @@ fn release_palette(e: &mut Engine, palette: u32) {
 }
 
 // Typed from 00a7c390
-pub fn destructor_body(e: &mut Engine, this: Ptr<NiPixelData>) {
+pub fn destructor_body(e: &mut Engine, this: Ptr<NiPixelData>) -> u32 {
     e.mem.set_u32(this.addr(), NI_PIXEL_DATA_VTABLE);
     let palette = e.get(this, NiPixelData::m_spPalette);
     if palette != 0 {
@@ -235,7 +235,12 @@ pub fn destructor_body(e: &mut Engine, this: Ptr<NiPixelData>) {
     if palette != 0 {
         release_palette(e, palette);
     }
-    typed_call!(super::FAMILY, 0x00a5_d3d0, object::destruct(e, this.cast()));
+    typed_call!(
+        super::FAMILY,
+        0x00a5_d3d0,
+        object::destruct(e, this.cast()); registers this
+    )
+    .u32()
 }
 
 // Typed from 00a7be80
@@ -818,7 +823,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
                 u32,
             ) -> Ptr<NiPixelData>
         ),
-        entry!(0x00a7c390, destructor_body(Ptr<NiPixelData>)),
+        entry!(0x00a7c390, destructor_body(Ptr<NiPixelData>) -> u32),
         entry!(0x00a7c020, get_rtti() -> Ptr),
         entry!(
             0x00a7c450,

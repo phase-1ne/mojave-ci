@@ -292,7 +292,7 @@ pub fn hkp_vehicle_ray_cast_wheel_collide_get_collision_output_from_cast_result(
         let speed = sum_of_three(relative);
         e.mem.set_f32(
             output + 0x4c,
-            crate::native::to_float(f64::from(speed) * f64::from(ratio)),
+            (x87_step(f64::from(speed)) * f64::from(ratio)).single(),
         );
         e.mem.set_f32(output + 0x50, ratio);
     } else {

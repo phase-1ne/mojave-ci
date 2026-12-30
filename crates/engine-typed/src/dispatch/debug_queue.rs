@@ -213,11 +213,8 @@ fn font_object(e: &mut Engine, number: i32) -> u32 {
 }
 
 fn sin_cos(angle: f32) -> (f32, f32) {
-    let angle = f64::from(angle);
-    (
-        crate::native::to_float(angle.sin()),
-        crate::native::to_float(angle.cos()),
-    )
+    let (sin, cos) = engine_core::x87::x87_fsincos32(angle.to_bits());
+    (f32::from_bits(sin), f32::from_bits(cos))
 }
 
 fn rotation_about_first_axis(angle: f32) -> [f32; 9] {

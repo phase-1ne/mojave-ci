@@ -153,9 +153,8 @@ pub fn hk_solver_solve_ball_and_socket_chain(
         // `F = solver_info[+0x40] * c8` through the x87 stack; `c8` is loaded again for every
         // residual.
         let step = x87_quiet(e.mem.f32(chain + 8));
-        let scale = crate::native::to_float(
-            f64::from(x87_quiet(e.mem.f32(solver_info + 0x40))) * f64::from(step),
-        );
+        let velocity_factor = x87_quiet(e.mem.f32(solver_info + 0x40));
+        let scale = (x87_step(f64::from(velocity_factor)) * f64::from(step)).single();
         let bias = e.mem.f32(chain + 0xc);
         let v: [Vec4; 9] = std::array::from_fn(|k| {
             load_vec(
@@ -277,10 +276,10 @@ pub fn solver_integration_limits_and_advances_each_element_type(
     reached_last: u32,
 ) -> u32 {
     let own_acceleration = load_vec(e, params + 0x10);
-    let damping = crate::native::to_float(
-        f64::from(x87_quiet(e.mem.f32(params + 0x120)))
-            * f64::from(x87_quiet(e.mem.f32(params + 0x40))),
-    );
+    let damping = f32::from_bits(x87_mul_store32(
+        e.mem.u32(params + 0x120),
+        e.mem.u32(params + 0x40),
+    ));
     e.mem.set_u8(reached_last, 0);
     let last = index >= e.mem.i32(params + 0x114).wrapping_sub(1);
     if last {

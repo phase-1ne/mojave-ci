@@ -3,7 +3,7 @@
 //!
 //! The vector code is SSE: every lane is a single-precision operation, bit for bit as the exe
 //! does it. The scalar parts that go through the x87 stack (`FLD` / `FMUL` / `FSTP`) load
-//! through `x87_quiet`, compute in `double` and round to `float` where the exe stores.
+//! through `x87_quiet`, round at the active precision and round to `float` where the exe stores.
 
 #[allow(unused_imports)]
 use crate::prelude::*;
@@ -113,7 +113,7 @@ pub fn hk_solver_solve_stiff_spring_chain(
         let relative = sub(linear0, linear1);
         let first = mul(add(weighted, mul(relative, row_a)), splat(b));
         let factor = x87_quiet(e.mem.f32(solver_info + 0x40));
-        let scale = (f64::from(factor) * f64::from(a)) as f32;
+        let scale = (x87_step(f64::from(factor)) * f64::from(a)).single();
         let second = add(
             add(
                 mul(load_vec(e, body1 + 0x50), row_c),
@@ -330,8 +330,10 @@ pub fn fn_00d89f80(
     reached_last: u32,
 ) -> u32 {
     let own_acceleration = load_vec(e, params + 0x10);
-    let damping = (f64::from(x87_quiet(e.mem.f32(params + 0x120)))
-        * f64::from(x87_quiet(e.mem.f32(params + 0x40)))) as f32;
+    let damping = f32::from_bits(x87_mul_store32(
+        e.mem.u32(params + 0x120),
+        e.mem.u32(params + 0x40),
+    ));
     e.mem.set_u8(reached_last, 0);
     let last = index >= e.mem.i32(params + 0x114).wrapping_sub(1);
     if last {
@@ -450,7 +452,8 @@ pub fn hk_solver_solve_ball_and_socket_chain(
         // `F = solver_info[+0x40] * c8` through the x87 stack; `c8` is loaded again for every
         // residual.
         let step = x87_quiet(e.mem.f32(chain + 8));
-        let scale = (f64::from(x87_quiet(e.mem.f32(solver_info + 0x40))) * f64::from(step)) as f32;
+        let velocity_factor = x87_quiet(e.mem.f32(solver_info + 0x40));
+        let scale = (x87_step(f64::from(velocity_factor)) * f64::from(step)).single();
         let bias = e.mem.f32(chain + 0xc);
         let v: [Vec4; 9] = std::array::from_fn(|k| load_vec(e, link + 0x10 * k as u32));
         let w: [Vec4; 6] = std::array::from_fn(|k| load_vec(e, factor + 0x10 * k as u32));
@@ -777,7 +780,7 @@ pub fn hk_solver_solve_powered_chain(
 // over the exe's basic blocks (the block is identified by the address of its first instruction)
 // in which every instruction is one statement, in the exe's order, with its original text as a
 // comment. This keeps every SSE lane operation, every x87 operation (a `float` load widens, the
-// arithmetic is done in `double`, a `float` store rounds) and every flag test as the exe has it.
+// arithmetic follows the control word and a float store rounds) and every flag test.
 // ---------------------------------------------------------------------------------------------
 
 /// The vector constant (`010c7160`) the clamping record types subtract the accumulated impulse
@@ -833,7 +836,7 @@ fn movss_load(bits: u32) -> Vec4 {
     [f32::from_bits(bits), 0.0, 0.0, 0.0]
 }
 
-/// The x87 register stack (the last element is `ST0`). Values live in double precision; a
+/// The x87 register stack (the last element is `ST0`). Each step uses the control word. A
 /// `float` load widens (a signalling NaN is quieted) and a `float` store rounds.
 struct X87Stack {
     values: Vec<f64>,
@@ -14326,6 +14329,41 @@ mod tests {
         assert_eq!(load_vec(&e, second + 0x50), [1.5, 0.875, 8.0, 4.5]);
         assert_eq!(load_vec(&e, second + 0x20), [4.0, 5.0, 6.0, 7.0]);
         assert_eq!(load_vec(&e, second + 0x10), [0.5, 1.5, 2.5, 3.5]);
+    }
+
+    #[test]
+    fn stiff_spring_rounds_the_scale_before_storing_it() {
+        use engine_core::x87::{control_word, set_control_word};
+
+        let mut e = engine();
+        let info = (e.mem.alloc(0x200) + 15) & !15;
+        let bodies = info + 0x80;
+        let chain = bodies + 0x100;
+        let impulses = chain + 0x60;
+        e.mem.set_f32(info + 0x40, 0.5625);
+        e.mem.set_u8(chain, 29);
+        e.mem.set_u16(chain + 2, 1);
+        e.mem.set_u32(chain + 4, 0x60);
+        e.mem.set_u32(chain + 8, 0x0080_0001);
+        e.mem.set_f32(chain + 0xc, 1.0);
+        e.mem.set_f32(chain + 0x10, 1.0);
+        e.mem.set_f32(chain + 0x44, 1.0);
+        e.mem.set_u32(chain + 0x58, 0x80);
+        e.mem.set_f32(bodies + 0x3c, 0.5);
+        e.mem.set_f32(bodies + 0xbc, 0.5);
+        e.mem.set_f32(bodies + 0x10, 2.0);
+        e.mem.set_f32(bodies + 0x40, 2.0);
+        let saved = control_word();
+        // In units of 2^-149, PC24 rounds 4718592.5625 to 4718592.5 then 4718592, times -2.
+        for (cw, expected) in [(0x007f, 0x8090_0000u32), (0x027f, 0x8090_0002)] {
+            e.mem.set_f32(impulses, 0.0);
+            e.mem.set_f32(bodies + 0x90, 0.0);
+            set_control_word(cw);
+            e.call(0x00d8_93a0, &args![info, 0u32, bodies, chain, impulses]);
+            set_control_word(saved);
+            assert_eq!(e.mem.u32(chain + 0x50), expected);
+            assert_eq!(e.mem.u32(impulses), expected);
+        }
     }
 
     #[test]

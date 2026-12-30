@@ -3365,7 +3365,7 @@ pub fn tes_object_refr_load_game(
                 FORM_LOAD_DATA,
                 &args![this, me + TESObjectREFR::fRefScale.off, 4u32],
             );
-            let scale = e.get(this, TESObjectREFR::fRefScale);
+            let scale = x87_quiet(e.get(this, TESObjectREFR::fRefScale));
             e.call(SET_SCALE, &args![this, scale]);
         }
         if flags & 0x40_0000 != 0 {
@@ -5616,7 +5616,7 @@ pub fn fn_005623d0(e: &mut Engine, this: Ptr<TESObjectREFR>, buffer: Ptr) {
     }
     if buffer_changed(e, BUFFER_CHANGE_FLAGS, buffer.addr(), 0x10) {
         e.call(BUFFER_LOAD_DATA, &args![buffer, me + 0x3c, 4u32]);
-        let scale = e.mem.f32(me + 0x3c);
+        let scale = x87_quiet(e.mem.f32(me + 0x3c));
         e.call(SET_SCALE, &args![this, scale]);
     }
     let mask = extra_change_mask(actor);
@@ -14361,6 +14361,38 @@ mod tests {
         assert_eq!(
             calls_to(&log, EXTRA_FLAG_CLEAR),
             vec![vec![refr.addr() + 0x44, 8]]
+        );
+    }
+
+    #[test]
+    fn loading_a_scale_quiets_only_the_setter_argument() {
+        // FLD/FSTP at 0056245a and 0055f01b set bit 22 of the NaN passed on the stack.
+        let raw = 0x7f80_0001u32;
+        let mut e = buffer_handler_engine();
+        let refr = handler_refr(&mut e, false);
+        let buffer = buffer_with(&mut e, 0x10, 0, 0);
+        e.register_double(BUFFER_LOAD_DATA, move |e, a| {
+            e.mem.set_u32(a[1], raw);
+            Ret::default()
+        });
+        e.call_log = Some(vec![]);
+        e.call(0x0056_23d0, &args![refr, buffer]);
+        let log = e.call_log.take().unwrap();
+        assert_eq!(e.mem.u32(refr.addr() + 0x3c), raw);
+        assert_eq!(
+            calls_to(&log, SET_SCALE),
+            vec![vec![refr.addr(), 0x7fc0_0001]]
+        );
+
+        let (mut e, _) = load_setup(0x43, false, &raw.to_le_bytes());
+        let refr = batch_refr(&mut e, false);
+        e.call_log = Some(vec![]);
+        e.call(0x0055_ec40, &args![refr, 0x10u32, 0u32]);
+        let log = e.call_log.take().unwrap();
+        assert_eq!(e.mem.u32(refr.addr() + 0x3c), raw);
+        assert_eq!(
+            calls_to(&log, SET_SCALE),
+            vec![vec![refr.addr(), 0x7fc0_0001]]
         );
     }
 

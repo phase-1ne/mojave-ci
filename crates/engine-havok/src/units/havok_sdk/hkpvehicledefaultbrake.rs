@@ -26,7 +26,7 @@ layout! {
 /// bytes per wheel, and `instance + 0x48` the wheel infos, 0xE0 bytes per wheel). `input + 4`
 /// is the pedal float `pedal` and `input + 0xC` a flag byte. `output` holds the torque array's
 /// data pointer at `+0`, the "wheel blocked" byte array's data pointer at `+0xC` and a float
-/// timer at `+0x18`. With `inverse = 1 / delta time` (kept in double precision), for wheel `j`:
+/// timer at `+0x18`. With `inverse = 1 / delta time` (kept at x87 precision), for wheel `j`:
 /// - the blocked byte is "connected to the handbrake and the flag is not zero";
 /// - when `minPedal < pedal` a "some wheel blocks" flag is set;
 /// - with `r`, `w` the wheel parameters' first two floats and `a` the wheel info's float at
@@ -84,8 +84,9 @@ pub fn calc_breaking_info(
             ));
             let weight = f64::from(e.mem.f32(parameters + 4));
             let negated = -(x87_step(info) * radius * (x87_step(weight) * inverse)).single();
-            let torque = (radius * f64::from(x87_quiet(negated))) as f32;
-            let maximum = (f64::from(e.mem.f32(properties)) * f64::from(pedal)) as f32;
+            let torque = (x87_step(radius) * f64::from(x87_quiet(negated))).single();
+            let max_torque = x87_quiet(e.mem.f32(properties));
+            let maximum = (x87_step(f64::from(max_torque)) * f64::from(pedal)).single();
             let torque = x87_quiet(torque);
             let torque = if maximum < torque.abs() {
                 if torque > 0.0 {
@@ -214,6 +215,36 @@ mod tests {
             0x00e3_98c0,
             &args![r.this, 0.5f32, r.instance, r.input, r.output],
         );
+    }
+
+    #[test]
+    fn brake_limit_rounds_before_the_float_store() {
+        use engine_core::x87::{control_word, set_control_word};
+
+        let mut r = rig(1.0, 0.0);
+        let e = &mut r.e;
+        let data = e.mem.u32(r.instance + 0x1c);
+        let parameters = e.mem.u32(data + 0x8c);
+        let infos = e.mem.u32(r.instance + 0x48);
+        e.mem.set_u8(data + 0x20, 1);
+        e.mem.set_f32(parameters, 1.0);
+        e.mem.set_f32(parameters + 4, 1.0);
+        e.mem.set_f32(infos + 0xc0, -1.0);
+        e.mem.set_u32(r.properties, 0x0080_0003);
+        e.mem.set_f32(r.properties + 4, 1.0);
+        e.mem.set_u32(r.input + 4, 0x3f00_0002);
+        e.mem.set_u8(r.input + 0xc, 0);
+        let saved = control_word();
+        // In units of 2^-149, PC24 rounds 4194306.5 + 3 * 2^-23 to a tie, then to even.
+        for (cw, expected) in [(0x007f, 0x0040_0002), (0x027f, 0x0040_0003)] {
+            set_control_word(cw);
+            e.call(
+                0x00e3_98c0,
+                &args![r.this, 0.015625f32, r.instance, r.input, r.output],
+            );
+            set_control_word(saved);
+            assert_eq!(e.mem.u32(r.torques), expected);
+        }
     }
 
     #[test]

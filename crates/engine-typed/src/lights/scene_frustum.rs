@@ -222,7 +222,7 @@ fn side_of<R: Real>(distance: R) -> u8 {
 /// the other; or when the edge crosses that plane inside the other planes.
 pub fn volumes_meet(e: &mut Engine, _this: Ptr<ShadowSceneLight>, first: Ptr, second: Ptr) -> bool {
     if float_precision() {
-        volumes_meet_in::<f32>(e, first.addr(), second.addr())
+        volumes_meet_in::<crate::native::Main24>(e, first.addr(), second.addr())
     } else {
         volumes_meet_in::<f64>(e, first.addr(), second.addr())
     }
@@ -446,7 +446,7 @@ fn fade<R: Real>(d: R, near: R, far: R) -> Option<u32> {
 /// dimmer 0, releases the shadow map. The word and both dimmers are stored.
 pub fn test_frustum_cull(e: &mut Engine, this: Ptr<ShadowSceneLight>, culler: u32) {
     if float_precision() {
-        test_frustum_cull_in::<f32>(e, this, culler);
+        test_frustum_cull_in::<crate::native::Main24>(e, this, culler);
     } else {
         test_frustum_cull_in::<f64>(e, this, culler);
     }
@@ -1083,7 +1083,7 @@ pub fn render_frustum_depth_map(
     index: u32,
 ) {
     if float_precision() {
-        render_frustum_depth_map_in::<f32>(e, this, holder, index);
+        render_frustum_depth_map_in::<crate::native::Main24>(e, this, holder, index);
     } else {
         render_frustum_depth_map_in::<f64>(e, this, holder, index);
     }

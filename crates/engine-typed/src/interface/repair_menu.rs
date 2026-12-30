@@ -1195,7 +1195,7 @@ pub fn repair_menu_do_enter(e: &mut Engine, this: Ptr, id: i32, tile: u32) {
             super::FAMILY,
             0x0071_ae60,
             item_list_box::list_box_num_unfiltered(e, Ptr::new(base + REPAIR_LIST))
-        ) > 1
+        ) as u32 > 1
         {
             let text = in_place::setting_text(e, CANNOT_REPAIR_ITSELF_TEXT);
             typed_call!(

@@ -300,13 +300,18 @@ pub fn get_rtti(_e: &mut Engine) -> Ptr {
 
 // Typed from 00a6d290
 /// `NiTimeController` destructor body: releases `m_spNext` and runs `NiObject` destructor.
-pub fn destruct(e: &mut Engine, this: Ptr<NiTimeController>) {
+pub fn destruct(e: &mut Engine, this: Ptr<NiTimeController>) -> u32 {
     e.mem.set_u32(this.addr(), TIME_CONTROLLER_VTABLE);
     let next = e.get(this, NiTimeController::m_spNext);
     if next != 0 {
         release_ref(e, next);
     }
-    typed_call!(super::FAMILY, 0x00a5_d3d0, object::destruct(e, this.cast()));
+    typed_call!(
+        super::FAMILY,
+        0x00a5_d3d0,
+        object::destruct(e, this.cast()); registers this
+    )
+    .u32()
 }
 
 // Typed from 00a6d2d0
@@ -680,7 +685,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
             construct(Ptr<NiTimeController>) -> Ptr<NiTimeController>
         ),
         entry!(0x00a6_d280, get_rtti() -> Ptr),
-        entry!(0x00a6_d290, destruct(Ptr<NiTimeController>)),
+        entry!(0x00a6_d290, destruct(Ptr<NiTimeController>) -> u32),
         entry!(0x00a6_d2d0, start_animations(Ptr)),
         entry!(0x00a6_d390, start_animations_at_time(Ptr, f32)),
         entry!(0x00a6_d450, set_target(Ptr<NiTimeController>, Ptr)),

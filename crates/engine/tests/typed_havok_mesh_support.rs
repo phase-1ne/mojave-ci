@@ -1927,6 +1927,120 @@ mod ray_packets {
     }
 
     #[test]
+    fn ray_packets_reject_an_unordered_z_interval() {
+        for (split, flag, offset) in [(0x00e2_bbd0, 36, 8), (0x00e2_c100, 16, 12)] {
+            let mut e = Engine::new_untyped_for_test();
+            e.typed_apply_for_test(&[&HAVOK], "havok");
+            let [tree, ray, node, collector, table, leaf, indices, counts] = buffers(&mut e);
+            e.mem.set_u16(ray + flag, 0x8000);
+            for axis in 0..3 {
+                if split == 0x00e2_bbd0 {
+                    e.mem.set_f32(ray + 4 * axis, -1.0);
+                    e.mem.set_f32(ray + 16 + 4 * axis, 1.0);
+                } else {
+                    e.mem.set_u16(ray + 6 + 2 * axis, 2);
+                    e.mem.set_f32(tree + 112 + 4 * axis, 1.0 / 32768.0);
+                    e.mem.set_f32(tree + 64 + 4 * axis, 1.0);
+                }
+                e.mem.set_f32(node + 16 + 4 * axis, 1.0);
+            }
+            e.mem.set_u32(collector + offset, table);
+            e.mem.set_u32(table + 4, 0x00ff_5000);
+            e.register(0x00e2_baa0, |_, _| Ret::default());
+            e.register(0x00ff_5000, |_, _| Ret::default());
+            let mut args = [0; 20];
+            args[0] = tree;
+            args[1] = ray;
+            args[3] = node;
+            args[4] = collector;
+            args[6] = leaf;
+            args[9] = indices;
+            args[10] = 1;
+            args[15] = counts;
+            args[17] = counts + 4;
+
+            // Both Y/Z comparisons select NaN, so CMPLTPS clears bit 0 (00e2bc6d-91).
+            e.mem.set_f32(node + 8, -3.0e38);
+            e.mem.set_f32(node + 24, f32::NAN);
+            e.call_log = Some(vec![]);
+            e.call(split, &args);
+            assert_eq!(e.call_log.as_ref().unwrap().len(), 1);
+
+            e.mem.set_f32(node + 8, 0.0);
+            e.mem.set_f32(node + 24, 1.0);
+            e.call_log = Some(vec![]);
+            e.call(split, &args);
+            assert_eq!(
+                &e.call_log.as_ref().unwrap()[1..],
+                &[
+                    (0x00e2_baa0, vec![collector, leaf, 0]),
+                    (0x00ff_5000, vec![collector + offset, ray]),
+                ]
+            );
+
+            // On the lower X face, 0 * infinity is the second operand only for packed bounds.
+            e.mem.set_f32(node, -1.0);
+            e.mem.set_f32(node + 16, f32::INFINITY);
+            e.call_log = Some(vec![]);
+            e.call(split, &args);
+            let calls = e.call_log.as_ref().unwrap();
+            assert_eq!(calls.len(), if split == 0x00e2_c100 { 3 } else { 1 });
+        }
+    }
+
+    #[test]
+    fn ray_packets_use_only_the_collector_byte() {
+        for (split, cast) in [(0x00e2_bbd0, 0x00d1_ca00), (0x00e2_c100, 0x00d1_bfa0)] {
+            let mut e = Engine::new_untyped_for_test();
+            e.typed_apply_for_test(&[&HAVOK], "havok");
+            let [tree, root, nodes, output, scratch, command, limits, ids] = buffers(&mut e);
+            e.mem.set_u32(command + 0x30, command + 0x80);
+            e.mem.set_u32(command + 0x34, 1);
+            e.mem.set_u8(command + 0x3d, 1);
+            e.mem.set_f32(limits, 1.0);
+            for (flag, expected) in [(0u8, 0), (1, scratch)] {
+                // 00e2bf0c and 00e2c6ac test byte +0x3c alone before installing the collector.
+                e.register_double(cast, move |e, _| {
+                    assert_eq!(e.mem.u32(output + 0x60), expected);
+                    Ret::default()
+                });
+                e.mem.set_u8(command + 0x3c, flag);
+                e.mem.set_u32(output + 0x60, u32::MAX);
+                e.call(
+                    split,
+                    &args![
+                        tree,
+                        root,
+                        0u32,
+                        nodes,
+                        output,
+                        scratch,
+                        command,
+                        0u32,
+                        limits,
+                        ids,
+                        1u32,
+                        2u32,
+                        1u32,
+                        1u32,
+                        ids + 16,
+                        ids + 32,
+                        ids + 48,
+                        ids + 64,
+                        ids + 80,
+                        ids + 144
+                    ],
+                );
+                assert_eq!(e.mem.u32(output + 0x60), expected);
+                assert_eq!(
+                    e.mem.u32(0x0126_ec04),
+                    if flag == 0 { 0 } else { 0x00e2_b9b0 }
+                );
+            }
+        }
+    }
+
+    #[test]
     fn ray_packets_split_float() {
         Diff::new(entry!(
             0x00e2_bbd0,

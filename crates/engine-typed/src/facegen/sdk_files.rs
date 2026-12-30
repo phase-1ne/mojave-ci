@@ -28,22 +28,23 @@
 //! itself, as the translations do, so the proxies of the value's vectors still name it.
 //!
 //! **Floats.** Only the random draws, the points' sum and scale and the TRI files' morph offsets
-//! have float maths; they run on whichever thread reads or makes a face. A result that is one
-//! operation on two floats, stored, is plain `f32` (the same float at either precision); a chain is
-//! written over [`Real`] at the running thread's precision, with its double constants (32768, 2,
-//! -1, -2, 32767, 0.5) floats exactly. The normal draw with a mean (`00ac62b0`) works on doubles the
+//! have float maths. The point operations preserve the x87 choice of NaN. On main, the point
+//! products and TRI writer keep the x87 exponent until the float store, so a subnormal result can
+//! round twice. The normal draw with a mean (`00ac62b0`) works on doubles the
 //! caller holds, and both normal draws multiply by the square root's double as `sqrt` leaves it in
 //! `ST0`; no float can stand for those at a float's precision, so the steps on them are the x87's
 //! own operations at the running precision.
 
 use engine_core::abi::Arg;
 use engine_core::ptr::Ptr;
-use engine_core::x87::x87_step;
-use engine_core::x87::{x87_add, x87_div, x87_load64, x87_mul, x87_quiet_bits};
+use engine_core::x87::{
+    x87_add, x87_div, x87_load32, x87_load64, x87_m32, x87_mul, x87_mul_store32, x87_quiet_bits,
+    x87_step, x87_store32,
+};
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
 use super::{record_vectors, vectors, FAMILY};
-use crate::native::{float_precision, round_to_24_bits, to_float, Real};
+use crate::native::{float_precision, round_to_24_bits, to_float, Main24, Real};
 
 /// The string's length (+0x14) and capacity (+0x18).
 const STRING_LENGTH: u32 = 0x14;
@@ -2244,13 +2245,14 @@ pub fn assign_mesh(e: &mut Engine, this: Ptr, source: Ptr) {
 /// An `NiPoint3` sum (`thiscall`: the result, the other point): each coordinate `other + this`,
 /// stored as a float, written to the result. Returns `result`.
 pub fn point_add(e: &mut Engine, this: Ptr, result: Ptr, other: Ptr) -> Ptr {
-    let mut sum = [0f32; 3];
+    let mut sum = [0u32; 3];
     for (value, i) in sum.iter_mut().zip(0u32..) {
-        *value = e.mem.f32(other.addr().wrapping_add(4 * i))
-            + e.mem.f32(this.addr().wrapping_add(4 * i));
+        let a = x87_load32(e.mem.u32(other.addr().wrapping_add(4 * i)));
+        let b = x87_m32(e.mem.u32(this.addr().wrapping_add(4 * i)));
+        *value = x87_store32(x87_add(a, b));
     }
     for (value, i) in sum.iter().zip(0u32..) {
-        e.mem.set_f32(result.addr().wrapping_add(4 * i), *value);
+        e.mem.set_u32(result.addr().wrapping_add(4 * i), *value);
     }
     result
 }
@@ -2261,20 +2263,13 @@ pub fn point_add(e: &mut Engine, this: Ptr, result: Ptr, other: Ptr) -> Ptr {
 /// product to 24 bits with its own exponent before the store rounds it to a float, so a denormal
 /// product rounds twice there.
 pub fn point_scale(e: &mut Engine, this: Ptr, result: Ptr, scale: f32) -> Ptr {
-    let single = float_precision();
-    let mut product = [0f32; 3];
+    let mut product = [0u32; 3];
     for (value, i) in product.iter_mut().zip(0u32..) {
-        let exact = (x87_step(f64::from(scale))
-            * f64::from(e.mem.f32(this.addr().wrapping_add(4 * i))))
-        .value();
-        *value = to_float(if single {
-            round_to_24_bits(exact)
-        } else {
-            exact
-        });
+        let coordinate = e.mem.u32(this.addr().wrapping_add(4 * i));
+        *value = x87_mul_store32(scale.to_bits(), coordinate);
     }
     for (value, i) in product.iter().zip(0u32..) {
-        e.mem.set_f32(result.addr().wrapping_add(4 * i), *value);
+        e.mem.set_u32(result.addr().wrapping_add(4 * i), *value);
     }
     result
 }
@@ -3104,7 +3099,7 @@ pub fn fff_write_tri_file_ov2(e: &mut Engine, file: Ptr, mesh: u32) -> bool {
             };
             let vertices = h(e, 0);
             let written = if float_precision() {
-                write_offsets::<f32>(e, file, vertices, &point, scale_slot, shorts)
+                write_offsets::<Main24>(e, file, vertices, &point, scale_slot, shorts)
             } else {
                 write_offsets::<f64>(e, file, vertices, &point, scale_slot, shorts)
             };

@@ -29,10 +29,9 @@
 //!   it belongs to the second.
 //! - Local structures the game keeps on its stack are zeroed blocks from
 //!   `Engine::with_stack`, addressed by their `EBP`-relative role.
-//! - x87: floats are computed in `f64` and rounded to `f32` at each `float`
-//!   store, as `docs/ENGINE_CRATE.md` says. Functions whose `ST0` result the
-//!   caller adds to a `float` accumulator before storing are read with
-//!   `.f64()`.
+//! - Path distances use the thread's x87 rounding for each step before
+//!   the running distance is stored to a float. Read a callee's `ST0`
+//!   result with `.f64()` when adding it directly to the accumulator.
 //! - The compiler's exception-unwinding frames (`FS:[0]`) are not
 //!   translated; every function that has one carries a
 //!   `// Translation incomplete:` marker.
@@ -665,7 +664,7 @@ pub fn fn_006e7e70(
             while !found {
                 let length =
                     fn_006e9af0(e, segment, (parameter as f64 - index as f64) as f32, 1.0, 2);
-                remaining = (remaining as f64 - length as f64) as f32;
+                remaining = (x87_step(remaining as f64) - length as f64).single();
                 index = index.wrapping_add(1);
                 parameter = index as f32;
                 if !(index < last.wrapping_sub(1)) {
@@ -745,7 +744,7 @@ pub fn fn_006e7e70(
         );
         while !found {
             let length = fn_006e9af0(e, segment, 0.0, (parameter as f64 - index as f64) as f32, 2);
-            remaining = (remaining as f64 - length as f64) as f32;
+            remaining = (x87_step(remaining as f64) - length as f64).single();
             index = index.wrapping_sub(1);
             parameter = index.wrapping_add(1) as f32;
             if index < 0 {
@@ -834,7 +833,7 @@ pub fn fn_006e84b0(e: &mut Engine, this: Ptr<PathingSolution>, parameter: f32) -
             let start = fn_006e7e10(e, node, start_block);
             fn_006e8450(e, segment, start, end);
             let part = fn_006e9af0(e, segment, 0.0, 1.0, 2);
-            length = (part as f64 + length as f64) as f32;
+            length = (x87_step(part as f64) + length as f64).single();
             index += 1;
         }
         let next = fn_006e7970(e, this, whole.wrapping_add(1) as u32);
@@ -844,7 +843,7 @@ pub fn fn_006e84b0(e: &mut Engine, this: Ptr<PathingSolution>, parameter: f32) -
         fn_006e8450(e, segment, start, end);
         let fraction = (parameter as f64 - whole as f64) as f32;
         let part = fn_006e9af0(e, segment, 0.0, fraction, 2);
-        length = (part as f64 + length as f64) as f32;
+        length = (x87_step(part as f64) + length as f64).single();
         e.call(SEGMENT_DESTRUCT, &args![segment]);
     });
     length
@@ -880,7 +879,8 @@ pub fn fn_006e8680(
             break;
         }
         let length = fn_006e7990(e, this, index as i32);
-        if target as f64 <= (x87_step(walked as f64) + length as f64).value() {
+        let end = x87_step(walked as f64) + length as f64;
+        if target as f64 <= end.value() {
             e.mem.set_u32(out_index.addr(), index);
             inside = if length != 0.0 {
                 ((x87_step(target as f64) - walked as f64) / length as f64).single()
@@ -890,7 +890,7 @@ pub fn fn_006e8680(
             found = true;
             break;
         }
-        walked = (walked as f64 + length as f64) as f32;
+        walked = end.single();
         index += 1;
     }
     if !found {
@@ -952,7 +952,7 @@ pub fn fn_006e8790(
             if !(remaining as f64 > segment_length as f64) {
                 break;
             }
-            remaining = (remaining as f64 - segment_length as f64) as f32;
+            remaining = (x87_step(remaining as f64) - segment_length as f64).single();
             index = index.wrapping_add(1);
             fn_006e7d10(e, start_block, end_block);
             let next = fn_006e7970(e, this, index.wrapping_add(1) as u32);

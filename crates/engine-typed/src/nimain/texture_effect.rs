@@ -8,7 +8,7 @@ use super::helpers::{
 };
 use super::quaternion::{dbl, fst, ld, spill};
 use super::{camera, color, dynamic_effect, matrix3, plane, point3, texturing_property};
-use crate::native::{directed_rounding, float_precision, Main24, Real};
+use crate::native::{Main24, Real};
 use engine_core::ptr::Ptr;
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
@@ -203,7 +203,7 @@ fn update_projection_in<R: Real>(e: &mut Engine, this: Ptr) {
                 .addr();
                 for i in 0..3u32 {
                     let difference = ld::<R>(e, base.wrapping_add(FIELD_MODEL_PROJ_TRANS + i * 4))
-                        - ld::<R>(e, moved.wrapping_add(i * 4));
+                        - R::operand(e.mem.u32(moved.wrapping_add(i * 4)));
                     fst(
                         e,
                         base.wrapping_add(FIELD_WORLD_PROJ_TRANS + i * 4),
@@ -214,7 +214,9 @@ fn update_projection_in<R: Real>(e: &mut Engine, this: Ptr) {
         });
     }
     let r = |e: &Engine, i: u32| ld::<R>(e, base.wrapping_add(FIELD_WORLD_ROTATE + i * 4));
-    let p = |e: &Engine, i: u32| ld::<R>(e, base.wrapping_add(FIELD_MODEL_PLANE + i * 4));
+    let p = |e: &Engine, i: u32| {
+        R::operand(e.mem.u32(base.wrapping_add(FIELD_MODEL_PLANE + i * 4)))
+    };
     let nx = ((r(e, 1) * p(e, 1) + r(e, 0) * p(e, 0)) + r(e, 2) * p(e, 2)).store();
     let ny = ((r(e, 3) * p(e, 0) + r(e, 4) * p(e, 1)) + r(e, 5) * p(e, 2)).store();
     let nz = ((r(e, 6) * p(e, 0) + r(e, 7) * p(e, 1)) + r(e, 8) * p(e, 2)).store();
@@ -228,7 +230,7 @@ fn update_projection_in<R: Real>(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(base.wrapping_add(FIELD_WORLD_PLANE + 8), nz);
     let dot = spill(sum + last);
     let offset = ld::<R>(e, base.wrapping_add(FIELD_MODEL_PLANE + 0xc))
-        * ld::<R>(e, base.wrapping_add(FIELD_WORLD_SCALE));
+        * R::operand(e.mem.u32(base.wrapping_add(FIELD_WORLD_SCALE)));
     let constant = spill(dot + offset);
     fst(e, base.wrapping_add(FIELD_WORLD_PLANE + 0xc), constant);
 }
@@ -444,11 +446,7 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
 // Typed from 00a92c40
 /// `NiTextureEffect::UpdateProjection`: recomputes world projection matrix/translation, world clip plane and bumps `m_uiRevID`.
 pub fn update_projection(e: &mut Engine, this: Ptr) {
-    if float_precision() || directed_rounding() {
-        update_projection_in::<Main24>(e, this);
-    } else {
-        update_projection_in::<f64>(e, this);
-    }
+    update_projection_in::<Main24>(e, this);
 }
 
 // Typed from 00a92ef0

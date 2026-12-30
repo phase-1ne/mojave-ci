@@ -3823,7 +3823,7 @@ pub fn fn_004c1520(
 /// The low word of the 64-bit integer the game's `FISTP` (truncating mode)
 /// stores for `value`.
 fn truncate_to_low_word(value: f64) -> u32 {
-    (value.trunc() as i64) as u32
+    engine_core::x87::fistp_chop64(value) as u32
 }
 
 /// `005b5e40(format, name, id, owner name, owner id)`: the log line of the
@@ -15479,6 +15479,27 @@ mod tests {
         e.mem.set_f32(reference + 0x40 + X_HEALTH, -1.0);
         e.mem.set_f32(reference + 0x40 + X_FLOAT, -1.0);
         reference
+    }
+
+    #[test]
+    fn overflowing_weapon_bonus_gives_the_reference_zero_health() {
+        let mut e = tx();
+        let owner = object(&mut e);
+        let this = inventory(&mut e, &[], owner);
+        let weapon = form(&mut e, 0x28, 0, 100);
+        casts(&mut e, weapon, 0, weapon);
+        e.mem.set_u8(weapon + WEAPON_TYPE, 3);
+        e.register(WEAPON_TYPE_GETTER, |e, a| {
+            returns(u32::from(e.mem.u8(a[0] + WEAPON_TYPE)))
+        });
+        set(&mut e, weapon, WEAPON_MOD_ACTION, MOD_EFFECT_HEALTH);
+        set(&mut e, weapon, WEAPON_MOD_ACTION_VALUE, 0x5f80_0000);
+        let reference = world_reference(&mut e, weapon, 0x15);
+        set(&mut e, reference + 0x40, X_HAS_MODS, 1);
+        e.call(0x004c1c90, &args![this, reference, 1i32, 0u32, 0u32]);
+        // At 004c1e56, 100 + 2^64 overflows FISTP qword. Its indefinite has low dword 0.
+        assert_eq!(calls(&e, UNSIGNED_MINIMUM), vec![vec![0, u32::MAX]]);
+        assert_eq!(calls(&e, REFR_SET_HEALTH), vec![vec![reference, 0]]);
     }
 
     #[test]

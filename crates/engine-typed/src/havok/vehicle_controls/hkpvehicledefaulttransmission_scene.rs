@@ -58,7 +58,7 @@ pub fn calc_transmission(
             let main = f64::from(e.mem.f32(out + 4));
             e.mem.set_f32(
                 torques.wrapping_add(wheel * 4),
-                crate::native::to_float(ratio * main),
+                (x87_step(ratio) * main).single(),
             );
             wheel += 1;
             if wheel as i32
@@ -109,9 +109,7 @@ pub fn calc_transmission_rpm(
     let ratio = e
         .vcall(this.addr(), SLOT_CURRENT_RATIO, &args![instance, output])
         .f32();
-    let rpm = x87_quiet(crate::native::to_float(
-        f64::from(ratio) * f64::from(x87_quiet(acc)),
-    ));
+    let rpm = x87_quiet((x87_step(f64::from(ratio)) * f64::from(x87_quiet(acc))).single());
     if rpm < 0.0 {
         0.0
     } else {

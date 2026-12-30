@@ -4582,6 +4582,36 @@ fn havok_closest_segments_preserves_the_exponent_before_clamping() {
 }
 
 #[test]
+fn force_update_reads_the_first_step_from_the_image() {
+    let mut e = Engine::new_untyped_for_test();
+    let at = e.mem.alloc(0x54);
+    e.map(0x010c_8ae4, 4);
+    e.mem.set_f32(0x010c_8ae4, 5.0);
+    e.mem.set_u16(at + 8, 7);
+    // 00cb977c stores the loaded 5.0 before the inactive controller returns.
+    world::force_update(&mut e, Ptr::new(at), 0);
+    assert_eq!(e.mem.f32(at + 0x50), 5.0);
+
+    let table = e.mem.alloc(0xa8);
+    let time = e.mem.alloc(4);
+    e.mem.set_u32(at, table);
+    e.mem.set_u32(table + 0xa4, 0x0900_00a4);
+    e.register(0x0900_00a4, |_, _| Ret::default());
+    e.register(0x00cb_9290, |_, _| Ret::default());
+    e.mem.set_u32(at + 0x2c, 1);
+    e.mem.set_f32(at + 0x18, 9.0);
+    e.mem.set_f32(time, 2.0);
+    e.map(0x0102_41b0, 8);
+    e.mem.set_f64(0x0102_41b0, 0.5);
+    for delay in [0.5, 4.0] {
+        e.mem.set_u16(at + 8, 0xf);
+        e.mem.set_f32(at + 0x20, delay);
+        world::force_update(&mut e, Ptr::new(at), time);
+        assert_eq!(e.mem.f32(at + 0x50), 5.0);
+    }
+}
+
+#[test]
 fn havok_force_update() {
     // Active or not; a target or none; a delay or none; the end time the controller's answer (0)
     // or not; the floats.

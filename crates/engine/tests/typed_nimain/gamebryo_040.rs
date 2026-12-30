@@ -417,6 +417,26 @@ fn main_sdm_tables_and_shutdown_match_translation() {
 }
 
 #[test]
+fn destructors_forward_the_base_destructor_word() {
+    let mut e = Engine::new();
+    for (addr, func) in (NIMAIN.funcs)() {
+        e.register(addr, func);
+    }
+    setup_040_world(&mut e, true);
+    e.register(0x00a5_bfa0, |_, _| Ret::default());
+    e.register(0x00a8_f060, |_, _| Ret::default());
+    e.register(0x00a5_d3d0, |_, _| 0x77u32.into_ret());
+    // Each body ends like 00aa09c6, jumping to the replacement with no further write to EAX.
+    for addr in [
+        0x00aa_09c0, 0x00a5_c240, 0x00a6_2b60, 0x00a6_d290, 0x00a7_3080, 0x00a7_b300,
+        0x00a7_c390, 0x00a8_24d0, 0x00a9_5590, 0x00aa_0dc0, 0x00ee_8560, 0x00ee_88d0,
+    ] {
+        let this = e.mem.alloc(0x280);
+        assert_eq!(e.call(addr, &args![this]).u32(), 0x77, "{addr:08x}");
+    }
+}
+
+#[test]
 fn depth_stencil_lod_shader_and_scm_match_translation() {
     Diff::new(entry!(
         0x00a9_fe90,
@@ -511,7 +531,7 @@ fn depth_stencil_lod_shader_and_scm_match_translation() {
         .run()
         .assert_same();
 
-    Diff::new(entry!(0x00aa_09c0, lod_data::destruct(Ptr)))
+    Diff::new(entry!(0x00aa_09c0, lod_data::destruct(Ptr) -> u32))
         .with(diff_040)
         .inputs(&[Input::Of(&[1])])
         .setup(|e, _| {
@@ -565,7 +585,7 @@ fn depth_stencil_lod_shader_and_scm_match_translation() {
         .run()
         .assert_same();
 
-    Diff::new(entry!(0x00ee_88d0, shader::declaration_destruct(Ptr)))
+    Diff::new(entry!(0x00ee_88d0, shader::declaration_destruct(Ptr) -> u32))
         .with(diff_040)
         .inputs(&[Input::Of(&[1])])
         .setup(|e, _| {

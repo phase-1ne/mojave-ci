@@ -1,7 +1,9 @@
 use super::shared::get;
 use super::shared::put;
+use super::shared::sum3;
 use crate::havok::FAMILY;
 use engine_core::prelude::*;
+use engine_core::sse;
 use engine_core::typed_call;
 use engine_core::x87::rsqrt_estimate;
 use engine_core::x87::x87_step;
@@ -39,16 +41,14 @@ fn cross(a: V, b: V) -> V {
     ]
 }
 
-fn normal(a: V) -> V {
-    let [x, y, z, _] = a.map(f32::abs);
-    let basis = if x < y && x < z {
-        [1., 0., 0., 0.]
-    } else if y <= z {
-        [0., 1., 0., 0.]
-    } else {
-        [0., 0., 1., 0.]
-    };
-    unit(cross(basis, a))
+fn perpendicular(edge: V) -> V {
+    let [x, y, z, _] = edge.map(f32::abs);
+    let (i, j, smaller) = if x > y { (0, 1, y) } else { (1, 0, x) };
+    let j = if smaller > z { j } else { 2 };
+    let mut result = [0.; 4];
+    result[i] = edge[j];
+    result[j] = -edge[i];
+    result
 }
 
 fn weights(e: &mut Engine, p: u32, w: u32) {
@@ -149,8 +149,8 @@ pub fn grow(e: &mut Engine, this: Ptr, output: Ptr, code: Ptr) -> u32 {
                         e.mem.set_u32(t + 108, 1);
                         continue;
                     }
-                    let u = normal(edge);
-                    put(e, f + 32, u);
+                    let u = perpendicular(edge);
+                    put(e, f + 32, unit(u));
                     put(e, f + 288, unit(cross(edge, u)));
                     typed_call!(
                         FAMILY,
@@ -190,9 +190,14 @@ pub fn grow(e: &mut Engine, this: Ptr, output: Ptr, code: Ptr) -> u32 {
                             continue;
                         }
                         let s = e.mem.u32(t + 96);
-                        let alpha = (dot(a, edge) / norm(edge)).clamp(0., 1.);
-                        let position = [0, 4, 8, 12].map(|i| (1. - alpha) * e.mem.f32(s + i) + alpha * e.mem.f32(s + 16 + i));
-                        put(e, out, normal(edge));
+                        let sum = sum3(a.map(f32::abs));
+                        let divisor = sse::add(sse::add(sum, sum), e.mem.f32(0x010c_7200));
+                        let alpha = [sse::div(sum, divisor); 4];
+                        let position = sse::addps(
+                            sse::mulps(sse::subps([1.; 4], alpha), get(e, s)),
+                            sse::mulps(get(e, s + 16), alpha),
+                        );
+                        put(e, out, unit(perpendicular(edge)));
                         put(e, out + 16, position);
                         e.mem.set_u32(status, 0);
                         return 1;

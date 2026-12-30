@@ -197,7 +197,8 @@ pub fn particles_selective_flags(
     } else {
         flags &= !2;
     }
-    flags |= 0xc;
+    e.mem.set_u32(at, flags);
+    let flags = e.mem.u32(at) | 0xc;
     e.mem.set_u32(at, flags);
     if e.mem.u8(rigid.addr()) != 0 {
         e.mem.set_u32(at, flags | 0x10);

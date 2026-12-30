@@ -2062,10 +2062,15 @@ pub fn ni2hk_ov2(e: &mut Engine, destination: Ptr, source: Ptr) -> Ptr {
         0x0056_11c0,
         crate::havok::maths::normalize(e, crate::word_as(to + 0x10))
     );
-    let factor: f32 = e.global(SCALE_FACTOR);
-    let scaled = [0x24, 0x28, 0x2c]
-        .map(|offset| to_float(f64::from(e.mem.f32(from + offset)) * f64::from(factor)));
-    store4(e, to, [scaled[0], scaled[1], scaled[2], 0.0]);
+    let scale = x87_load32(e.global::<u32>(SCALE_FACTOR));
+    let [x, y, z] = [0x24, 0x28, 0x2c].map(|offset| e.mem.u32(from + offset));
+    let position = [
+        (x87_step(x87_load32(x)) * scale).single(),
+        (x87_step(x87_load32(y)) * scale).single(),
+        (x87_step(scale) * x87_m32(z)).single(),
+        0.0,
+    ];
+    store4(e, to, position);
     let fill = e.mem.u32(from + 0x30);
     for offset in [0x20, 0x24, 0x28, 0x2c] {
         e.mem.set_u32(to + offset, fill);
@@ -2174,12 +2179,12 @@ pub fn do_grab_ik(e: &mut Engine, this: Ptr, transform: u32) {
         let held = e.mem.u8(entry + 0xd);
         let goal = if held == 0 {
             let target = e.mem.u32(entry);
-            let scale = f64::from(factor);
-            let [x, y, z] = [0x8c, 0x90, 0x94].map(|offset| f64::from(e.mem.f32(target + offset)));
+            let scale = x87_load32(factor.to_bits());
+            let [x, y, z] = [0x8c, 0x90, 0x94].map(|offset| e.mem.u32(target + offset));
             let vector = [
-                to_float(scale * x),
-                to_float(y * scale),
-                to_float(z * scale),
+                (x87_step(scale) * x87_m32(x)).single(),
+                (x87_step(x87_load32(y)) * scale).single(),
+                (x87_step(x87_load32(z)) * scale).single(),
                 0.0,
             ];
             let towards = [0.0, 1.0, 0.0, 0.0];

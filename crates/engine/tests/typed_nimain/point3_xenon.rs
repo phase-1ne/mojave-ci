@@ -1,9 +1,10 @@
 //! `NiPoint3::UnitizeVectors` against its translation: the unrolled passes and the tail, the
 //! table square root, and zero-length points.
 
-use super::math_world::{crt, ROUNDING_BY_THREAD};
+use super::math_world::{crt, with_cw, ROUNDING_BY_THREAD};
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
+use engine_core::typed::MAIN_THREAD;
 use engine_typed::nimain::{layout::NiPoint3, point3_xenon, NIMAIN};
 
 const SQRT_TABLE_POINTER: u32 = 0x011f_4aa8;
@@ -48,6 +49,25 @@ const POINTS: &[u32] = &[
     0x4120_0000,
     0x4120_0000, // (10, 10, 10)
 ];
+
+#[test]
+fn unitize_adds_tiny_squares_before_the_float_store() {
+    let mut e = Engine::new();
+    e.map(0x011f_4000, 0x1000);
+    let table = e.mem.alloc(0x400);
+    e.mem.set_u32(table + 128 * 4, 0x0035_04f3);
+    e.mem.set_u32(SQRT_TABLE_POINTER, table);
+    let point = e.mem.alloc(12);
+    e.mem.set_u32(point, 0x1a00_0000);
+    e.mem.set_u32(point + 4, 0x1a00_0000);
+    with_cw(MAIN_THREAD, || {
+        point3_xenon::unitize_vectors(&mut e, Ptr::new(point), 1, 12);
+    });
+    // Two 2^-150 squares store as bits 1. Entry 128 gives sqrt(2) * 2^-64, so x = 2^-11 / sqrt(2).
+    assert_eq!(e.mem.u32(point), 0x39b5_04f3);
+    assert_eq!(e.mem.u32(point + 4), 0x39b5_04f3);
+    assert_eq!(e.mem.u32(point + 8), 0);
+}
 
 #[test]
 fn point3_unitize_vectors() {

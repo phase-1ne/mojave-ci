@@ -3143,6 +3143,48 @@ mod scene_light {
         }
 
         #[test]
+        fn shadow_view_rounds_the_sum_of_small_camera_products() {
+            let mut e = Engine::new_untyped_for_test();
+            fworld(&mut e);
+            for address in [
+                0x00ba_3130,
+                0x00b6_b260,
+                0x00b6_b8d0,
+                0x00b6_c0d0,
+                0x004e_9bb0,
+                0x00ee_6de0,
+                0x00b6_b790,
+                VT_FN + 0xb4,
+                VT_FN + 0xac,
+            ] {
+                e.register(address, |_, _| Ret::default());
+            }
+            let renderer = counted(&mut e, 0x40, 1);
+            let state = e.mem.alloc(0xa00);
+            e.mem.set_u32(0x011f_4748, renderer);
+            e.mem.set_u32(0x011f_9508, state);
+            e.mem.set_u32(0x011f_91b0, 1);
+            let ni = counted(&mut e, 0x100, 1);
+            words(&mut e, ni + 0x8c, &[0x0080_0000, 0x0080_0000, 0]);
+            let light = plain_light(&mut e, ni, 1);
+            let camera = e.mem.alloc(0x200);
+            e.mem.set_u32(camera + 0x68, 0x3f19_999a);
+            e.mem.set_u32(camera + 0x74, 0x3f4c_cccd);
+            e.mem.set_u32(light + 0x140, camera);
+            let accumulator = counted(&mut e, 0x200, 3);
+            let map = counted(&mut e, 0x40, 1);
+            e.mem.set_u32(light + 0x10c, map);
+            e.mem.set_u32(light + 0x20c, accumulator);
+            let holder = e.mem.alloc(0x100);
+            let saved = engine_core::x87::control_word();
+            engine_core::x87::set_control_word(0x007f);
+            scene_frustum::render_frustum_depth_map(&mut e, Ptr::new(light), holder, 0);
+            engine_core::x87::set_control_word(saved);
+            // In units of 2^-149, 5033165 + 6710886.5 rounds to even at 11744052 before FCHS.
+            assert_eq!(e.mem.u32(light + 0x88), 0x80b3_3334);
+        }
+
+        #[test]
         fn lights_render_frustum_depth_map() {
             // The holder's old accumulator (none, the same, another); the accumulator's +0x1a0
             // (none, one); the depth pass flag; bShowDebugTexture; floats for the light's place and

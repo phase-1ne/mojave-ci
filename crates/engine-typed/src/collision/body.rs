@@ -245,13 +245,13 @@ pub(super) fn spill<R: Real>(v: R) -> R {
 /// exe's next-index table) gives the root `sqrt(m_ii - m_jj - m_kk + 1)`, and the vector components
 /// are written through a local table of pointers to `x`, `y`, `z`, indexed as the exe indexes it.
 ///
-/// Native float maths at the running thread's precision ([`Real`], ADR-0014): each step and each
-/// float store the exe's, in its order; the square roots `FSQRT` at that precision in place of the
+/// Keep the x87 exponent between float stores at the running thread's precision ([`Real`]).
+/// The square roots use `FSQRT` at that precision in place of the
 /// CRT's `_CIsqrt` (`00ec6040`), whose result the exe stores to a float at once: one correctly rounded
 /// root on either word.
 pub fn quaternion_from_rotation(e: &mut Engine, this: Ptr, matrix: Ptr) {
     if float_precision() {
-        quaternion_in::<f32>(e, this.addr(), matrix.addr());
+        quaternion_in::<crate::native::Main24>(e, this.addr(), matrix.addr());
     } else {
         quaternion_in::<f64>(e, this.addr(), matrix.addr());
     }

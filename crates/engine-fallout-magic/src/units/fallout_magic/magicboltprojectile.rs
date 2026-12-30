@@ -615,15 +615,16 @@ fn flag_controller_filter(e: &mut Engine, this: Ptr) {
     });
 }
 
-/// The target reference's `"Bip01 Spine2"` node (slot +0x9C of its node), or null.
-fn spine_node(e: &mut Engine, node: u32) -> u32 {
+/// Use the target's `"Bip01 Spine2"` node (or null) while the lookup name is still held.
+fn with_spine_node<R>(e: &mut Engine, node: u32, f: impl FnOnce(&mut Engine, u32) -> R) -> R {
     e.with_stack(4, |e, name| {
         let name_pointer = e
             .call(FIXED_STRING_CONSTRUCT, &args![name, TEXT_SPINE])
             .u32();
         let child = e.vcall(node, 0x9c, &args![name_pointer]).u32();
+        let result = f(e, child);
         e.call(FIXED_STRING_DESTRUCT, &args![name]);
-        child
+        result
     })
 }
 
@@ -1576,8 +1577,9 @@ pub fn fn_008133f0(
                 let target = e.mem.u32(base.wrapping_add(0xc4));
                 let target_node = e.vcall(target, 0x1d0, &[]).u32();
                 if target_node != 0 {
-                    let spine = spine_node(e, target_node);
-                    e.call(POINTER_ASSIGN, &args![base.wrapping_add(0xbc), spine]);
+                    with_spine_node(e, target_node, |e, spine| {
+                        e.call(POINTER_ASSIGN, &args![base.wrapping_add(0xbc), spine]);
+                    });
                 }
             }
         }
@@ -1714,7 +1716,7 @@ pub fn fn_008139f0(e: &mut Engine, this: Ptr, target: u32, item: u32) {
         0
     };
     let source = if current_node != 0 {
-        spine_node(e, current_node)
+        with_spine_node(e, current_node, |_, child| child)
     } else {
         0
     };
@@ -1723,7 +1725,7 @@ pub fn fn_008139f0(e: &mut Engine, this: Ptr, target: u32, item: u32) {
     if target_node == 0 {
         return;
     }
-    let mut destination = spine_node(e, target_node);
+    let mut destination = with_spine_node(e, target_node, |_, child| child);
     if destination == 0 {
         destination = target_node;
     }
@@ -2143,8 +2145,9 @@ pub fn magic_bolt_projectile_init_load_game(e: &mut Engine, this: Ptr, buffer: u
         if reference != 0 {
             let node = e.vcall(reference, 0x1d0, &[]).u32();
             if node != 0 {
-                let spine = spine_node(e, node);
-                e.call(POINTER_ASSIGN, &args![base.wrapping_add(0xbc), spine]);
+                with_spine_node(e, node, |e, spine| {
+                    e.call(POINTER_ASSIGN, &args![base.wrapping_add(0xbc), spine]);
+                });
             }
         }
     }
@@ -2897,12 +2900,23 @@ mod magic_bolt_tests {
             calls(&e, TEMP_EFFECT_SET_IDLE),
             vec![vec![0x7e00, TEXT_SPECIAL_IDLE_AREA_EFFECT]]
         );
+        // A hit also retains the spine before releasing its name (00813632, 00813641).
+        let root = object(&mut e, 12, 0x10);
+        let spine = e.mem.alloc(8);
+        e.register_double(slot(4, 0x1d0), move |_, _| root.into_ret());
+        e.register(FIXED_STRING_CONSTRUCT, |_, a| a[0].into_ret());
+        e.register_double(slot(12, 0x9c), move |_, _| spine.into_ret());
+        e.register_double(FIXED_STRING_DESTRUCT, move |e, _| {
+            assert_eq!(e.mem.u32(this + 0xbc), spine);
+            Ret::default()
+        });
         // With the flag no targets are looked for.
         e.call(
             0x0081_33f0,
             &args![this, 1.0f32, 2.0f32, 3.0f32, 0x66u32, reference, 1u8],
         );
         assert_eq!(calls(&e, FIND_TARGETS_OV2).len(), 1);
+        assert_eq!(calls(&e, FIXED_STRING_DESTRUCT).len(), 1);
     }
 
     #[test]
@@ -3099,6 +3113,47 @@ mod magic_bolt_tests {
         assert_eq!(e.mem.u32(array), 3);
         assert_eq!(calls(&e, ALLOCATE)[1], vec![0x10]);
         assert_eq!(calls(&e, LOAD_ID)[1], vec![this, array + 4, 0xc]);
+    }
+
+    #[test]
+    fn init_load_game_retains_the_spine_before_releasing_its_name() {
+        let mut e = engine();
+        let (this, _) = bolt(&mut e);
+        let reference = object(&mut e, 11, 0x10);
+        let root = object(&mut e, 12, 0x10);
+        let spine = e.mem.alloc(8);
+        e.mem.set_u32(spine + 4, 1);
+        e.mem.set_u32(this + 0xc4, 0x14);
+        e.register_double(LOOKUP_FORM, move |_, _| reference.into_ret());
+        e.register(RT_DYNAMIC_CAST, |_, a| a[0].into_ret());
+        e.register_double(slot(11, 0x1d0), move |_, _| root.into_ret());
+        e.register(FIXED_STRING_CONSTRUCT, |_, a| a[0].into_ret());
+        e.register_double(slot(12, 0x9c), move |_, _| spine.into_ret());
+        e.register(POINTER_ASSIGN, |e, a| {
+            e.mem.set_u32(a[0], a[1]);
+            e.mem.set_u32(a[1] + 4, e.mem.u32(a[1] + 4) + 1);
+            a[0].into_ret()
+        });
+        e.register_double(FIXED_STRING_DESTRUCT, move |e, _| {
+            // 00814bb6 assigns and retains the child before 00814bc5 drops the name.
+            assert_eq!(e.mem.u32(this + 0xbc), spine);
+            assert_eq!(e.mem.u32(spine + 4), 2);
+            Ret::default()
+        });
+        quiet(
+            &mut e,
+            &[
+                MAGIC_PROJECTILE_INIT_LOAD_GAME,
+                0x0081_2220,
+                SET_3D,
+                PARENT_CELL,
+                CELL_ADD_REFERENCE,
+                BASE_FORM,
+                PROJECTILE_FLIGHT_SOUND,
+            ],
+        );
+        e.call(0x0081_4ad0, &args![this, 0u32, 0u32]);
+        assert_eq!(calls(&e, FIXED_STRING_DESTRUCT).len(), 1);
     }
 
     #[test]

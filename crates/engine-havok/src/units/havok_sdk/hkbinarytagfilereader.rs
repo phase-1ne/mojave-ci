@@ -165,8 +165,10 @@ fn release_array(e: &mut Engine, array: u32) {
 }
 
 /// Reads one byte from the archive through `readArrayGeneric(buffer, 1, 1)`.
-fn read_byte(e: &mut Engine, this: u32) -> u8 {
+fn read_byte(e: &mut Engine, this: u32, previous: u8) -> u8 {
     e.with_stack(4, |e, buffer| {
+        // Both integer readers reuse the same byte for every continuation.
+        e.mem.set_u8(buffer.addr(), previous);
         e.call(READ_ARRAY, &args![this, buffer, 1u32, 1u32]);
         e.mem.u8(buffer.addr())
     })
@@ -178,13 +180,13 @@ fn read_byte(e: &mut Engine, this: u32) -> u8 {
 /// CRT's 64-bit shift) and a continuation flag in bit 7. A negative number is negated as a
 /// 64-bit value.
 fn read_variable_integer(e: &mut Engine, this: u32) -> u64 {
-    let first = read_byte(e, this);
+    let first = read_byte(e, this, 0);
     let negative = first & 1 != 0;
     let mut value = u64::from((first >> 1) & 0x3f);
     let mut shift = 6u32;
     let mut byte = first;
     while byte & 0x80 != 0 {
-        byte = read_byte(e, this);
+        byte = read_byte(e, this, byte);
         let piece = e
             .call(SHIFT_LEFT_64, &args![u64::from(byte & 0x7f), shift])
             .u64();
@@ -203,6 +205,8 @@ fn read_variable_integer(e: &mut Engine, this: u32) -> u64 {
 /// 4, 1)` into a local, answered in `ST0` after the `FLD` that quiets a signalling NaN.
 pub fn read_float(e: &mut Engine, this: u32) -> f32 {
     e.with_stack(4, |e, buffer| {
+        // The stream writes over the saved reader pointer (00dc5bb0).
+        e.mem.set_u32(buffer.addr(), this);
         e.call(READ_ARRAY, &args![this, buffer, 4u32, 1u32]);
         x87_quiet(e.mem.f32(buffer.addr()))
     })
@@ -622,6 +626,8 @@ pub fn read_binary_value(
         let f = frame.addr();
         let value = f + 0x5c;
         let slot = f + 0x64;
+        // Byte and vector reads overwrite the info argument (00dc6852, 00dc68c7).
+        e.mem.set_u32(slot, info);
         e.mem.set_u32(value, value_first);
         e.mem.set_u32(value + 4, value_second);
         if flags & 0x20 != 0 {
@@ -1309,6 +1315,53 @@ mod tests {
     }
 
     #[test]
+    fn short_float_read_keeps_the_high_bytes_of_this() {
+        let mut e = engine();
+        let this = 0x1234_5678u32;
+        let stream = object_with_slots(&mut e, &[(0xc, 0x00e0_59a0), (0x10, 0x00e0_5a80)]);
+        let data = e.mem.alloc(32);
+        // This address is reserved for slab handles. Forward the unswapped read to the stream.
+        e.register_double(READ_ARRAY, move |e, a| {
+            assert_eq!((a[0], a[2], a[3]), (this, 4, 1));
+            e.vcall(stream, 0x10, &[a[1], 4])
+        });
+        e.mem.set_u32(stream + 8, data);
+        e.mem.set_u32(stream + 12, 30);
+        e.mem.set_u32(stream + 16, 32);
+        e.register_double(0x00cb_1260, |e, a| {
+            let bytes = e.mem.bytes(a[1], a[2]);
+            e.mem.write(a[0], &bytes);
+            a[0].into_ret()
+        });
+        // At 00dc5bbf two zero bytes have replaced only the low half of 0x12345678.
+        assert_eq!(
+            e.call(0x00dc_5bb0, &args![this]).f32().to_bits(),
+            0x1234_0000
+        );
+        assert_eq!(e.mem.u32(stream + 12), 32);
+        e.mem.set_u32(stream + 12, 28);
+        e.mem.set_f32(data + 28, 1.);
+        assert_eq!(e.call(0x00dc_5bb0, &args![this]).f32(), 1.);
+    }
+
+    #[test]
+    fn a_missing_continuation_byte_reuses_the_previous_byte() {
+        let mut e = engine();
+        allshl_double(&mut e);
+        for address in [0x00dc_5bd0, 0x00dc_5c80] {
+            let mut reads = [Some(0x81), None, Some(1)].into_iter();
+            e.register_double(READ_ARRAY, move |e, a| {
+                if let Some(byte) = reads.next().unwrap() {
+                    e.mem.set_u8(a[1], byte);
+                }
+                Ret::default()
+            });
+            // The retained 0x81 contributes 1 << 6, the last byte 1 << 13, with negative sign.
+            assert_eq!(e.call(address, &args![0x100u32]).i32(), -8256);
+        }
+    }
+
+    #[test]
     fn read_float_reads_four_bytes_and_quiets_a_signalling_nan() {
         let mut e = engine();
         let input = feed(&mut e, Stream::default().float(1.5).word(0x7f80_0001));
@@ -1897,6 +1950,18 @@ mod tests {
         e.call(0x00dc_6720, &args![this, 0x1000u32, 0x2000u32, info]);
         assert!(input.borrow().is_empty());
         (e, values, vectors)
+    }
+
+    #[test]
+    fn missing_value_byte_keeps_the_low_byte_of_info() {
+        let mut e = engine();
+        let info = 0x0100_0035u32;
+        e.mem.set_u32(info + 8, 1);
+        e.register_double(READ_ARRAY, |_, _| Ret::default());
+        e.register_double(VALUE_SET_BYTE, |_, _| Ret::default());
+        e.call(0x00dc_6720, &args![0x100u32, 0u32, 0u32, info]);
+        // 00dc685e reads the low byte of the untouched argument.
+        assert_eq!(calls_to(&e, VALUE_SET_BYTE)[0][1], 0x35);
     }
 
     #[test]

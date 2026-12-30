@@ -1592,14 +1592,7 @@ pub fn construct_2(e: &mut Engine, this: Ptr, day: u32, month: u32, third: u32) 
 
 // Typed from 004b13c0
 pub fn get_z_angle_from_vector(e: &mut Engine, vector: Ptr) -> f32 {
-    let angle = engine_core::typed_call!(
-        crate::forms::FAMILY,
-        0x004b_1550,
-        crate::forms::component_queries::get_unclamped_z_angle_from_vector(
-            e,
-            crate::word_as(vector)
-        )
-    );
+    let angle = crate::forms::component_queries::get_unclamped_z_angle_from_vector(e, vector);
     engine_core::typed_call!(
         crate::forms::FAMILY,
         0x004b_1480,

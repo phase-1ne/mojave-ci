@@ -452,7 +452,7 @@ fn geometry_copy_properties_model_data_selective_consistency_and_purge() {
 
     Diff::new(entry!(
         0x00a8_0930,
-        geometry::calculate_consistency(Ptr, u32)
+        geometry::calculate_consistency(Ptr, u32) -> u32
     ))
     .family(&NIMAIN)
     .control_words(&[MAIN_THREAD])

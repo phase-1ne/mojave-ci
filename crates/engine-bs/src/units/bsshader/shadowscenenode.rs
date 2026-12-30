@@ -262,12 +262,24 @@ pub fn shadow_scene_node_shadow_scene_node(
     } else {
         0
     };
-    copy_three_words(e, directional.wrapping_add(0xc8), COLOR_011F4998);
-    let count = e.mem.u32(directional.wrapping_add(0xa8)).wrapping_add(1);
-    e.mem.set_u32(directional.wrapping_add(0xa8), count);
-    copy_three_words(e, directional.wrapping_add(0xd4), COLOR_011F4998);
-    let count = e.mem.u32(directional.wrapping_add(0xa8)).wrapping_add(1);
-    e.mem.set_u32(directional.wrapping_add(0xa8), count);
+    let ambient = directional.wrapping_add(0xc8);
+    for offset in [0, 4] {
+        let word = e.mem.u32(COLOR_011F4998 + offset);
+        e.mem.set_u32(ambient.wrapping_add(offset), word);
+    }
+    // The first revision changes between the green and blue ambient stores.
+    let blue = e.mem.u32(COLOR_011F4998 + 8);
+    let revision = directional.wrapping_add(0xa8);
+    e.mem.set_u32(revision, e.mem.u32(revision).wrapping_add(1));
+    e.mem.set_u32(ambient.wrapping_add(8), blue);
+    let red = e.mem.u32(COLOR_011F4998);
+    let count = e.mem.u32(revision);
+    e.mem.set_u32(directional.wrapping_add(0xd4), red);
+    for offset in [4, 8] {
+        let word = e.mem.u32(COLOR_011F4998 + offset);
+        e.mem.set_u32(directional.wrapping_add(0xd4 + offset), word);
+    }
+    e.mem.set_u32(revision, count.wrapping_add(1));
     let sun = new_shadow_scene_light(e);
     e.set(this, ShadowSceneNode::pSunLight, sun);
     e.call(SHADOW_SCENE_LIGHT_SET_LIGHT, &args![sun, directional]);
@@ -564,12 +576,19 @@ pub fn shadow_scene_node_set_sun_light(e: &mut Engine, this: Ptr<ShadowSceneNode
         } else {
             0
         };
-        copy_three_words(e, directional.wrapping_add(0xc8), COLOR_011F4998);
-        let count = e.mem.u32(directional.wrapping_add(0xa8)).wrapping_add(1);
-        e.mem.set_u32(directional.wrapping_add(0xa8), count);
+        let ambient = directional.wrapping_add(0xc8);
+        for offset in [0, 4] {
+            let word = e.mem.u32(COLOR_011F4998 + offset);
+            e.mem.set_u32(ambient.wrapping_add(offset), word);
+        }
+        // The first revision changes between the green and blue ambient stores.
+        let blue = e.mem.u32(COLOR_011F4998 + 8);
+        let revision = directional.wrapping_add(0xa8);
+        e.mem.set_u32(revision, e.mem.u32(revision).wrapping_add(1));
+        let count = e.mem.u32(revision);
+        e.mem.set_u32(ambient.wrapping_add(8), blue);
         copy_three_words(e, directional.wrapping_add(0xd4), COLOR_011F4998);
-        e.mem
-            .set_u32(directional.wrapping_add(0xa8), count.wrapping_add(1));
+        e.mem.set_u32(revision, count.wrapping_add(1));
         (new_shadow_scene_light(e), directional)
     };
     e.set(this, ShadowSceneNode::pSunLight, shadow_light);
@@ -2018,12 +2037,13 @@ pub fn fn_00b5d930(e: &mut Engine, this: Ptr<ShadowSceneNode>, light: u32) {
     }
     let world = ni_light.wrapping_add(AV_WORLD_TRANSLATE);
     let differs = e.with_stack(0xc, |e, point| {
-        for word in 0..3u32 {
-            let value = e
-                .mem
-                .u32(light.wrapping_add(LIGHT_POINT_POSITION + 4 * word));
-            e.mem.set_u32(point.addr() + 4 * word, value);
-        }
+        let saved = light.wrapping_add(LIGHT_POINT_POSITION);
+        let x = e.mem.u32(saved);
+        let y = e.mem.u32(saved.wrapping_add(4));
+        e.mem.set_u32(point.addr(), x);
+        let z = e.mem.u32(saved.wrapping_add(8));
+        e.mem.set_u32(point.addr() + 8, z);
+        e.mem.set_u32(point.addr() + 4, y);
         e.call(POINT_COMPARE_00439090, &args![point, world]).u8()
     });
     if differs == 0 || e.mem.u16(light.wrapping_add(LIGHT_FRUSTUM_CULL)) == 0xff {

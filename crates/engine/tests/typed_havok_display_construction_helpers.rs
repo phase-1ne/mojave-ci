@@ -1309,11 +1309,165 @@ mod quantized_rays_havok {
         }
     }
 
-    fn router(e: &mut Engine) {
+    fn router(e: &mut Engine) -> u32 {
         let r = e.mem.alloc(64);
         let scratch = e.mem.alloc(8192);
         e.mem.set_u32(r, scratch);
         e.register_double(0x00c8_5750, move |_, _| r.into_ret());
+        r
+    }
+
+    #[test]
+    fn stationary_cast_finishes_after_limit_query() {
+        let mut e = Engine::new_untyped_for_test();
+        let [done, tree, path, _, root, entry, listener, table] = buffers(&mut e);
+        let router = router(&mut e);
+        let scratch = e.mem.u32(router);
+        e.mem.set_u32(tree, root);
+        e.mem.set_u32(tree + 12, 8);
+        e.mem.set_u32(tree + 28, entry);
+        e.mem.set_u32(root + 4, 1);
+        values(&mut e, tree + 64, &[65535.; 3]);
+        values(&mut e, path, &[1., 2., 3., 0., 1., 2., 3., 0.]);
+        for i in 0..3 {
+            e.mem.set_u16(entry + 8 + 2 * i, 9);
+        }
+        e.mem.set_u16(entry + 6, 1);
+        e.mem.set_u16(entry + 14, 2);
+        e.mem.set_u32(listener, table);
+        let calls: super::Observations<u32> = Default::default();
+        for slot in [4, 8, 12] {
+            let log = calls.clone();
+            e.mem.set_u32(table + slot, 0x0200_0000 + slot);
+            e.register_double(0x0200_0000 + slot, move |e, a| {
+                log.borrow_mut().push(slot);
+                if slot == 8 {
+                    assert_eq!(a[1], done);
+                    assert_eq!(e.mem.u32(router), scratch);
+                }
+                Ret {
+                    st0: 1.,
+                    ..Ret::default()
+                }
+            });
+        }
+        let result = quantized_rays_havok::sweep(
+            &mut e,
+            Ptr::new(done),
+            Ptr::new(tree),
+            Ptr::new(path),
+            Ptr::new(listener),
+            1.,
+        );
+        // All three zero bits are set, so the branch after slot 12 goes straight to cleanup.
+        assert_eq!(calls.take(), [12, 8]);
+        assert_eq!(result.addr(), done);
+    }
+
+    fn split_tree(e: &mut Engine) -> [u32; 6] {
+        let [result, tree, path, listener, nodes, boxes, table, scratch] = buffers(e);
+        let router = e.mem.alloc(64);
+        e.mem.set_u32(router, scratch);
+        e.register_double(0x00c8_5750, move |_, _| router.into_ret());
+        e.mem.set_f64(0x0103_2980, f64::from(1e-4f32));
+        e.mem.set_u32(tree, nodes);
+        e.mem.set_u32(tree + 12, 8);
+        e.mem.set_u32(tree + 28, boxes);
+        values(e, tree + 64, &[65535.; 3]);
+        e.mem.set_u32(nodes, 0x8000_0010);
+        e.mem.set_u32(nodes + 4, 100 | (100 << 16));
+        e.mem.set_u32(nodes + 20, 1);
+        e.mem.set_u32(nodes + 24, 1);
+        e.mem.set_u16(boxes + 6, 1);
+        e.mem.set_u32(listener, table);
+        for slot in [4, 8, 12] {
+            e.mem.set_u32(table + slot, 0x0200_0000 + slot);
+        }
+        e.register(0x0200_0004, |e, a| {
+            e.mem.set_u32(a[0] + 4, a[2]);
+            Ret::default()
+        });
+        e.register(0x0200_0008, |_, _| Ret::default());
+        e.register(0x0200_000c, |e, a| {
+            e.mem.set_u32(a[0] + 8, e.mem.u32(a[0] + 8) + 1);
+            Ret {
+                st0: 1.,
+                ..Ret::default()
+            }
+        });
+        [result, tree, path, listener, boxes, scratch]
+    }
+
+    #[test]
+    fn crossing_saves_distances_and_refreshes_before_the_first_hit() {
+        let mut e = Engine::new_untyped_for_test();
+        let [result, tree, path, listener, boxes, scratch] = split_tree(&mut e);
+        e.mem.set_f32(path + 16, 1000.);
+        e.mem.set_u16(boxes, 10);
+        e.mem.set_u16(boxes + 8, 20);
+        e.register(0x0200_0004, |e, a| {
+            e.mem.set_u32(a[0] + 4, e.mem.u32(a[0] + 8));
+            Ret::default()
+        });
+        quantized_rays_havok::sweep(
+            &mut e,
+            Ptr::new(result),
+            Ptr::new(tree),
+            Ptr::new(path),
+            Ptr::new(listener),
+            1.,
+        );
+        // 00df2d70..00df2d9e saves 100 and 1000, then refreshes. 00df3014 asks again on pop.
+        assert!((e.mem.f32(scratch + 4) - 100.).abs() < 0.001);
+        assert!((e.mem.f32(scratch + 8) - 1000.).abs() < 0.001);
+        assert_eq!(e.mem.u32(listener + 4), 2);
+        assert_eq!(e.mem.u32(listener + 8), 3);
+    }
+
+    #[test]
+    fn scalar_and_packet_casts_save_the_full_distance() {
+        use engine_typed::havok::counted_block_helpers::quantized_rays_havok::{cast, packet};
+
+        let mut e = Engine::new_untyped_for_test();
+        let [result, tree, from, listener, _, scratch] = split_tree(&mut e);
+        let to = from + 48;
+        e.mem.set_f32(to, 1000.);
+        cast(&mut e, result, tree, from, to, listener);
+        // 00d9922d stores one length, 00d99b4c stores four lengths, all 1000 here.
+        assert!((e.mem.f32(scratch + 8) - 1000.).abs() < 0.001);
+        assert_eq!(e.mem.u32(listener + 8), 3);
+        for lane in 0..4 {
+            e.mem.set_u32(0x0126_8460 + 4 * lane, u32::MAX);
+        }
+        values(&mut e, to, &[1000.; 4]);
+        packet(&mut e, result, tree, from, to, listener, 0);
+        for lane in 0..4 {
+            assert!((e.mem.f32(scratch + 32 + 4 * lane) - 1000.).abs() < 0.001);
+            assert_eq!(e.mem.u32(scratch + 48 + 4 * lane), u32::MAX);
+        }
+    }
+
+    #[test]
+    fn parallel_split_uses_extent_and_tolerance_before_leaf_radius() {
+        for (x, extent, expected) in [(100.5, 0., 0), (100.00005, 0., 1), (100.5, 0.5, 1)] {
+            let mut e = Engine::new_untyped_for_test();
+            let [result, tree, path, listener, boxes, _] = split_tree(&mut e);
+            values(&mut e, path, &[x, 0., 0., 0., x, 1000., 0., 0., extent]);
+            for (off, value) in [(0, 99), (2, 10), (8, 100), (10, 20), (12, 2)] {
+                e.mem.set_u16(boxes + off, value);
+            }
+            quantized_rays_havok::sweep(
+                &mut e,
+                Ptr::new(result),
+                Ptr::new(tree),
+                Ptr::new(path),
+                Ptr::new(listener),
+                1.,
+            );
+            // 00df2aae..00df2aca admits the left box only for X <= 100 + extent + 0.0001.
+            assert_eq!(e.mem.u32(listener + 4), expected);
+            assert_eq!(e.mem.u32(listener + 8), 1 + expected);
+        }
     }
 
     #[test]
@@ -1322,7 +1476,7 @@ mod quantized_rays_havok {
             .local_at(0x0200_0004, 1, 1)
             .allow_nan_payloads()
             .max_calls(2000)
-            .inputs(&[engine_core::typed::diff::Input::Of(&[0, 1, 2])])
+            .inputs(&[engine_core::typed::diff::Input::Of(&[0, 1, 2, 3])])
             .setup(|e, case| {
                 let [a, b, c, d, u, v, w, x] = buffers(e);
                 for i in 0..4 {
@@ -1359,6 +1513,16 @@ mod quantized_rays_havok {
                     }
                     let x = f32::from_bits(0x4300_8080);
                     values(e, c, &[x, -1., 3., 0., x, 10., 3., 0.]);
+                }
+                if case.word(0) == 3 {
+                    // The pending child starts at (5 - half extent 1) times the inverse direction.
+                    radius = 1.;
+                    e.mem.set_u32(0x010c_92e0, 1);
+                    e.mem.set_u32(u, 0x8000_0008);
+                    e.mem.set_u32(u + 4, 5 | (5 << 16));
+                    e.mem.set_u32(u + 12, 1);
+                    e.mem.set_u32(u + 16, 0x7fff_ffff);
+                    values(e, c, &[0., 2., 3., 0., 10., 2., 3., 0., 1., 0., 0., 0.]);
                 }
                 args![a, b, c, w, radius].to_vec()
             })

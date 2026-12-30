@@ -198,24 +198,21 @@ pub fn package_event_action_load(e: &mut Engine, this: Ptr<PackageEventAction>, 
         0
     };
     e.set(this, PackageEventAction::pResultScript, script);
-    loop {
+    // INAM and TNAM share a word. A short read leaves its other bytes in place.
+    e.with_stack(4, |e, word| loop {
         let mut done = false;
         let chunk = e.call(GET_TES_CHUNK, &args![file]).u32();
         match chunk {
             CHUNK_SCRO => read_referenced_object(e, this, file, 0x8),
             CHUNK_SCRV => read_referenced_object(e, this, file, 0xc),
             CHUNK_INAM => {
-                let idle = e.with_stack(4, |e, word| {
-                    e.call(GET_CHUNK_WORD, &args![file, word]);
-                    e.mem.u32(word.addr())
-                });
+                e.call(GET_CHUNK_WORD, &args![file, word]);
+                let idle = e.mem.u32(word.addr());
                 e.set(this, PackageEventAction::pIdle, idle);
             }
             CHUNK_TNAM => {
-                let topic = e.with_stack(4, |e, word| {
-                    e.call(GET_CHUNK_WORD, &args![file, word]);
-                    e.mem.u32(word.addr())
-                });
+                e.call(GET_CHUNK_WORD, &args![file, word]);
+                let topic = e.mem.u32(word.addr());
                 e.set(this, PackageEventAction::pTopic, topic);
                 done = true;
             }
@@ -267,7 +264,7 @@ pub fn package_event_action_load(e: &mut Engine, this: Ptr<PackageEventAction>, 
             break;
         }
         e.call(NEXT_CHUNK, &args![file]);
-    }
+    });
     let script = e.get(this, PackageEventAction::pResultScript);
     e.call(FORM_SET_484AB0, &args![script, 0u32]);
     let script = e.get(this, PackageEventAction::pResultScript);
@@ -601,6 +598,24 @@ mod tests {
         assert_eq!(calls(&log, FORM_SET_484AB0), vec![vec![new, 0]]);
         assert_eq!(e.mem.u32(this + 4), new);
         assert_eq!(calls(&log, NEXT_CHUNK).len(), 9);
+    }
+
+    #[test]
+    fn load_empty_tnam_keeps_the_inam_word() {
+        let mut e = load_engine(vec![CHUNK_INAM, CHUNK_TNAM], 1);
+        let this = e.mem.alloc(0x10);
+        let mut first = true;
+        e.register_double(GET_CHUNK_WORD, move |e, a| {
+            if first {
+                e.mem.set_u32(a[1], 0x0012_3456);
+                first = false;
+            }
+            ret(1)
+        });
+        run(&mut e, 0x0067_dd20, &[this, 0x7000]);
+        // 0067e0be and 0067e0d4 reuse one word. An empty chunk writes nothing at 004728af.
+        assert_eq!(e.mem.u32(this), 0x0012_3456);
+        assert_eq!(e.mem.u32(this + 8), 0x0012_3456);
     }
 
     #[test]

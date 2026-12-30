@@ -8,10 +8,9 @@
 //! 2D segment intersection tests. Points are `NiPoint3`s (three floats) or
 //! 2D points (two floats); the vector arithmetic is called by address.
 //!
-//! x87 note: the code computes in extended precision and stores `float`s;
-//! the translations compute in `f64` and round to `f32` at each `float`
-//! store. Comparisons follow the exe's flag tests (a NaN takes the branch
-//! the exe's unordered result takes).
+//! The segment tests round each x87 operation at the thread's precision
+//! and store the areas as floats. Comparisons follow the exe's flag tests
+//! (a NaN takes the branch the exe's unordered result takes).
 
 #[allow(unused_imports)]
 use crate::prelude::*;
@@ -56,26 +55,8 @@ const POINT2_SCALE: u32 = 0x0053_2fd0;
 /// `004dfe30(point, out, other)`: 2D `out = point + other`, returns `out`.
 const POINT2_ADD: u32 = 0x004d_fe30;
 
-/// The x and y of the point at `p`.
-fn xy(e: &Engine, p: u32) -> (f64, f64) {
-    (
-        f64::from(e.mem.f32(p)),
-        f64::from(e.mem.f32(p.wrapping_add(4))),
-    )
-}
-
-/// `(a - o) x (b - o)` in the plane: `(a.x - o.x) * (b.y - o.y) - (b.x -
-/// o.x) * (a.y - o.y)`, in extended precision (here `f64`).
-fn cross(e: &Engine, o: u32, a: u32, b: u32) -> f64 {
-    let (ox, oy) = xy(e, o);
-    let (ax, ay) = xy(e, a);
-    let (bx, by) = xy(e, b);
-    (ax - ox) * (by - oy) - (bx - ox) * (ay - oy)
-}
-
-/// [`cross`] as the x87 runs it: `FLD a.x`, `FSUB o.x`, `FLD b.y`, `FSUB o.y`,
-/// `FMULP`, the same for the second product, `FSUBP` (each `FSUB` takes the
-/// float in memory, so a signalling NaN there meets the x87 NaN rule as one).
+/// `(a - o) x (b - o)` at the x87 control word's precision. Each `FSUB` takes
+/// the float in memory, so a signalling NaN there meets the x87 NaN rule as one.
 fn cross_x87(e: &Engine, o: u32, a: u32, b: u32) -> f64 {
     let m = |p: u32| x87_m32(e.mem.u32(p));
     let l = |p: u32| x87_load32(e.mem.u32(p));
@@ -434,17 +415,17 @@ pub fn fn_006b9cf0(
 pub fn fn_006b9e90(e: &mut Engine, p1: Ptr, p2: Ptr, p3: Ptr, p4: Ptr, out: Ptr) -> bool {
     let zero = e.global::<f64>(ZERO);
     let (a, b, c, d) = (p1.addr(), p2.addr(), p3.addr(), p4.addr());
-    let first = cross(e, d, a, b) as f32;
-    let second = cross(e, c, a, b) as f32;
+    let first = cross_x87(e, d, a, b) as f32;
+    let second = cross_x87(e, c, a, b) as f32;
     let opposite_sides = (x87_step(f64::from(first)) * f64::from(second)).value() < zero;
     if !opposite_sides {
         return false;
     }
-    let third = cross(e, a, c, d) as f32;
+    let third = cross_x87(e, a, c, d) as f32;
     let mut fourth = (x87_step(f64::from(third)) + f64::from(second) - f64::from(first)).single();
     let magnitude = e.call(FABS, &args![fourth]).f64();
     if magnitude < e.global::<f64>(AREA_EPSILON) {
-        fourth = cross(e, b, c, d) as f32;
+        fourth = cross_x87(e, b, c, d) as f32;
     }
     let crosses = (x87_step(f64::from(third)) * f64::from(fourth)).value() < zero;
     if !crosses {
@@ -936,6 +917,23 @@ mod tests {
         assert!(!e
             .call(0x006b9cf0, &args![a, b, line, point, out, 9.0f32, 9.0f32])
             .bool());
+    }
+
+    #[test]
+    fn nearly_parallel_segments_do_not_cross_at_24_bits() {
+        let mut e = geometry_engine();
+        let p1 = p3(&mut e, 0.0, 0.0, 0.0);
+        let p2 = p3(&mut e, 512.0, 512.0, 0.0);
+        let start = p3(&mut e, 128.0, 128.0 - 1.0 / 65536.0, 0.0);
+        let end = p3(&mut e, 2560.0, 2560.0 + 1.0 / 4096.0, 0.0);
+        let out = p3(&mut e, 9.0, 9.0, 9.0);
+        // Both products round to 5242880.5 at 24 bits, so 006b9ec6 gives zero and 006b9f11 rejects.
+        crate::units::crt::set_x87_control_word(&mut e, 0x007f);
+        let hit = e.call(0x006b9e90, &args![p1, p2, start, end, out]).bool();
+        crate::units::crt::set_x87_control_word(&mut e, 0x027f);
+        assert!(!hit);
+        assert_eq!(read3(&e, out), [9.0; 3]);
+        assert!(e.call(0x006b9e90, &args![p1, p2, start, end, out]).bool());
     }
 
     #[test]

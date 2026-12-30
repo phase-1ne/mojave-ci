@@ -363,7 +363,18 @@ pub fn fn_00d36c30(e: &mut Engine, record: Ptr) {
 /// `fn_00d36bb0` (flag bytes cleared first) and registered for `(-1, 9)`; the dispatcher call
 /// is `00cfbbe0(record, first type, second type)`.
 pub fn fn_00d36c60(e: &mut Engine, dispatcher: Ptr) {
-    e.with_stack(0x14, |e, record| {
+    // On the 00cbfd20 path this record starts 12 bytes below 00d44310's record
+    // (0x14 rounded to 0x18). Save its untouched tail before with_stack clears it.
+    let (base, top) = e.locals_below();
+    let depth = engine_core::FRAME_GAP + 0x24;
+    let padding = if top - base >= depth {
+        e.mem.u16(top - depth + 0x12)
+    } else {
+        0
+    };
+    e.with_stack(0x28, |e, frame| {
+        let record = frame.byte_add(4);
+        e.mem.set_u16(record.addr() + 0x12, padding);
         e.mem.set_u8(record.addr() + 0x10, 0);
         e.mem.set_u8(record.addr() + 0x11, 0);
         e.call(0x00d3_6c30, &engine_core::args![record]);

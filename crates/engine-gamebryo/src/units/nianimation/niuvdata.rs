@@ -301,6 +301,7 @@ pub fn ni_uv_data_load_binary(e: &mut Engine, this: Ptr<NiUVData>, stream: Ptr<N
         let lower = words.addr();
         let upper = lower + 4;
         let argument = lower + 8;
+        e.mem.set_u32(argument, stream.addr());
         for channel in 0..4 {
             let (count_word, type_word) = if channel == 0 {
                 (lower, upper)
@@ -574,6 +575,40 @@ mod n006_tests {
             );
             assert_eq!(e.mem.u8(at + size_at), 0);
         }
+    }
+
+    #[test]
+    fn ni_uv_data_reads_the_first_type_when_the_count_read_hits_eof() {
+        let mut e = Engine::new();
+        tables(&mut e);
+        e.register(OBJECT_LOAD_BINARY, |_, _| Ret::default());
+        let this = e.new_object::<NiUVData>();
+        let stream = 0x0200_1000u32;
+        e.map(stream, 0x1000);
+        e.mem.set_u32(stream + 0xd8, 0x1402_0007);
+        let input = e.new_object::<NiBinaryStream>();
+        e.mem.set_u32(stream + 0x24c, input.addr());
+        e.set(input, NiBinaryStream::m_pfnRead, READ);
+        let mut count = None;
+        e.register_double(READ, move |e, a| {
+            let Some(slot) = count else {
+                count = Some(a[1]);
+                return 0u32.into_ret();
+            };
+            // 00a453c9 reads over the stream argument. At EOF 00a453db sees it intact.
+            if a[1] != slot {
+                assert_eq!(e.mem.u32(slot), stream);
+                e.mem.set_u32(a[1], 3); // Supply a known type after observing the read.
+            } else {
+                e.mem.set_u32(slot, 0);
+            }
+            4u32.into_ret()
+        });
+        e.call_log = Some(vec![]);
+        e.call(0x00a4_53a0, &args![this, stream]);
+        let reads = calls_to(&e, READ);
+        assert_eq!(reads[1][1], reads[0][3] + 4); // Type local above the size word.
+        assert_eq!(calls_to(&e, CREATE), vec![vec![stream, stream]]);
     }
 
     #[test]

@@ -268,8 +268,8 @@ pub fn hkp_phantom_display_viewer_post_simulation_callback(e: &mut Engine, this:
     let listener = this.addr();
     let step = step.addr();
     profile_record(e, PROFILE_BEGIN_VIEWER);
-    e.with_stack(0x60, |e, frame| {
-        let frame = frame.addr();
+    e.with_stack(0x70, |e, frame| {
+        let frame = (frame.addr() + 15) & !15;
         let boxes = frame + 0x20;
         let pointers = frame + 0x30;
         let extents = frame + 0x40;
@@ -810,6 +810,7 @@ mod tests {
         });
         let sink = Rc::clone(&s.log);
         s.e.register_double(DISPLAY_AABB_SET_EXTENTS, move |e, a| {
+            assert_eq!((a[1] | a[2]) & 15, 0);
             sink.borrow_mut().push((
                 DISPLAY_AABB_SET_EXTENTS,
                 vec![a[0], e.mem.f32(a[1]).to_bits(), e.mem.f32(a[2]).to_bits()],

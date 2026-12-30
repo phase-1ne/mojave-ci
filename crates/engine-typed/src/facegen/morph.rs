@@ -2,9 +2,8 @@
 //! morph added with its weight. The locked array is a strided cursor `{base, stride, packed}` (the
 //! geometry data's lock, `00a67410`, fills it); a vertex is three floats at `base + index * stride`.
 //!
-//! Native floats: every result here is one operation on two floats, stored as a float (the point's
-//! scale `0045bb20`, add `0063c8a0` and difference `00439ef0`), so it is plain `f32` on every thread
-//! (the same float the exe stores at either precision; see [`super`]).
+//! The point's scale (`0045bb20`) can round twice for a subnormal result on the main thread.
+//! The add (`0063c8a0`) and difference (`00439ef0`) use plain `f32`.
 //!
 //! Beside them (fgJ) the classes that hold the morphs: `BSFaceGenMorph` and its two kinds
 //! (`BSFaceGenMorphDifferential`: offsets +4, count +8; `BSFaceGenMorphStatistical`: indices +4,
@@ -19,7 +18,7 @@
 use super::{model_files, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
-use engine_core::x87::x87_quiet_bits;
+use engine_core::x87::{x87_mul_store32, x87_quiet_bits};
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
 /// The morph extra data (`NiObjectNET::GetExtraData`, `00a5bdd0`, by address as `00653430` calls
@@ -57,7 +56,8 @@ fn point_at(e: &Engine, at: u32) -> [f32; 3] {
 fn add_scaled(e: &mut Engine, at: u32, offset: [f32; 3], weight: f32) {
     let point = point_at(e, at);
     for ((p, o), k) in point.iter().zip(offset).zip(0u32..) {
-        let sum = p + weight * o;
+        let product = x87_mul_store32(weight.to_bits(), o.to_bits());
+        let sum = p + f32::from_bits(product);
         e.mem.set_f32(at.wrapping_add(4 * k), sum);
     }
 }

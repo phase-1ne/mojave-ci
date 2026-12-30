@@ -253,7 +253,7 @@ pub fn fn_00c74d50(e: &mut Engine, destination: Ptr, source: Ptr) -> Ptr {
 /// temporary quaternion from `a6df40` (thiscall on the temporary, `(source)`) goes to
 /// `destination + 0x10` as `(y, z, w, x)` (quiet copies) and is normalised by `005611c0`
 /// (thiscall on it). Then the position `(source+0x24, +0x28, +0x2c)` times the float at
-/// `01267c20` (each product taken in `f64` and narrowed) and `0.0` go to `destination`, and the
+/// `01267c20` (each x87 product stored as a float) and `0.0` go to `destination`, and the
 /// float at `source + 0x30` fills the four lanes at `destination + 0x20`. Answers `destination`.
 pub fn ni2hk_ov2(e: &mut Engine, destination: Ptr, source: Ptr) -> Ptr {
     const TO_QUATERNION: u32 = 0x00a6_df40;
@@ -269,10 +269,15 @@ pub fn ni2hk_ov2(e: &mut Engine, destination: Ptr, source: Ptr) -> Ptr {
         copy_quiet(e, q, to + 0x1c);
     });
     e.call(NORMALISE, &args![to + 0x10]);
-    let factor: f32 = e.global(SCALE_FACTOR);
-    let scaled = [0x24, 0x28, 0x2c]
-        .map(|offset| (f64::from(e.mem.f32(from + offset)) * f64::from(factor)) as f32);
-    store4(e, to, [scaled[0], scaled[1], scaled[2], 0.0]);
+    let scale = x87_load32(e.global::<u32>(SCALE_FACTOR));
+    let [x, y, z] = [0x24, 0x28, 0x2c].map(|offset| e.mem.u32(from + offset));
+    let position = [
+        (x87_step(x87_load32(x)) * scale).single(),
+        (x87_step(x87_load32(y)) * scale).single(),
+        (x87_step(scale) * x87_m32(z)).single(),
+        0.0,
+    ];
+    store4(e, to, position);
     let fill = e.mem.u32(from + 0x30);
     for offset in [0x20, 0x24, 0x28, 0x2c] {
         e.mem.set_u32(to + offset, fill);
@@ -2373,7 +2378,7 @@ fn advance_ray_cache(e: &mut Engine, base: u32, hit: u32, found: bool) {
 /// `+0xd`, vectors `+0x10` and `+0x20`; the 16-bit bone triples are at `this + 0x210 + 6*i`).
 ///
 /// For an active entry that is not held, the target position (the floats at `target + 0x8c`
-/// times the float at `01267c20`, each product taken in `f64`) and `0.0` make the vector `v`;
+/// times the float at `01267c20`, each x87 product stored as a float) and `0.0` make the vector `v`;
 /// when the weight is above 0 the stored vectors blend towards `v` and `(0, 1, 0, 0)` by the
 /// blend factor `s` (`(ones - s) * old + new * s`, SSE, `ones` is the vector at `010ec7f0`),
 /// else they are replaced by them. The weight moves towards 1 (held entries: 0) by the rate
@@ -2400,12 +2405,12 @@ pub fn bhk_ragdoll_controller_do_grab_ik(e: &mut Engine, this: Ptr, transform: u
         let held = e.mem.u8(entry + 0xd);
         let goal = if held == 0 {
             let target = e.mem.u32(entry);
-            let scale = f64::from(factor);
-            let [x, y, z] = [0x8c, 0x90, 0x94].map(|offset| f64::from(e.mem.f32(target + offset)));
+            let scale = x87_load32(factor.to_bits());
+            let [x, y, z] = [0x8c, 0x90, 0x94].map(|offset| e.mem.u32(target + offset));
             let vector = [
-                (scale * x) as f32,
-                (y * scale) as f32,
-                (z * scale) as f32,
+                (x87_step(scale) * x87_m32(x)).single(),
+                (x87_step(x87_load32(y)) * scale).single(),
+                (x87_step(x87_load32(z)) * scale).single(),
                 0.0,
             ];
             let towards = [0.0, 1.0, 0.0, 0.0];
@@ -9709,6 +9714,29 @@ mod tests {
         }
         e.mem.set_u8(this + 0x21e, 0x55);
         (this, log, records)
+    }
+
+    #[test]
+    fn grab_and_transform_positions_round_at_the_threads_precision() {
+        let saved = crate::x87::control_word();
+        // In units of 2^-149, 4794090.7145 rounds to 4794090.5 at 24 bits, then to even.
+        for (word, expected) in [(0x007f, 0x0049_26ea), (0x027f, 0x0049_26eb)] {
+            let mut e = engine();
+            let (this, _, _) = grab_setup(&mut e);
+            e.set_global(SCALE_FACTOR, f32::from_bits(0x3e12_4dd2));
+            let target = e.mem.alloc(0x100);
+            e.mem.set_u32(target + 0x8c, 0x0180_0003);
+            set_entry(&mut e, this + 0x1b0, target, 0.0, 0.0, [1, 0]);
+            e.register(0x00a6_df40, |_, _| Ret::default());
+            e.register(0x0056_11c0, |_, _| Ret::default());
+            let destination = e.mem.alloc(0x30);
+            crate::x87::set_control_word(word);
+            e.call(0x00c751f0, &args![this, this + 0x10]);
+            e.call(0x00c74dd0, &args![destination, target + 0x68]);
+            crate::x87::set_control_word(saved);
+            assert_eq!(e.mem.u32(this + 0x1c0), expected);
+            assert_eq!(e.mem.u32(destination), expected);
+        }
     }
 
     #[test]

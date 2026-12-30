@@ -25,6 +25,29 @@ fn particles_get_rtti() {
 }
 
 #[test]
+fn particles_forward_set_consistency_result() {
+    let mut e = Engine::new();
+    e.register(0x00a6_7050, |_, a| {
+        assert_eq!(a, &[0x7000, 0]);
+        5u32.into_ret()
+    });
+    let this = e.mem.alloc(0xc4);
+    e.mem.set_u32(this + 0xb8, 0x7000);
+    // 00a9b236 replaces the argument with zero and 00a9b23e jumps without changing the result.
+    let result = particles::calculate_consistency(&mut e, Ptr::new(this), 0x1234);
+    assert_eq!(result, 5);
+
+    e.register(0x00a6_7050, |_, a| {
+        assert_eq!(a, &[0x7000, 0x4000]);
+        5u32.into_ret()
+    });
+    for (addr, func) in engine_typed::nimain::geometry::funcs() {
+        e.register(addr, func);
+    }
+    assert_eq!(e.call(0x00a8_0930, &args![this, 0u32]).u32(), 5);
+}
+
+#[test]
 fn particles_calculate_consistency() {
     Diff::new(entry!(
         0x00a9_b230,

@@ -1169,7 +1169,7 @@ mod wavelet_analysis {
         reports: Vec<u32>,
     }
 
-    fn block(
+    pub(super) fn block(
         e: &mut Engine,
         records: u32,
         tracks: u32,
@@ -1202,7 +1202,7 @@ mod wavelet_analysis {
         address
     }
 
-    fn put_record(
+    pub(super) fn put_record(
         e: &mut Engine,
         address: u32,
         translation: [f32; 3],
@@ -1971,6 +1971,118 @@ mod paired_rows {
         for (k, v) in data.iter().enumerate() {
             e.mem.set_f32(p + 4 * u32::try_from(k).unwrap(), *v);
         }
+    }
+
+    fn axles(e: &mut Engine) -> [u32; 4] {
+        let [factor, settings, state, out, left, right, previous, _] = buffers(e);
+        e.mem.set_u8(0x0126_efb9, 1);
+        e.mem.set_f64(0x0101_1588, 0.5);
+        e.mem.set_f64(0x0101_2070, 1.);
+        e.mem.set_f64(0x0102_90b0, 0.25);
+        e.mem.set_f64(0x010c_9300, f64::from(f32::EPSILON));
+        e.mem.set_f64(0x0103_2980, f64::from(1e-4f32));
+        e.mem.set_f32(0x0101_41cc, 1e-4);
+        e.mem.set_f32(0x0105_6528, 1.1);
+        e.mem.set_f32(0x010e_c9e8, -1.1);
+        values(e, factor, &[1., 1.]);
+        e.mem.set_f32(state + 192, 10.);
+        e.mem.set_f32(state + 268, 0.5);
+        for (p, body, axis, table) in [
+            (state, left, 16, settings),
+            (state + 96, right, 20, settings + 100),
+        ] {
+            e.mem.set_f32(p + axis, 1.);
+            e.mem.set_f32(p + 40, 1.);
+            e.mem.set_u32(p + 48, body);
+            e.mem.set_u32(p + 52, previous);
+            e.mem.set_f32(body + 60, 0.5 - f32::EPSILON);
+            e.mem.set_f32(p + 56, 1. - f32::EPSILON);
+            e.mem.set_f32(p + 68, 1.);
+            e.mem.set_f32(table + 100, 1.);
+            e.mem.set_f32(table + 8, 1.);
+            e.mem.set_f32(table + 76, 1.);
+        }
+        e.register_double(0x00ec_6040, |_, a| Ret {
+            st0: f64::from_bits(u64::from(a[0]) | (u64::from(a[1]) << 32)).sqrt(),
+            ..Ret::default()
+        });
+        [factor, settings, state, out]
+    }
+
+    #[test]
+    fn axle_speed_scales_the_matrix_before_inversion() {
+        let mut e = Engine::new_untyped_for_test();
+        let [factor, settings, state, out] = axles(&mut e);
+        e.mem.set_f32(settings + 4, 0.5);
+        for p in [state, state + 96] {
+            e.mem.set_f32(p + 76, 4.);
+            e.mem.set_f32(p + 56, 10.);
+        }
+        e.mem.set_f32(state + 224, 1.);
+        paired_rows::solve(&mut e, factor, settings, state, out);
+        // 00e5a3cd scales the unit diagonal by (1 + 1) * 0.5 / 4, so the impulse is -4.
+        assert_eq!(e.mem.f32(out + 12), -4.);
+    }
+
+    #[test]
+    fn lateral_speed_at_the_threshold_clears_both_axles() {
+        let mut e = Engine::new_untyped_for_test();
+        let [factor, settings, state, out] = axles(&mut e);
+        e.mem.set_f32(state + 232, 2.);
+        e.mem.set_f32(state + 192, 2.);
+        for p in [state, state + 96] {
+            e.mem.set_u8(p + 80, 1);
+            e.mem.set_f32(p + 56, 10.);
+        }
+        for offset in [20, 24, 56, 60] {
+            e.mem.set_f32(out + offset, 4.);
+        }
+        paired_rows::solve(&mut e, factor, settings, state, out);
+        // Equality at 00e5a571 falls through to all four zero stores.
+        assert_eq!([20, 24, 56, 60].map(|off| e.mem.u32(out + off)), [0; 4]);
+    }
+
+    #[test]
+    fn saturation_scales_only_the_overloaded_axle() {
+        let mut e = Engine::new_untyped_for_test();
+        let [factor, settings, state, out] = axles(&mut e);
+        e.mem.set_f32(state + 72, 2.);
+        e.mem.set_f32(state + 224, -1.);
+        e.mem.set_f32(out + 20, 4.);
+        e.mem.set_f32(out + 56, 1.);
+        paired_rows::solve(&mut e, factor, settings, state, out);
+        // 00e5a5f1..00e5a606 divides 4 by 2 squared, with -1 + 4 / 4 = 0 forward.
+        assert_eq!([20, 56].map(|off| e.mem.f32(out + off)), [1., 1.]);
+    }
+
+    #[test]
+    fn both_constraint_steps_feed_the_same_axle() {
+        let mut e = Engine::new_untyped_for_test();
+        let [factor, settings, state, out] = axles(&mut e);
+        values(&mut e, state + 112, &[1., 0.]);
+        e.mem.set_f32(state + 72, 2.);
+        e.mem.set_f32(out + 56, 1.);
+        paired_rows::solve(&mut e, factor, settings, state, out);
+        // 00e5a6bf reuses the second speed, giving 0.25 + 0.5 * (-0.25).
+        assert_eq!([4, 40].map(|off| e.mem.f32(out + off)), [0., 0.125]);
+    }
+
+    #[test]
+    fn equal_saturated_lengths_start_with_the_second_axle() {
+        let mut e = Engine::new_untyped_for_test();
+        let [factor, settings, state, out] = axles(&mut e);
+        e.mem.set_f32(state + 72, 2.);
+        e.mem.set_f32(state + 168, 2.);
+        let calls: super::Observations<u32> = Default::default();
+        let seen = calls.clone();
+        e.register_double(0x00e5_9700, move |e, a| {
+            seen.borrow_mut().push(a[2]);
+            e.mem.set_f32(a[1] + 152, 0.);
+            Ret::default()
+        });
+        paired_rows::solve(&mut e, factor, settings, state, out);
+        // Comparing 4 with 4 at 00e5a634 selects index 1 at 00e5a662.
+        assert_eq!(*calls.borrow(), [out + 36, out]);
     }
 
     #[test]
@@ -3494,6 +3606,55 @@ mod simplex_search {
     }
 
     #[test]
+    fn collinear_simplex_blends_the_first_supports() {
+        let mut e = Engine::new_untyped_for_test();
+        let [machine, out, code] = simplex_fixture(&mut e, 2);
+        e.mem.set_f32(machine + 48, 0.);
+        for offset in [96, 104] {
+            let at = e.mem.u32(machine + offset);
+            values(&mut e, at, &[0., 1., 0., 0., 0., -3., 0., 0.]);
+        }
+        e.register_double(0x0200_0010, |e, a| {
+            let y = if e.mem.f32(a[1] + 4) < 0. { -3. } else { 1. };
+            values(e, a[2], &[0., y, 0., 0.]);
+            Ret::default()
+        });
+        let result = simplex_search::grow(&mut e, Ptr::new(machine), Ptr::new(out), Ptr::new(code));
+        // At 00e63621, 2 + 2^-23 rounds to 2, so the two Y values average to -1.
+        assert_eq!((result, e.mem.u32(code)), (1, 0));
+        assert_eq!(e.mem.f32(out + 0x14), -1.);
+    }
+
+    #[test]
+    fn collinear_y_segment_uses_the_negative_z_normal() {
+        let mut e = Engine::new_untyped_for_test();
+        let [machine, out, code] = simplex_fixture(&mut e, 2);
+        e.mem.set_f32(machine + 48, 0.);
+        for offset in [96, 104] {
+            let points = e.mem.u32(machine + offset);
+            values(&mut e, points, &[0., 1., 0., 0., 0., -3., 0., 0.]);
+        }
+        let directions: super::Observations<[f32; 3]> = Default::default();
+        let seen = directions.clone();
+        e.register_double(0x0200_0010, move |e, a| {
+            let d = [0, 4, 8].map(|off| e.mem.f32(a[1] + off));
+            seen.borrow_mut().push(d);
+            let y = if d[1] < 0. { -3. } else { 1. };
+            values(e, a[2], &[0., y, 0., 0.]);
+            Ret::default()
+        });
+        let result =
+            simplex_search::grow(&mut e, Ptr::new(machine), Ptr::new(out), Ptr::new(code));
+        assert_eq!((result, e.mem.u32(code)), (1, 0));
+        // 00e63163 and 00e63560 keep Y and Z. Crossing (0,4,0) with (0,0,-4) gives (-16,0,0).
+        let directions = directions.borrow();
+        assert!(directions[0][2] < -0.99999);
+        assert!(directions[2][0] < -0.99999);
+        assert_eq!([0, 4].map(|off| e.mem.f32(out + off)), [0., 0.]);
+        assert!(e.mem.f32(out + 8) < -0.99999);
+    }
+
+    #[test]
     fn simplex_search_grow() {
         Diff::new(entry!(0x00e6_2d30,simplex_search::grow(Ptr, Ptr, Ptr) ->u32))
             .family(&HAVOK)
@@ -3807,6 +3968,10 @@ mod track_analysis {
             e.mem
                 .set_u32(0x010c_4c10 + 4 * i, if i < 3 { u32::MAX } else { 0 });
         }
+        e.mem.set_u32(0x011b_e718, 0x0c04_0800);
+        e.mem.set_u32(0x011b_e71c, 0x0e06_0a02);
+        e.mem.set_u32(0x011b_e720, 0x0d05_0901);
+        e.mem.set_u32(0x011b_e724, 0x0f07_0b03);
         let stream = e.mem.alloc(64);
         e.register_double(0x00fd_f044, move |_, _| stream.into_ret());
         std::array::from_fn(|_| e.mem.alloc(0x1800))
@@ -3818,11 +3983,117 @@ mod track_analysis {
         }
     }
 
-    fn router(e: &mut Engine) {
+    fn router(e: &mut Engine) -> u32 {
         let r = e.mem.alloc(64);
         let scratch = e.mem.alloc(8192);
         e.mem.set_u32(r, scratch);
         e.register_double(0x00c8_5750, move |_, _| r.into_ret());
+        scratch
+    }
+
+    type Record = ([f32; 3], [f32; 4], [f32; 3]);
+
+    fn analyze_tracks(
+        tracks: u32,
+        records: &[Record],
+        tolerances: [f32; 4],
+        range: u8,
+    ) -> (Engine, u32, u32, u32) {
+        use super::wavelet_analysis::{block, put_record};
+
+        let mut e = Engine::new_untyped_for_test();
+        let [data, flags, out, ..] = buffers(&mut e);
+        let scratch = router(&mut e);
+        for (i, &(translation, rotation, scale)) in (0..).zip(records) {
+            put_record(&mut e, data + 48 * i, translation, rotation, scale);
+        }
+        let samples = u32::try_from(records.len()).unwrap() / tracks;
+        let info = block(&mut e, data, tracks, samples, tolerances, range);
+        values(&mut e, out, &[-9.; 16]);
+        track_analysis::analyze(&mut e, info, flags, out, 0);
+        (e, flags, out, scratch)
+    }
+
+    #[test]
+    fn empty_track_writes_no_static_values() {
+        let (e, flags, out, _) = analyze_tracks(1, &[], [0.1, 0., 0.1, 0.1], 0);
+        // 00e4fc76 and 00e4fd90 supply three identities, giving 2 + 8 + 32.
+        assert_eq!(e.mem.u16(flags), 0x2a);
+        assert_eq!(e.mem.f32(out), -9.);
+    }
+
+    #[test]
+    fn collapsed_scale_marks_all_three_lanes_dynamic() {
+        let records = [([0.; 3], [0.; 4], [0.; 3])];
+        let (e, flags, out, scratch) = analyze_tracks(1, &records, [0.1, 0., 2., 0.1], 0);
+        // 00e4fd90 substitutes ones, so mask 7 maps to 14 << 12 at 00e50233.
+        assert_eq!(e.mem.u16(flags), 0xe00a);
+        assert_eq!(e.mem.f32(scratch + 32), 1.);
+        assert_eq!(e.mem.f32(out), -9.);
+    }
+
+    #[test]
+    fn tiny_extent_disables_relative_translation_tolerance() {
+        let records = [1., 1.001].map(|x| ([x, 0., 0.], [0.; 4], [1.; 3]));
+        let (e, flags, out, _) = analyze_tracks(1, &records, [0.1, 0.01, 2., 0.1], 0);
+        // At 00e4fac2 the product is about 1e-10, so only the absolute test remains.
+        assert_eq!(e.mem.u16(flags), 0x29);
+        assert_eq!(e.mem.f32(out), (1. + 1.001) * 0.5);
+    }
+
+    #[test]
+    fn translation_identity_uses_the_largest_extent_on_every_axis() {
+        let records = [0., 10.].map(|x| ([x, 0.1, 0.], [0.; 4], [1.; 3]));
+        let (e, flags, out, _) = analyze_tracks(2, &records, [0.01, 0.1, 2., 0.1], 0);
+        // 00e50356 uses 10 * 0.5 * 0.1 on Y too, so only the second track is emitted.
+        assert_eq!(e.mem.u16(flags), 0x2a);
+        assert_eq!(e.mem.u16(flags + 2), 0x29);
+        assert_eq!(e.mem.f32(out), 10.);
+        assert_eq!(e.mem.f32(out + 4), 0.1);
+        assert_eq!(e.mem.f32(out + 12), -9.);
+    }
+
+    #[test]
+    fn static_rotation_needs_unit_w_for_identity() {
+        let records = [([0.; 3], [0.6, 0., 0., 0.8], [1.; 3])];
+        let (e, flags, out, _) = analyze_tracks(1, &records, [0.1, 0., 2., 0.1], 0);
+        // At 00e503bf |W| is near 0.8, so flag 0x04 keeps all four lanes.
+        assert_eq!(e.mem.u16(flags), 0x26);
+        assert!((e.mem.f32(out + 12) - 0.8).abs() < 1e-6);
+        assert_eq!(e.mem.f32(out + 16), -9.);
+    }
+
+    #[test]
+    fn rotation_omits_w_only_for_a_one_sided_range() {
+        let records = [0.05, -0.05].map(|w| ([0.; 3], [1., 0., 0., w], [1.; 3]));
+        let (e, flags, out, _) = analyze_tracks(1, &records, [0.1, 0., 0.01, 0.1], 1);
+        // Only W exceeds 0.01, so mask 8 maps to 1 << 9 at 00e50169.
+        assert_eq!(e.mem.u16(flags), 0x222);
+        assert_eq!(e.mem.f32(out + 12), -9.);
+
+        let records = [1., -1.].map(|w| ([0.; 3], [0., 0., 0., w], [1.; 3]));
+        let (e, flags, _, _) = analyze_tracks(1, &records, [0.1, 0., 2.1, 0.1], 1);
+        assert_eq!(e.mem.u16(flags) & 0x1e00, 0);
+
+        for (w, sentinel) in [(0.1, 2.), (-0.1, -2.)] {
+            let records = [([0.; 3], [1., 0., 0., w], [1.; 3])];
+            let (e, _, _, scratch) = analyze_tracks(1, &records, [0.1, 0., 0.01, 0.1], 1);
+            assert_eq!(e.mem.f32(scratch + 28), sentinel);
+            let (e, flags, _, scratch) = analyze_tracks(1, &records, [0.1, 0., 0., 0.1], 1);
+            assert_eq!(e.mem.u16(flags) & 0x1e00, 0x1e00);
+            assert!(e.mem.f32(scratch + 28).abs() < 0.1);
+        }
+    }
+
+    #[test]
+    fn quaternion_at_the_length_cutoff_is_normalized() {
+        let q = 1. / 4096.;
+        let records = [([0.; 3], [q, q, 0., 0.], [1.; 3])];
+        let (e, flags, _, scratch) = analyze_tracks(1, &records, [0.1, 0., 0.01, 0.1], 0);
+        // 2 * q^2 = 2^-23 takes 00e4fce4, so only X and Y differ by more than 0.01.
+        assert_eq!(e.mem.u16(flags), 0x1822);
+        assert!((e.mem.f32(scratch + 16) - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-6);
+        assert_eq!(e.mem.f32(scratch + 28), 0.);
     }
 
     #[test]
@@ -3852,10 +4123,6 @@ mod track_analysis {
             e.mem.set_f32(0x0101_7718, 3.);
             e.mem.set_f32(0x0104_da4c, f32::EPSILON);
             e.mem.set_f64(0x010c_9300, f64::from(f32::EPSILON));
-            e.mem.set_u32(0x011b_e718, 0x0c04_0800);
-            e.mem.set_u32(0x011b_e71c, 0x0e06_0a02);
-            e.mem.set_u32(0x011b_e720, 0x0d05_0901);
-            e.mem.set_u32(0x011b_e724, 0x0f07_0b03);
             e.mem.set_u32(a, d);
             e.mem.set_u32(a + 4, 1);
             e.mem.set_u32(a + 8, 1);

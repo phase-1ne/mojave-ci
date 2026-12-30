@@ -281,7 +281,10 @@ pub fn node_selective_flags(
     } else {
         value & !4
     };
-    value = if has_property { value | 8 } else { value & !8 };
+    set_flags(e, t, value);
+    let value = flags(e, t);
+    set_flags(e, t, if has_property { value | 8 } else { value & !8 });
+    let mut value = flags(e, t);
     value = if e.mem.u8(rigid) != 0 {
         value | 0x10
     } else {

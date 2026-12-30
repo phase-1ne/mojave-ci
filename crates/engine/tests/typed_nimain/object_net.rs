@@ -687,7 +687,7 @@ fn object_net_streaming_lifecycle_and_cloning() {
     .run()
     .assert_same();
 
-    Diff::new(entry!(0x00a5_c240, object_net::destruct(Ptr<NiObjectNET>)))
+    Diff::new(entry!(0x00a5_c240, object_net::destruct(Ptr<NiObjectNET>) -> u32))
         .family(&NIMAIN)
         .control_words(&[MAIN_THREAD])
         .inputs(&[Input::Of(&[0, 1])])

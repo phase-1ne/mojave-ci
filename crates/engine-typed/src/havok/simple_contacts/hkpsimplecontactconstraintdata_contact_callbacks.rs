@@ -154,12 +154,12 @@ fn respond_to_contact(
     let sum = rounded((x87_step(x87_load32(sum)) + e.mem.f64(INVERSE_MASS_EPSILON)).value());
     let inverse = store_float(rounded(1.0 / sum));
     let scaled = rounded((x87_step(x87_load32(inverse)) * e.mem.f64(IMPULSE_FACTOR)).value());
-    let scaled = rounded(scaled * impulse);
+    let scaled = x87_mul(scaled, impulse);
     let bounce = rounded((x87_step(1.0) + restitution).value());
-    let first = rounded(scaled * bounce);
+    let first = x87_mul(scaled, bounce);
     e.mem.set_u32(properties, store_float(first));
     let velocity = rounded((x87_step(impulse) * restitution).value());
-    let velocity = store_float(rounded(velocity * x87_m32(e.mem.u32(info))));
+    let velocity = store_float(x87_mul(velocity, x87_m32(e.mem.u32(info))));
     let velocity = store_float(rounded(
         (x87_step(x87_load32(velocity)) * e.mem.f64(VELOCITY_FACTOR)).value(),
     ));

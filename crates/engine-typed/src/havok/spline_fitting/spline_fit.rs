@@ -135,8 +135,8 @@ pub fn least_squares(
             0x00e5_8cf0,
             crate::havok::spline_fitting::dense_matrix::filled(e, rhs, cols, 4, 0)
         );
-        allocate(e, residual, count + 1, 16, f + 0x30);
-        for i in 0..=count {
+        let vectors = allocate(e, residual, count + 1, 16, f + 0x30);
+        for i in 0..vectors {
             zero(e, point(e, residual, i));
         }
         zero(e, Ptr::new(f + 0x60));
@@ -316,23 +316,28 @@ pub fn reduce(
     e.with_stack(0x500, |e, frame| {
         let f = frame.addr() + 0x370;
         let original = e.mem.i32(last.addr());
-        let mut n = original;
-        let mut end = n + degree + 1;
+        let mut end = original + degree + 1;
         let errors = Ptr::new(f + 0x78);
-        let mut work = [
+        let work = [
             Ptr::new(f + 0x60),
             Ptr::new(f + 0x50),
             Ptr::new(f + 0x20),
             Ptr::new(f + 0x10),
         ];
-        allocate(e, errors, end + 1, 4, f + 0x34);
-        for j in 0..=end {
+        let words = allocate(e, errors, end + 1, 4, f + 0x34);
+        for j in 0..words {
             e.mem.set_u32(at(e, errors, j), 0x7f7f_ffee);
         }
-        for (a, offset) in work.iter_mut().zip([0x38, 0x3c, 0x40, 0x44]) {
-            allocate(e, *a, count + 1, 4, f + offset);
+        for (j, (a, offset)) in work.into_iter().zip([0x38, 0x3c, 0x40, 0x44]).enumerate() {
+            let words = allocate(e, a, count + 1, 4, f + offset);
+            if j < 2 {
+                for i in 0..words {
+                    set(e, a, i, 0.0);
+                }
+            }
         }
         let candidate = work[1];
+        let n = e.mem.i32(last.addr());
         typed_call!(
             FAMILY,
             0x00e5_55f0,
@@ -344,7 +349,7 @@ pub fn reduce(
                 controls,
                 errors,
                 degree + 1,
-                n
+                original
             )
         );
         loop {
@@ -359,10 +364,7 @@ pub fn reduce(
                 crate::havok::spline_fitting::knot_search::multiplicity(e, index, end, knots)
             );
             let error = value(e, errors, index);
-            if wide(error) == e.mem.f64(0x0104_e138)
-                || error.to_bits() == 0x7f7f_ffee
-                || end <= 2 * degree + 1
-            {
+            if wide(error) == e.mem.f64(0x0104_e138) {
                 break;
             }
             let parity = degree + mult;
@@ -400,60 +402,70 @@ pub fn reduce(
                 let parameter = value(e, parameters, i);
                 let weight = coefficient(e, degree, end, knots, mid, parameter);
                 let increment = stored(x87_mul(
-                    x87_mul(wide(error), x87_sub(1.0, wide(alpha))),
+                    x87_mul(wide(value(e, errors, index)), x87_sub(1.0, wide(alpha))),
                     wide(weight),
                 ));
-                let next = stored(x87_add(wide(increment), wide(value(e, distances, i))));
                 set(e, work[0], i, increment);
+                let next = stored(x87_add(wide(increment), wide(value(e, distances, i))));
                 set(e, candidate, i, next);
-                if next > maximum {
+                if next.partial_cmp(&maximum) != Some(std::cmp::Ordering::Less) {
                     maximum = next;
                 }
             }
-            if maximum > tolerance {
-                e.mem.set_u32(at(e, errors, index), 0x7f7f_ffee);
+            // The x87 comparison sets C0 for both less-than and unordered.
+            if tolerance < maximum || tolerance.is_nan() || maximum.is_nan() {
+                let sentinel = e.mem.f32(0x010e_c990);
+                set(e, errors, index, sentinel);
                 continue;
             }
+            let backup = Ptr::new(f + 0x84);
+            let size = e.mem.i32(distances.addr() + 4);
+            allocate(e, backup, size, 4, f + 0x4c);
+            for i in 0..e.mem.i32(distances.addr() + 4) {
+                set(e, backup, i, value(e, distances, i));
+            }
+            for i in start..stop {
+                set(e, distances, i, value(e, candidate, i));
+            }
             let limit = e.mem.f32(0x010e_c990);
-            let removed = typed_call!(
+            let u = value(e, knots, index);
+            let n = e.mem.i32(last.addr());
+            let _ = typed_call!(
                 FAMILY,
                 0x00e5_56f0,
                 crate::havok::spline_fitting::spline_removal::remove(
                     e, n, degree, knots, controls, u, index, mult, 1, limit
                 )
             );
-            if removed == 0 {
-                e.mem.set_u32(at(e, errors, index), 0x7f7f_ffee);
-                continue;
-            }
-            for i in start..stop {
-                set(e, distances, i, value(e, candidate, i));
+            end -= 1;
+            let n = e.mem.i32(last.addr()).wrapping_sub(1);
+            e.mem.set_i32(last.addr(), n);
+            if end + 1 <= 2 * degree + 2 {
+                release(e, backup, 4);
+                break;
             }
             typed_call!(
                 FAMILY,
                 0x00e5_4c10,
                 crate::havok::spline_fitting::vector::remove_a_word_from_an_array(e, index, errors)
             );
-            end -= 1;
-            n -= 1;
-            e.mem.set_u32(last.addr(), n as u32);
-            e.mem.set_u32(knots.addr() + 4, (end + 1) as u32);
+            let n = e.mem.i32(last.addr());
+            let upper = typed_call!(
+                FAMILY,
+                0x00e5_4bd0,
+                crate::havok::spline_fitting::vector::next_changed_knot(
+                    e,
+                    (index - mult + degree).min(n),
+                    knots,
+                    end
+                )
+            );
             let first = typed_call!(
                 FAMILY,
                 0x00e5_4bd0,
                 crate::havok::spline_fitting::vector::next_changed_knot(
                     e,
                     (index - degree).max(degree + 1),
-                    knots,
-                    end
-                )
-            );
-            let upper = typed_call!(
-                FAMILY,
-                0x00e5_4bd0,
-                crate::havok::spline_fitting::vector::next_changed_knot(
-                    e,
-                    (index + degree).min(n),
                     knots,
                     end
                 )
@@ -469,15 +481,17 @@ pub fn reduce(
                     controls,
                     errors,
                     first,
-                    upper.min(n)
+                    upper
                 )
             );
+            release(e, backup, 4);
         }
+        let result = original.wrapping_sub(e.mem.i32(last.addr()));
         for a in work.into_iter().rev() {
             release(e, a, 4);
         }
         release(e, errors, 4);
-        original - n
+        result
     })
 }
 // Typed from 00e57d60
@@ -507,8 +521,8 @@ pub fn fit(
             set(e, knots_out, i + 1, value(e, parameters, i));
             copy(e, point(e, controls_out, i), point(e, points, i));
         }
-        allocate(e, distances, last + 1, 4, f + 0x48);
-        for i in 0..=last {
+        let len = allocate(e, distances, last + 1, 4, f + 0x48);
+        for i in 0..len {
             set(e, distances, i, 0.0);
         }
         for degree in 1..=max_degree {
@@ -697,8 +711,8 @@ pub fn elevate(e: &mut Engine, last: Ptr, degree: i32, knots: Ptr, controls: Ptr
         let new_knots = Ptr::new(f + 0x74);
         let new_controls = Ptr::new(f + 0x68);
         allocate(e, new_knots, new_n + higher + 2, 4, f + 0x28);
-        allocate(e, new_controls, new_n + 1, 16, f + 0x28);
-        for i in 0..=new_n {
+        let vectors = allocate(e, new_controls, new_n + 1, 16, f + 0x28);
+        for i in 0..vectors {
             zero(e, point(e, new_controls, i));
         }
         let coeff = |i: i32, j: i32| f + 0x90 + ((4 * i + j) as u32) * 4;

@@ -702,8 +702,8 @@ pub fn compose(
             id_b,
             colour,
             x87_quiet(scale),
-            draw_root != 0
-        )
+            draw_root & 0xff != 0
+        ); words this, count, parents, base, root, id_a, id_b, colour, x87_quiet(scale), draw_root
     );
     let router = typed_call!(FAMILY, 0x00c8_5750, crate::havok::agents::memory_router(e));
     e.mem.set_u32(router, base);

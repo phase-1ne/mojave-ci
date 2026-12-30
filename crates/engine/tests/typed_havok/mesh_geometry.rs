@@ -6148,7 +6148,7 @@ fn mesh_classify_transform() {
 fn mesh_two_point_sphere() {
     Diff::new(entry!(
         0x00d5_bb10,
-        mesh_geometry::two_point_sphere(u32, u32, u32, f32)
+        mesh_geometry::two_point_sphere(u32, u32, u32, f32) -> u32
     ))
     .control_words(ROUNDING_BY_THREAD)
     .inputs(&[Input::Of(&[0])])
@@ -6409,7 +6409,7 @@ fn mesh_copy_diagonal() {
 fn mesh_three_point_sphere() {
     Diff::new(entry!(
         0x00d5_bb80,
-        mesh_geometry::three_point_sphere(u32, u32, u32, u32, f32)
+        mesh_geometry::three_point_sphere(u32, u32, u32, u32, f32) -> u32
     ))
     .control_words(ROUNDING_BY_THREAD)
     .inputs(&[Input::Of(&[0])])
@@ -6715,7 +6715,7 @@ fn mesh_box_in_basis() {
 fn mesh_four_point_sphere() {
     Diff::new(entry!(
         0x00d5_bce0,
-        mesh_geometry::four_point_sphere(u32, u32, u32, u32, u32, f32)
+        mesh_geometry::four_point_sphere(u32, u32, u32, u32, u32, f32) -> u32
     ))
     .control_words(ROUNDING_BY_THREAD)
     .inputs(&[Input::Of(&[0])])

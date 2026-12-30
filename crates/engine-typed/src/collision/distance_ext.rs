@@ -729,6 +729,29 @@ fn triangle_moving_segment_in<R: Real>(
             e.mem.set_u32(time, 0);
         }
 
+        copy_words(e, block + 0xc, seg.wrapping_add(0x18), 3);
+        let dist = R::narrow(typed_call!(
+            FAMILY,
+            0x00eb_1d20,
+            distance::segment_triangle(
+                e,
+                Ptr::new(block),
+                triangle,
+                Ptr::new(c),
+                Ptr::new(b),
+                Ptr::new(a)
+            )
+        ))
+        .store();
+        e.mem.set_u32(d, 0);
+        if R::load(best) > R::load(dist) {
+            best = dist;
+            move_float(e, b, s);
+            move_float(e, a, t);
+            e.mem.set_u32(p, 0);
+            move_float(e, c, time);
+        }
+
         for i in [0u32, 4, 8] {
             store_r(
                 e,
@@ -884,8 +907,10 @@ fn point_box_in<R: Real>(
 ) -> f64 {
     let (p, b) = (point.addr(), nibox.addr());
     let mut sum = 0u32;
-    let d = [0u32, 4, 8]
-        .map(|offset| spill_r(load_r::<R>(e, p + offset) - load_r::<R>(e, b.wrapping_add(offset))));
+    let d = [0u32, 4, 8].map(|offset| {
+        let origin = load_r::<Main24>(e, p + offset);
+        R::load((origin - Main24::operand(e.mem.u32(b.wrapping_add(offset)))).store())
+    });
     let mut coordinates = [R::ZERO; 3];
     for (axis, coordinate) in (0u32..).zip(coordinates.iter_mut()) {
         let mut value = spill_r(axis_dot_in::<R>(e, b.wrapping_add(0xc + 0xc * axis), d));
@@ -1095,7 +1120,7 @@ fn seg_box_face_in<R: Real>(
     let mut plus = [0u32; 3];
     for index in [i1, i2] {
         plus[index as usize] =
-            (load_r::<R>(e, face.p(index)) + load_r::<R>(e, face.extent(index))).store();
+            (load_r::<R>(e, face.p(index)) + R::operand(e.mem.u32(face.extent(index)))).store();
     }
     let d0 = face.d::<R>(e, i0);
     let m0 = load_r::<R>(e, face.m(i0));
@@ -1156,15 +1181,10 @@ pub fn seg_box_face(
     parameter: Ptr,
     sum: Ptr,
 ) {
-    if use_x87() {
-        seg_box_face_in::<Main24>(
-            e, point, i1, i2, direction, nibox, i0, offsets, parameter, sum,
-        );
-    } else {
-        seg_box_face_in::<f64>(
-            e, point, i1, i2, direction, nibox, i0, offsets, parameter, sum,
-        );
-    }
+    // Even at 53 bits, FADD must see a signalling extent as a memory operand.
+    seg_box_face_in::<Main24>(
+        e, point, i1, i2, direction, nibox, i0, offsets, parameter, sum,
+    );
 }
 
 fn seg_box_case_no_zeros_in<R: Real>(
@@ -1184,7 +1204,7 @@ fn seg_box_case_no_zeros_in<R: Real>(
             store_r(
                 e,
                 at(m, index),
-                load_r::<R>(e, at(p, index)) - load_r::<R>(e, at(extents, index)),
+                load_r::<R>(e, at(p, index)) - R::operand(e.mem.u32(at(extents, index))),
             );
         }
         let m0 = load_r::<R>(e, m);
@@ -1226,11 +1246,8 @@ pub fn seg_box_case_no_zeros(
     point: Ptr,
     direction: Ptr,
 ) {
-    if use_x87() {
-        seg_box_case_no_zeros_in::<Main24>(e, nibox, parameter, sum, point, direction);
-    } else {
-        seg_box_case_no_zeros_in::<f64>(e, nibox, parameter, sum, point, direction);
-    }
+    // Main24 keeps a signalling NaN in the FSUB memory operand at either precision.
+    seg_box_case_no_zeros_in::<Main24>(e, nibox, parameter, sum, point, direction);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1250,8 +1267,8 @@ fn seg_box_case_0_in<R: Real>(
     let extents = nibox.addr().wrapping_add(0x30);
     let s = sum.addr();
     let out = parameter.addr();
-    let minus0 = spill_r(load_r::<R>(e, at(p, i0)) - load_r::<R>(e, at(extents, i0)));
-    let minus1 = spill_r(load_r::<R>(e, at(p, i1)) - load_r::<R>(e, at(extents, i1)));
+    let minus0 = spill_r(load_r::<R>(e, at(p, i0)) - R::operand(e.mem.u32(at(extents, i0))));
+    let minus1 = spill_r(load_r::<R>(e, at(p, i1)) - R::operand(e.mem.u32(at(extents, i1))));
     let product0 = spill_r(load_r::<R>(e, at(d, i1)) * minus0);
     let product1 = spill_r(load_r::<R>(e, at(d, i0)) * minus1);
     let d0 = load_r::<R>(e, at(d, i0));
@@ -1260,7 +1277,7 @@ fn seg_box_case_0_in<R: Real>(
     if product1 <= product0 {
         let extent0 = load_r::<R>(e, at(extents, i0));
         store_r(e, at(p, i0), extent0);
-        let plus1 = spill_r(load_r::<R>(e, at(p, i1)) + load_r::<R>(e, at(extents, i1)));
+        let plus1 = spill_r(load_r::<R>(e, at(p, i1)) + R::operand(e.mem.u32(at(extents, i1))));
         let delta = spill_r(product0 - d0 * plus1);
         if delta >= R::ZERO {
             let inverse = inv_len();
@@ -1277,7 +1294,7 @@ fn seg_box_case_0_in<R: Real>(
     } else {
         let extent1 = load_r::<R>(e, at(extents, i1));
         store_r(e, at(p, i1), extent1);
-        let plus0 = spill_r(load_r::<R>(e, at(extents, i0)) + load_r::<R>(e, at(p, i0)));
+        let plus0 = spill_r(load_r::<R>(e, at(extents, i0)) + R::operand(e.mem.u32(at(p, i0))));
         let delta = spill_r(product1 - d1 * plus0);
         if delta >= R::ZERO {
             let inverse = inv_len();
@@ -1309,11 +1326,7 @@ pub fn seg_box_case_one_zero(
     parameter: Ptr,
     sum: Ptr,
 ) {
-    if use_x87() {
-        seg_box_case_0_in::<Main24>(e, i0, i1, point, direction, nibox, i2, parameter, sum);
-    } else {
-        seg_box_case_0_in::<f64>(e, i0, i1, point, direction, nibox, i2, parameter, sum);
-    }
+    seg_box_case_0_in::<Main24>(e, i0, i1, point, direction, nibox, i2, parameter, sum);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1331,7 +1344,8 @@ fn seg_box_case_00_in<R: Real>(
     let p = point.addr();
     let extents = nibox.addr().wrapping_add(0x30);
     let limit = load_r::<R>(e, at(extents, i0));
-    let value = (limit - load_r::<R>(e, at(p, i0))) / load_r::<R>(e, at(direction.addr(), i0));
+    let delta = limit - R::operand(e.mem.u32(at(p, i0)));
+    let value = delta / R::operand(e.mem.u32(at(direction.addr(), i0)));
     store_r(e, parameter.addr(), value);
     store_r(e, at(p, i0), limit);
     clamp_component_in::<R>(e, p, extents, sum.addr(), i1, true);
@@ -1352,11 +1366,7 @@ pub fn seg_box_case_two_zeros(
     direction: Ptr,
     parameter: Ptr,
 ) {
-    if use_x87() {
-        seg_box_case_00_in::<Main24>(e, point, i1, i2, sum, nibox, i0, direction, parameter);
-    } else {
-        seg_box_case_00_in::<f64>(e, point, i1, i2, sum, nibox, i0, direction, parameter);
-    }
+    seg_box_case_00_in::<Main24>(e, point, i1, i2, sum, nibox, i0, direction, parameter);
 }
 
 #[allow(clippy::neg_cmp_op_on_partial_ord)]
@@ -1370,8 +1380,10 @@ fn segment_box_in<R: Real>(
     out2: Ptr,
 ) -> f64 {
     let (s, b, out) = (segment.addr(), nibox.addr(), parameter.addr());
-    let d = [0u32, 4, 8]
-        .map(|offset| spill_r(load_r::<R>(e, s + offset) - load_r::<R>(e, b.wrapping_add(offset))));
+    let d = [0u32, 4, 8].map(|offset| {
+        let origin = load_r::<Main24>(e, s + offset);
+        R::load((origin - Main24::operand(e.mem.u32(b.wrapping_add(offset)))).store())
+    });
     let mut local = [0u32; 6];
     for axis in 0..3u32 {
         local[axis as usize] = axis_dot_in::<R>(e, b.wrapping_add(0xc + 0xc * axis), d).store();
@@ -1524,4 +1536,50 @@ pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00eb_50f0, segment_box(Ptr, Ptr, Ptr, Ptr, Ptr, Ptr) -> f64),
         entry!(0x00eb_6150, point_parallelogram(Ptr, Ptr, Ptr, Ptr) -> f64),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine_core::x87::{control_word, set_control_word};
+
+    #[test]
+    fn box_face_keeps_the_quiet_point_nan_over_a_signalling_extent() {
+        let mut e = Engine::new();
+        let point = e.mem.alloc(12);
+        let direction = e.mem.alloc(12);
+        let offsets = e.mem.alloc(12);
+        let nibox = e.mem.alloc(0x3c);
+        let parameter = e.mem.alloc(4);
+        let sum = e.mem.alloc(4);
+        let saved = control_word();
+        for cw in [0x007f, 0x027f] {
+            for i in [0, 4, 8] {
+                e.mem.set_u32(point + i, 0x7fc0_0000);
+                e.mem.set_u32(offsets + i, 0x7fc0_0000);
+                e.mem.set_f32(direction + i, 1.0);
+                e.mem.set_f32(nibox + 0x30 + i, 1.0);
+            }
+            e.mem.set_u32(nibox + 0x30, 0x7f80_0123);
+            e.mem.set_u32(parameter, 0);
+            e.mem.set_u32(sum, 0);
+            set_control_word(cw);
+            seg_box_face(
+                &mut e,
+                Ptr::new(point),
+                0,
+                1,
+                Ptr::new(direction),
+                Ptr::new(nibox),
+                2,
+                Ptr::new(offsets),
+                Ptr::new(parameter),
+                Ptr::new(sum),
+            );
+            set_control_word(saved);
+            // FADD keeps Q over the signalling operand, giving Q for the sum and -Q/3 for t.
+            assert_eq!(e.mem.u32(sum), 0x7fc0_0000);
+            assert_eq!(e.mem.u32(parameter), 0xffc0_0000);
+        }
+    }
 }

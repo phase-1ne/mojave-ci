@@ -6,6 +6,7 @@ use crate::havok::box_contacts::hkpballgun_geometry::load_vec;
 use crate::havok::box_contacts::hkpballgun_geometry::store_vec;
 use crate::havok::bv_tree_agent3::zip_with;
 use crate::havok::contacts::shufps;
+use crate::havok::spline_and_track_analysis::hkatwojointsiksolver_joint_chain::inverse_rotate_half;
 use crate::havok::FAMILY;
 use engine_core::prelude::*;
 use engine_core::typed_call;
@@ -14,7 +15,7 @@ type Vec4 = [f32; 4];
 fn inverse_transform(e: &Engine, transform: u32) -> [Vec4; 3] {
     let rotation = load_vec(e, transform + 0x10);
     let translation = load_vec(e, transform);
-    let half = rotate_half(e, rotation, translation);
+    let half = inverse_rotate_half(e, rotation, translation);
     let negated = xor_bits(add4(half, half), load_bits(e, SIGN_BITS));
     let inverse_rotation = xor_bits(rotation, load_bits(e, SIGN_BITS_XYZ));
     let scale = load_vec(e, transform + 0x20);

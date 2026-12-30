@@ -1335,6 +1335,28 @@ fn memcpy_stops_at_the_first_unmapped_page_in_copy_order() {
         .assert_same();
 }
 
+fn expect_unmapped_read(at: u32, run: impl FnOnce()) {
+    let fault = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_err();
+    let message = *fault.downcast::<String>().unwrap();
+    assert_eq!(message, format!("read of unmapped memory at {at:08x}"));
+}
+
+#[test]
+fn backward_copies_keep_the_high_dwords_before_a_read_fault() {
+    for copy in [mem::memcpy, mem::memmove] {
+        let mut e = Engine::new_untyped_for_test();
+        world(&mut e);
+        e.mem.set_u32(PAGE, 1);
+        e.mem.set_u32(PAGE + 4, 2);
+        e.mem.set_u32(PAGE + 8, 3);
+        // 00ec47b4..00ec47c8 and 00ec7514..00ec7528 copy 2 then 1 before reading PAGE - 4.
+        expect_unmapped_read(PAGE - 4, || {
+            copy(&mut e, PAGE, PAGE - 4, 12);
+        });
+        assert_eq!([0, 4, 8].map(|i| e.mem.u32(PAGE + i)), [1, 1, 2]);
+    }
+}
+
 #[test]
 fn memcpy() {
     Diff::new(entry!(0x00ec_44d0, mem::memcpy(u32, u32, u32) -> u32))
@@ -1383,6 +1405,25 @@ fn memset() {
 }
 
 #[test]
+fn vec_memcpy_keeps_completed_moves_before_a_fault() {
+    // 00ed1870 and 00ed18be commit each byte or dword. At 00ed178d only full 64-byte reads commit.
+    for (offset, count, copied) in [(0xef0, 0x120, 0x110), (0xffc, 8, 4), (0xfb0, 0x80, 0x40)] {
+        let mut e = Engine::new_untyped_for_test();
+        e.typed_apply_for_test(&[&crt::CRT, &leaf::LEAVES], "");
+        world(&mut e);
+        globals(&mut e, 8);
+        e.mem.write(PAGE + offset, &vec![1; (0x1000 - offset) as usize]);
+        e.mem.zero(OUT, count);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            mem::vec_memcpy(&mut e, OUT, PAGE + offset, count)
+        }));
+        assert!(result.is_err());
+        assert_eq!(e.mem.bytes(OUT, copied), vec![1; copied as usize]);
+        assert_eq!(e.mem.u8(OUT + copied), 0);
+    }
+}
+
+#[test]
 fn vec_memcpy() {
     Diff::new(entry!(0x00ed_17f4, mem::vec_memcpy(u32, u32, u32) -> u32))
         .common()
@@ -1394,6 +1435,40 @@ fn vec_memcpy() {
         }))
         .run()
         .assert_same();
+}
+
+#[test]
+fn sse2_copy_keeps_completed_groups_before_a_read_fault() {
+    let mut e = Engine::new_untyped_for_test();
+    world(&mut e);
+    e.typed_apply_for_test(&[&crt::CRT], "crt");
+    e.mem.set_u32(crt::SSE2_AVAILABLE, 1);
+    let src = PAGE + 0xfc0;
+    e.mem.write(src, &[1; 64]);
+    e.mem.zero(OUT, 0x100);
+    // 00ed17a0..00ed17ae store four 16-byte vectors before 00ed17b3 reads the next page.
+    expect_unmapped_read(PAGE + 0x1000, || {
+        mem::memcpy(&mut e, OUT, src, 0x100);
+    });
+    assert_eq!(e.mem.bytes(OUT, 64), [1; 64]);
+    assert_eq!(e.mem.bytes(OUT + 64, 192), [0; 192]);
+}
+
+#[test]
+fn vec_memcpy_keeps_completed_byte_and_dword_moves() {
+    // REP MOVSB at 00ed1870 copies 16 bytes, REP MOVSD at 00ed18be copies three whole dwords.
+    for (available, copied) in [(16, 16), (15, 12)] {
+        let mut e = Engine::new_untyped_for_test();
+        world(&mut e);
+        let src = PAGE + 0x1000 - available;
+        e.mem.write(src, &vec![1; available as usize]);
+        e.mem.zero(OUT, 32);
+        expect_unmapped_read(PAGE + 0x1000, || {
+            mem::vec_memcpy(&mut e, OUT, src, 32);
+        });
+        assert_eq!(e.mem.bytes(OUT, copied), vec![1; copied as usize]);
+        assert_eq!(e.mem.u8(OUT + copied), 0);
+    }
 }
 
 #[test]
@@ -1466,6 +1541,25 @@ fn compare_buffers(e: &mut Engine, at: u32, differ: u32) -> (u32, u32) {
         e.mem.set_u8(a + at, differ as u8);
     }
     (a, b)
+}
+
+#[test]
+fn memcmp_loads_the_whole_word_before_reporting_a_difference() {
+    for compare in [mem::memcmp, engine_core::units::crt::mem::memcmp] {
+        for (count, prefix) in [(5, 0), (6, 4)] {
+            let mut e = Engine::new_untyped_for_test();
+            world(&mut e);
+            let a = OUT + 0x300;
+            let b = PAGE + 0xfff - prefix;
+            e.mem.zero(a, 8);
+            e.mem.zero(b, prefix);
+            e.mem.set_u8(b + prefix, 1);
+            // 00ec543c compares four bytes, 00ec58d8 compares two. Both reach PAGE + 0x1000.
+            expect_unmapped_read(PAGE + 0x1000, || {
+                compare(&mut e, a, b, count);
+            });
+        }
+    }
 }
 
 #[test]
@@ -3848,9 +3942,7 @@ fn flawed_engine(crt_on: bool) -> Engine {
 const LOCALS_MARK: u8 = 0xa5;
 
 /// Runs `call` with the `size` bytes of the stack for locals just below its top filled with
-/// [`LOCALS_MARK`], and answers those bytes afterwards. The translation's routines keep the exe's
-/// frames there (`Engine::with_stack`); the native ones keep none: what a call leaves shows which
-/// ran.
+/// [`LOCALS_MARK`], and answers those bytes afterwards, including the workaround's frame.
 fn locals_after(e: &mut Engine, size: u32, call: impl FnOnce(&mut Engine)) -> Vec<u8> {
     let (_, top) = e.locals_below();
     e.mem.write(top - size, &vec![LOCALS_MARK; size as usize]);
@@ -3858,19 +3950,27 @@ fn locals_after(e: &mut Engine, size: u32, call: impl FnOnce(&mut Engine)) -> Ve
     e.mem.bytes(top - size, size)
 }
 
-/// Whether `call` left the 0x200 bytes below the stack for locals' top as they were: no frame of
-/// the translation's.
-fn no_frame_below(e: &mut Engine, call: impl FnOnce(&mut Engine)) -> bool {
-    locals_after(e, 0x200, call)
-        .iter()
-        .all(|&b| b == LOCALS_MARK)
+#[test]
+fn pentium_workaround_leaves_extended_operands_in_the_frame() {
+    let mut e = flawed_engine(true);
+    let frame = e.next_stack_local(0x2c);
+    let regs = fdiv::Registers(vec![X87Ext::load64(2.0), X87Ext::load64(3.0)]);
+    fdiv::form0_st1(&mut e, regs.clone());
+    // 00ed6442..00ed644b store 3 and two copies of 2, with biased exponent 0x4000.
+    for (offset, high) in [(0, 0x8000_0000), (0xc, 0xc000_0000), (0x20, 0x8000_0000)] {
+        assert_eq!(e.mem.u32(frame + offset), 0);
+        assert_eq!(e.mem.u32(frame + offset + 4), high);
+        assert_eq!(e.mem.u16(frame + offset + 8), 0x4000);
+    }
+    let frame = e.next_stack_local(0x30);
+    fdiv::fprem_adjusted(&mut e, fdiv::Stack(regs));
+    // 00ed6d00..00ed6d04 keep the same operands at +0x18 and +0.
+    assert_eq!(e.mem.u32(frame + 0x1c), 0xc000_0000);
+    assert_eq!(e.mem.u32(frame + 4), 0x8000_0000);
 }
 
-/// `exp`'s and `fmod`'s handlers hand `00ed6ae1` and `00ed6cfc` their whole register stack: the
-/// native versions run with the family on (no frame in the stack for locals) and the translation
-/// with it off (its frames there), and they leave every register at full width, the condition codes
-/// and the control word alike, under every saved word. Three registers: below, the divisor and the
-/// dividend.
+/// The two math handlers pass three registers: below, divisor and dividend. Check the guest
+/// frames as well as the full registers, condition codes and control word under each saved word.
 #[test]
 fn fdiv_callers_with_a_register_stack() {
     let mut off = flawed_engine(false);
@@ -3881,23 +3981,29 @@ fn fdiv_callers_with_a_register_stack() {
             for divisor in FDIV_ALL.iter().map(|&k| fdiv_ext(k)) {
                 let what = format!("{dividend:x?} by {divisor:x?} under {word:04x}");
                 let mut stacks = Vec::new();
-                for (e, native) in [(&mut off, false), (&mut on, true)] {
+                for e in [&mut off, &mut on] {
                     engine_core::units::crt::set_x87_control_word(e, word);
                     let mut quotient = vec![below, divisor, dividend];
-                    let ran = no_frame_below(e, |e| {
+                    let division_frame = locals_after(e, 0x200, |e| {
                         fdiv_core::call_divide_st0_by_st1_kept(e, &mut quotient)
                     });
-                    assert_eq!(ran, native, "00ed6ae1 native: {what}");
                     let after_divide = engine_core::units::crt::x87_control_word(e);
                     engine_core::units::crt::set_x87_control_word(e, word);
                     let mut remainder = vec![below, divisor, dividend];
                     let mut status = 0;
-                    let ran = no_frame_below(e, |e| {
+                    let remainder_frame = locals_after(e, 0x200, |e| {
                         status = fdiv_core::call_fprem_adjusted(e, &mut remainder)
                     });
-                    assert_eq!(ran, native, "00ed6cfc native: {what}");
                     let after_remainder = engine_core::units::crt::x87_control_word(e);
-                    stacks.push((quotient, after_divide, remainder, status, after_remainder));
+                    stacks.push((
+                        quotient,
+                        after_divide,
+                        division_frame,
+                        remainder,
+                        status,
+                        after_remainder,
+                        remainder_frame,
+                    ));
                 }
                 assert_eq!(stacks[0], stacks[1], "{what}");
             }
@@ -3939,8 +4045,7 @@ fn math_descriptors(e: &mut Engine) {
 
 /// `exp` and `fmod` by address with the Pentium flag at 1 give, with the family on and off, what
 /// they give with the flag at 0. Where the flag sends them through `00ed6ae1` or `00ed6cfc` (`exp`
-/// with a negative fraction, `fmod` always), it adds the translation's frame to the stack for
-/// locals with the family off, and none with it on (the native routines ran).
+/// with a negative fraction, `fmod` always), both leave the same frame on the guest stack.
 #[test]
 fn exp_and_fmod_with_the_pentium_flag() {
     let mut off = flawed_engine(false);
@@ -3969,10 +4074,8 @@ fn exp_and_fmod_with_the_pentium_flag() {
             reached,
             "{what}: the translation's frame with the family off"
         );
-        assert_eq!(
-            on_flawed_locals, on_plain_locals,
-            "{what}: a frame with the family on"
-        );
+        assert_eq!(on_plain_locals, off_plain_locals, "{what} without the flag");
+        assert_eq!(on_flawed_locals, off_flawed_locals, "{what} with the flag");
         off_plain
     };
     for (x, reached) in [

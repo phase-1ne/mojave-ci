@@ -1232,11 +1232,12 @@ mod quantized_rays_havok {
         }
     }
 
-    fn router(e: &mut Engine) {
+    fn router(e: &mut Engine) -> u32 {
         let r = e.mem.alloc(64);
         let scratch = e.mem.alloc(8192);
         e.mem.set_u32(r, scratch);
         e.register_double(0x00c8_5750, move |_, _| r.into_ret());
+        r
     }
 
     /// The lower X face of [`box_face`]'s box: 32768 times (257 times the float at 011b6de0), 43008080.
@@ -1249,6 +1250,246 @@ mod quantized_rays_havok {
         for (k, word) in [(0, 32768), (2, 0), (4, 0), (8, 40000), (10, 8), (12, 8)] {
             e.mem.set_u16(entry + k, word);
         }
+    }
+
+    // Two boxes on the X axis, either together in a leaf or split at X = 5.
+    fn boxes(e: &mut Engine, split: bool) -> [u32; 8] {
+        let [done, tree, from, to, root, entries, collector, table] = buffers(e);
+        let router = router(e);
+        e.mem.set_u32(tree, root);
+        e.mem.set_u32(tree + 12, 8);
+        e.mem.set_u32(tree + 28, entries);
+        values(e, tree + 64, &[65535.; 3]);
+        if split {
+            e.mem.set_u32(root, 0x8000_0008);
+            e.mem.set_u32(root + 4, 5 | (5 << 16));
+            e.mem.set_u32(root + 12, 1);
+            e.mem.set_u32(root + 16, 1);
+            e.mem.set_u32(root + 20, 1);
+        } else {
+            e.mem.set_u32(root + 4, 2);
+        }
+        for (p, x, id) in [(entries, 1, 11), (entries + 16, 7, 22)] {
+            e.mem.set_u16(p, x);
+            e.mem.set_u16(p + 6, id);
+            e.mem.set_u16(p + 8, x + 2);
+            e.mem.set_u16(p + 10, 8);
+            e.mem.set_u16(p + 12, 8);
+        }
+        for lane in 0..4 {
+            e.mem.set_u32(0x0126_8460 + 4 * lane, u32::MAX);
+            e.mem.set_u32(0x0126_8550 + 4 * lane, u32::MAX);
+            e.mem.set_u32(0x010c_92e0 + 4 * lane, 1 << lane);
+        }
+        e.mem.set_u32(collector, table);
+        for slot in [4, 8, 12] {
+            e.mem.set_u32(table + slot, 0x0200_0000 + slot);
+        }
+        e.register_double(0x0200_000c, |_, _| Ret {
+            st0: 1.,
+            ..Ret::default()
+        });
+        [done, tree, from, to, root, entries, collector, router]
+    }
+
+    fn packet_hits(
+        e: &mut Engine,
+        scene: [u32; 8],
+        start: [f32; 4],
+        end: [f32; 4],
+        fraction: f32,
+    ) -> Vec<(u32, u32)> {
+        let [done, tree, from, to, _, _, collector, router] = scene;
+        let scratch = e.mem.u32(router);
+        values(e, from, &start);
+        values(e, to, &end);
+        for p in [from, to] {
+            values(e, p + 16, &[2.; 4]);
+            values(e, p + 32, &[3.; 4]);
+        }
+        let hits: super::Observations<(u32, u32)> = Default::default();
+        let log = hits.clone();
+        e.register_double(0x0200_0004, move |e, a| {
+            let mask = (0..4).fold(0, |bits, i| bits | ((e.mem.u32(a[2] + 4 * i) >> 31) << i));
+            log.borrow_mut().push((a[1], mask));
+            Ret::default()
+        });
+        e.register_double(0x0200_0008, move |e, a| {
+            values(e, a[1], &[fraction; 4]);
+            Ret::default()
+        });
+        quantized_rays_havok::packet(e, done, tree, from, to, collector, 0);
+        assert_eq!(e.mem.u8(done), 1);
+        assert_eq!(e.mem.u32(router), scratch);
+        hits.take()
+    }
+
+    #[test]
+    fn stationary_rays_skip_enclosing_box() {
+        let mut e = Engine::new_untyped_for_test();
+        let scene = boxes(&mut e, false);
+        let [done, tree, from, to, root, _, collector, router] = scene;
+        let scratch = e.mem.u32(router);
+        e.mem.set_u32(root + 4, 1);
+        values(&mut e, from, &[2., 2., 3., 0.]);
+        values(&mut e, to, &[2., 2., 3., 0.]);
+        // The scalar zero mask is 7. The packet's NaN far distances fail CMPLTPS.
+        e.register_double(0x0200_0004, |_, _| panic!("stationary ray hit"));
+        e.register_double(0x0200_0008, |e, a| {
+            e.mem.set_u8(a[1], 1);
+            Ret::default()
+        });
+        quantized_rays_havok::cast(&mut e, done, tree, from, to, collector);
+        assert_eq!(e.mem.u8(done), 1);
+        assert_eq!(e.mem.u32(router), scratch);
+        e.mem.set_u8(done, 0);
+        assert!(packet_hits(&mut e, scene, [2.; 4], [2.; 4], 1.).is_empty());
+    }
+
+    #[test]
+    fn packet_fractions_apply_on_pop() {
+        for split in [false, true] {
+            let mut e = Engine::new_untyped_for_test();
+            let scene = boxes(&mut e, split);
+            let hits = packet_hits(&mut e, scene, [0.; 4], [10.; 4], 0.25);
+            // The leaf keeps its limit of 10. On pop the new limit of 2.5 precedes the split.
+            if split {
+                assert_eq!(hits, [(11, 15)]);
+            } else {
+                assert_eq!(hits, [(11, 15), (22, 15)]);
+            }
+        }
+    }
+
+    #[test]
+    fn packet_uses_all_enabled_directions() {
+        let mut e = Engine::new_untyped_for_test();
+        let scene = boxes(&mut e, true);
+        let hits = packet_hits(&mut e, scene, [10., 0., 0., 0.], [0., 10., 10., 10.], 1.);
+        // MOVMSKPS gives 0xe, so left goes first. Lane 0 crosses each box in the opposite half.
+        assert_eq!(hits, [(11, 14), (22, 14)]);
+
+        for lane in 1..4 {
+            e.mem.set_u32(0x0126_8460 + 4 * lane, 0);
+        }
+        let hits = packet_hits(&mut e, scene, [10., 0., 0., 0.], [0., 10., 10., 10.], 1.);
+        assert_eq!(hits, [(22, 1), (11, 1)]);
+    }
+
+    #[test]
+    fn pending_rays_store_distances_and_masks() {
+        let mut e = Engine::new_untyped_for_test();
+        let scene = boxes(&mut e, true);
+        let [done, tree, from, to, root, _, collector, router] = scene;
+        let slot = e.mem.u32(router);
+        e.mem.zero(slot, 64);
+        let hits = packet_hits(&mut e, scene, [0.; 4], [10.; 4], 1.);
+        assert_eq!(hits, [(11, 15), (22, 15)]);
+        // One refinement per CPU estimate gives the length and the distance to the X = 5 split.
+        let r = engine_core::estimate::rsqrt(100.);
+        let norm = (3. - 100. * r * r) * (0.5 * r);
+        let reciprocal = |x: f32| {
+            let r = engine_core::estimate::rcp(x);
+            (r + r) - r * x * r
+        };
+        let near = 5. * (65535. * reciprocal(10. * norm) * f32::from_bits(0x3780_0080));
+        let far = reciprocal(norm);
+        assert_eq!(e.mem.u32(slot), root + 16);
+        assert_eq!(e.mem.u32(slot + 4), 0);
+        for i in 0..4 {
+            assert_eq!(e.mem.u32(slot + 16 + 4 * i), near.to_bits());
+            assert_eq!(e.mem.u32(slot + 32 + 4 * i), far.to_bits());
+            assert_eq!(e.mem.u32(slot + 48 + 4 * i), u32::MAX);
+        }
+
+        // Parallel at the split, both children get the whole ten-unit interval.
+        e.mem.zero(slot, 64);
+        e.mem.set_f64(0x0103_2980, 0.);
+        values(&mut e, from, &[5., 0., 3., 0.]);
+        values(&mut e, to, &[5., 10., 3., 0.]);
+        e.register_double(0x0200_0004, |_, _| panic!("ray lies between the boxes"));
+        e.register_double(0x0200_0008, |_, _| Ret::default());
+        quantized_rays_havok::cast(&mut e, done, tree, from, to, collector);
+        assert_eq!(e.mem.u32(slot), root + 16);
+        assert_eq!(e.mem.u32(slot + 4), 0);
+        assert_eq!(e.mem.u32(slot + 8), (100. * norm).to_bits());
+    }
+
+    #[test]
+    fn quantized_cast_visits_overlapping_children_and_refreshes_distance() {
+        let mut e = Engine::new_untyped_for_test();
+        let [result, tree, from, to, nodes, entries, collector, table] = buffers(&mut e);
+        router(&mut e);
+        e.mem.set_f64(0x0103_2980, f64::from(0.0001f32));
+        e.mem.set_u32(tree, nodes);
+        e.mem.set_u32(tree + 28, entries);
+        values(&mut e, tree + 48, &[0., 0., 0.]);
+        values(&mut e, tree + 64, &[10., 10., 10.]);
+        e.mem.set_u32(nodes, 0x8000_0008);
+        e.mem.set_u32(nodes + 4, (39321 << 16) | 26214);
+        e.mem.set_u32(nodes + 12, 3);
+        e.mem.set_u32(nodes + 16, 3);
+        e.mem.set_u32(nodes + 20, 3);
+        for i in 0..6 {
+            let p = entries + 16 * i;
+            e.mem.set_u16(p, if i < 3 { 0 } else { 26214 });
+            e.mem.set_u16(p + 6, (i + 1) as u16);
+            e.mem.set_u16(p + 8, if i < 3 { 39321 } else { 65535 });
+            e.mem.set_u16(p + 10, 65535);
+            e.mem.set_u16(p + 12, if i % 3 == 0 { 65535 } else { 10000 });
+        }
+        e.mem.set_u32(collector, table);
+        for slot in [4, 8, 12] {
+            e.mem.set_u32(table + slot, 0x0200_0000 + slot);
+            e.register(0x0200_0000 + slot, |_, _| Ret {
+                st0: 1.,
+                ..Ret::default()
+            });
+        }
+        let memory = e.call(0x00c8_5750, &[]).u32();
+        let scratch = e.mem.u32(memory);
+        let cast = |e: &mut Engine, a: [f32; 3], b: [f32; 3]| {
+            values(e, from, &a);
+            values(e, to, &b);
+            e.call_log = Some(Vec::new());
+            quantized_rays_havok::cast(e, result, tree, from, to, collector);
+            e.call_log
+                .take()
+                .unwrap()
+                .into_iter()
+                .filter_map(|(addr, args)| match addr {
+                    0x0200_0004 => Some(args[2]),
+                    0x0200_000c => Some(12),
+                    0x0200_0008 => Some(8),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        // At x=5 both [0,6] and [4,10] qualify. A moving split also reads +12 on descent.
+        assert_eq!(cast(&mut e, [5., 1., 5.], [5., 9., 5.]), [12, 1, 12, 4, 8]);
+        // The margin includes the first child, but the ray is outside its leaf box.
+        assert_eq!(
+            cast(&mut e, [6.00005, 1., 5.], [6.00005, 9., 5.]),
+            [12, 12, 4, 8]
+        );
+        assert_eq!(
+            cast(&mut e, [1., 5., 5.], [9., 5., 5.]),
+            [12, 12, 1, 12, 4, 8]
+        );
+        // The second interval starts three units along an eight-unit ray, up to SSE rounding.
+        assert!((e.mem.f32(scratch + 4) - 3.).abs() < 0.00001);
+        assert!((e.mem.f32(scratch + 8) - 8.).abs() < 0.00001);
+        assert_eq!(e.mem.u32(memory), scratch);
+        assert_eq!(
+            cast(&mut e, [9., 5., 5.], [1., 5., 5.]),
+            [12, 12, 4, 12, 1, 8]
+        );
+        e.mem.set_u32(nodes, 0);
+        e.mem.set_u32(nodes + 4, 1);
+        assert_eq!(cast(&mut e, [5.; 3], [5.; 3]), [12, 8]);
+        // D993EC and D9940F select unordered Z last, so near < limit fails.
+        e.mem.set_f32(tree + 72, f32::NAN);
+        assert_eq!(cast(&mut e, [5., 5., 1.], [5., 5., 9.]), [12, 8]);
     }
 
     #[test]

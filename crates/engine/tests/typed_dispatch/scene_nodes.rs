@@ -942,6 +942,25 @@ fn scene_object_selective_flags() {
 }
 
 #[test]
+fn node_selective_flags_store_order() {
+    for typed in [false, true] {
+        let mut e = Engine::new_untyped_for_test();
+        world(&mut e);
+        let n = flags_object(&mut e, 0, 0x8000e, 0);
+        let out = e.mem.alloc(8);
+        e.mem.watch(n + 0x30, 4, false);
+        if typed {
+            node::node_selective_flags(&mut e, Ptr::new(n), out, 0, out + 4);
+        } else {
+            e.call(0x00a5_e440, &[n, out, 0, out + 4]);
+        }
+        // 00a5e50e..36 clears bits 1, 2 and 3 separately, then sets bit 4 for a rigid node.
+        let writes: Vec<_> = e.mem.take_watch_hits().iter().map(|hit| hit.new).collect();
+        assert_eq!(writes, [0x8000c, 0x80008, 0x80000, 0x80010]);
+    }
+}
+
+#[test]
 fn scene_node_selective_flags() {
     // The controllers; flag bit 7; the property sets; the transforms word; the children (none, three)
     // and their flags passes (stand-ins answering by their bytes, `NiNode`'s, `NiAVObject`'s, the

@@ -70,10 +70,11 @@ fn cached(e: &mut Engine, list: u32, extra_type: u8) -> u32 {
     if e.mem.u32(cache.wrapping_add(CACHE_LIST)) != list {
         return 0;
     }
-    let dirty = e.mem.u32(DIRTY);
-    if e.mem.u32(cache.wrapping_add(CACHE_DIRTY)) != dirty {
+    if e.mem.u32(cache.wrapping_add(CACHE_DIRTY)) != e.mem.u32(DIRTY) {
         e.mem.set_u32(cache.wrapping_add(CACHE_LIST), 0);
         clear_entries(e, cache);
+        let cache = e.tls();
+        let dirty = e.mem.u32(DIRTY);
         e.mem.set_u32(cache.wrapping_add(CACHE_DIRTY), dirty);
     }
     if u32::from(extra_type) < CACHED_TYPES {

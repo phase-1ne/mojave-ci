@@ -367,6 +367,35 @@ fn speed_tree_callees(e: &mut Engine) {
 }
 
 #[test]
+fn paused_update_copies_the_reversed_axis_before_setting_the_camera() {
+    for typed in [false, true] {
+        let mut e = Engine::new_untyped_for_test();
+        let camera = update_world(&mut e, Skies::NoTes, [0.0; 5]);
+        e.mem.set_f32(camera + 0x68, 1.0);
+        e.mem.set_f32(camera + 0x8c, 10.0);
+        let frame = e.next_stack_local(0x48);
+        stand_in(&mut e, 0x00b0_6c10, 2, move |e, a| {
+            // 0066534d..90 reverses +X at EBP-0x48, copies it to -0x24, then to -0x18.
+            assert_eq!(e.mem.f32(frame), -1.0);
+            assert_eq!(e.mem.f32(frame + 0xc), 1.0);
+            assert_eq!(e.mem.f32(frame + 0x24), -1.0);
+            assert_eq!(a[0], frame + 0x3c);
+            assert_eq!(a[1], frame + 0x30);
+            assert_eq!(e.mem.f32(a[0]), 10.0);
+            assert_eq!(e.mem.f32(a[1]), -1.0);
+            Ret::default()
+        });
+
+        if typed {
+            tree_wind::update(&mut e, camera, 1);
+        } else {
+            e.call(0x0066_52e0, &[camera, 1]);
+        }
+        assert_eq!(calls(&e, 0x00b0_6c10, 2), 1);
+    }
+}
+
+#[test]
 fn wind_update() {
     Diff::new(entry!(0x0066_52e0, tree_wind::update(u32, u8)))
         .manager_crt_by_address()
@@ -378,8 +407,7 @@ fn wind_update() {
         .local_at(0x004a_3760, 2, 0xc)
         .local_at(0x00b0_6c10, 0, 0xc)
         .local_at(0x00b0_6c10, 1, 0xc)
-        // The empty constructor of a point.
-        .ignore_calls(&[0x0068_15c0])
+        .local_at(0x0068_15c0, 0, 0)
         .inputs(&[
             Input::Of(&[0, 1, 2, 3, 4, 5]),
             Input::Of(&[0, 1, 0xff00, 0x8000_0080]),

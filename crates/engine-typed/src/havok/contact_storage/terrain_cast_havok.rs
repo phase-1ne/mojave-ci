@@ -1,4 +1,5 @@
 use engine_core::prelude::*;
+use engine_core::sse::{addps, mulps};
 use engine_core::x87::{fistp, rsqrt_estimate, x87_step, X87Step};
 
 pub(in crate::havok) fn stored(x: f64) -> f32 {
@@ -497,10 +498,9 @@ pub fn cast(
         let from = lane(e, ray);
         // The cell comes out of the float's own bits: added to 3 * 65536, its last six bits are fractions.
         // It rounds, so a start a hair before the next line already counts to the cell behind it.
-        let cell = |lane: usize| {
-            let sum = (bias[lane] + from[lane]) * scale[lane] + magic[lane];
-            (sum.to_bits() as i32) << 10 >> 16
-        };
+        let converted = addps(mulps(addps(bias, from), scale), magic);
+        crate::havok::bounds::store(e, frame + 0x110, converted);
+        let cell = |lane: usize| (converted[lane].to_bits() as i32) << 10 >> 16;
         let cells = [cell(X), cell(Z)];
         e.vcall(shape, 56, &[frame + 0x13]);
         let split = e.mem.u8(frame + 0x13) != 0;
@@ -520,6 +520,13 @@ pub fn cast(
             Lines::new(start[DIAGONAL], end[DIAGONAL], 0, flat),
             Lines::new(start[Z], end[Z], cells[1], flat),
         ];
+        // The collector can see these slots just past the hit. Moving axes reuse them.
+        for (axis, offset) in [(X, 0x110), (Z, 0x118)] {
+            if flat > lines[axis].length {
+                continue;
+            }
+            e.mem.set_f32(frame + offset, lines[axis].inverse);
+        }
         let depth = (flag != 0).then_some(fraction);
         let report = Report {
             hit: frame + 0xc0,

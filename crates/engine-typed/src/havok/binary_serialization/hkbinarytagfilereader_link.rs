@@ -612,6 +612,8 @@ pub fn read_binary_value(
         let f = frame.addr();
         let value = f + 0x5c;
         let slot = f + 0x64;
+        // Byte and vector reads overwrite the info argument (00dc6852, 00dc68c7).
+        e.mem.set_u32(slot, info);
         e.mem.set_u32(value, value_first);
         e.mem.set_u32(value + 4, value_second);
         if flags & 0x20 != 0 {

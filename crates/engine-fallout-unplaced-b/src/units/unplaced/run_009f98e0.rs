@@ -2527,6 +2527,8 @@ pub fn fn_009fdf20(e: &mut Engine, this: Ptr) -> u32 {
     set_field(e, this, 0x24, hr);
     if hr == 0 {
         e.with_stack(4, |e, length| {
+            // 009fdf20 saves ECX in the word passed to the reader at 009fdf60.
+            e.mem.set_u32(length.addr(), this.addr());
             let target = field(e, this, 0x4);
             let data = field(e, this, 0x18);
             let size = field(e, this, 0x14);
@@ -7992,6 +7994,35 @@ mod b009_tests {
         e.register(OBJ + 0x14, noop);
         e.register(OBJ + 0x18, noop);
         r
+    }
+
+    #[test]
+    fn request_keeps_its_address_when_the_reader_leaves_length_untouched() {
+        let mut e = rig();
+        let r = 0x0210_0000u32;
+        e.map(r, 0x28);
+        let target = object(&mut e, OBJ, 8);
+        let buffer = e.mem.alloc(0x400);
+        e.mem.set_u32(r + 4, target);
+        e.mem.set_u32(r + 8, 0x4000);
+        e.mem.set_u32(r + 0x10, 1);
+        e.mem.set_u32(r + 0x14, 0x400);
+        e.mem.set_u32(r + 0x18, buffer);
+        e.register(OBJ + 0x14, noop);
+        e.register(OBJ + 0x18, noop);
+        e.register(OBJ + 4, |_, _| ret(0));
+        e.register(OBJ + 8, |_, _| ret(1));
+        assert_eq!(e.call(0x009f_df20, &args![r]).u32(), 1);
+        // 009fdf8a reads the saved request pointer and 009fdf96 copies it to +0x14.
+        assert_eq!(e.mem.u32(r + 0x14), r);
+
+        e.mem.set_u32(r + 0x14, 0x400);
+        e.register(OBJ + 8, |e, a| {
+            e.mem.set_u32(a[4], a[2]);
+            ret(0)
+        });
+        assert_eq!(e.call(0x009f_df20, &args![r]).u32(), 0);
+        assert_eq!(e.mem.u32(r + 0x14), 0x400);
     }
 
     #[test]

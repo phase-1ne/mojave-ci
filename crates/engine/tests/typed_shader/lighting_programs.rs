@@ -984,6 +984,42 @@ fn select_pass() {
     }
 }
 #[test]
+fn diffuse_and_normal_clear_stages_without_calling_the_hook() {
+    for typed in [false, true] {
+        let mut e = Engine::new_untyped_for_test();
+        if typed {
+            e.typed_apply_for_test(&[&SHADER], "");
+        }
+        n070_rig(&mut e);
+        for address in [
+            STAGE_SET_00E7DE90,
+            RENDER_STATE_00B97FF0,
+            RENDER_STATE_00B97F20,
+            INDEX_MAP_00BA5060,
+        ] {
+            e.register(address, |_, _| Ret::default());
+        }
+        // 00bbdd3b and 00bbddd8 start inline loops, so neither should call 00bbc610.
+        e.register(0x00bb_c610, |_, _| panic!("unexpected stage-clear hook"));
+        let this = n070_object(&mut e, 4);
+        let (geometry, object) = textured(&mut e);
+        e.mem.set_u32(object + 0x5c, 2);
+        e.mem.set_u32(object + 0x60, 1);
+        e.mem.set_u32(object + 8, 0x1234);
+        for count in [2, 3] {
+            let (pass, stages) = pass(&mut e, count);
+            e.call(0x00bb_dcd0, &args![this, geometry, pass]);
+            assert_eq!(e.mem.u32(stages[1] + 8), 0x1234);
+            if count == 3 {
+                assert_eq!(e.mem.u32(stages[2] + 8), 0);
+            }
+            e.call(0x00bb_dda0, &args![this, geometry, pass]);
+            assert_eq!(e.mem.u32(stages[1] + 8), 0);
+        }
+    }
+}
+
+#[test]
 fn bind_diffuse() {
     Diff::new(entry!(
         0x00bb_dcd0,

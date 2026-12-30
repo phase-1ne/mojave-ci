@@ -504,7 +504,8 @@ pub fn ni_particle_system_set_selective_update_flags(
     } else {
         flags &= 0xffff_fffd;
     }
-    flags |= 0xc;
+    e.set(this, NiParticleSystem::m_uFlags, flags);
+    let flags = e.get(this, NiParticleSystem::m_uFlags) | 0xc;
     e.set(this, NiParticleSystem::m_uFlags, flags);
     if e.mem.u8(rigid.addr()) != 0 {
         e.set(this, NiParticleSystem::m_uFlags, flags | 0x10);

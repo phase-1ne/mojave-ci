@@ -448,9 +448,8 @@ fn target(e: &mut Engine, this: u32, pattern: u32) {
     e.mem.set_u32(this + 0xc, k);
 }
 
-/// [`target`] without NaN weights (each one 0.3), for `Update`'s `UpdateToTarget`: the exe's `fabs`
-/// of a NaN difference goes on into the C runtime's error path (`errno`), which these engines lack
-/// and which the native version leaves out.
+/// [`target`] with NaN weights replaced by 0.3. This fixture has no CRT error handling for
+/// `UpdateToTarget`'s `fabs` of a NaN difference.
 fn finite_target(e: &mut Engine, this: u32, pattern: u32) {
     target(e, this, pattern);
     let k = e.mem.u32(this + 0xc);
@@ -1133,7 +1132,7 @@ fn animation_update() {
     // vtable.
     Diff::new(entry!(0x0064_b630, animation::update(Ptr<_>, f32) -> u8))
         .faces()
-        // `UpdateToTarget`'s `fabs` (`00408860`) of the difference is done in place.
+        // `UpdateToTarget` takes the absolute value inline for these finite targets.
         .ignore_calls(&[0x0040_8860])
         .inputs(&[
             Input::Of(&TIMES),

@@ -978,9 +978,9 @@ pub fn bgs_distant_tree_block_allocate_static_data_for_tree_type(e: &mut Engine,
 /// shown, and is put into `InstanceMap` (`+0x14`) under its id (`+0x14`).
 pub fn bgs_distant_tree_block_add_tree(e: &mut Engine, this: Ptr, tree_type: u32, instance: u32) {
     let base = this.addr();
-    e.with_stack(8, |e, frame| {
+    e.with_stack(0x10, |e, frame| {
         let group_slot = frame.addr();
-        let guard = frame.addr() + 4;
+        let guard = frame.addr() + 0xc;
         e.call(
             SCOPE_GUARD_ENTER_00404EB0,
             &args![guard, 0x25u32, 1u32, SOURCE_FILE_0106DD30, 0x14bu32],
@@ -1186,12 +1186,12 @@ pub fn fn_006f8910(e: &mut Engine, _this: Ptr, result: u32, group: u32) -> u32 {
 /// bytes into a local constructed by `006240d0`) is added
 /// ([`bgs_distant_tree_block_add_tree`]). Reads go through `00462d80` (thiscall on the file).
 pub fn bgs_distant_tree_block_read(e: &mut Engine, this: Ptr, file: u32) {
-    e.with_stack(0x30, |e, frame| {
+    e.with_stack(0x38, |e, frame| {
         let instance = frame.addr();
-        let tree_type = frame.addr() + 0x20;
-        let instance_count = frame.addr() + 0x24;
-        let type_count = frame.addr() + 0x28;
-        let guard = frame.addr() + 0x2c;
+        let tree_type = frame.addr() + 0x24;
+        let instance_count = frame.addr() + 0x28;
+        let guard = frame.addr() + 0x30;
+        let type_count = frame.addr() + 0x34;
         e.call(
             SCOPE_GUARD_ENTER_00404EB0,
             &args![guard, 0x25u32, 1u32, SOURCE_FILE_0106DD30, 0x204u32],
@@ -1335,10 +1335,10 @@ pub fn fn_006f8c40(e: &mut Engine, this: Ptr) {
 /// ([`fn_006f9060`]); its smart pointer (`+0x1c`, just overwritten by the read) is set to 0
 /// (`0066b0d0`), the type is added ([`fn_006f86b0`]) and the local destroyed ([`fn_006f9080`]).
 pub fn bgs_distant_tree_block_read_types(e: &mut Engine, file: u32) {
-    e.with_stack(0x28, |e, frame| {
+    e.with_stack(0x2c, |e, frame| {
         let tree_type = frame.addr();
-        let count = frame.addr() + 0x20;
-        let guard = frame.addr() + 0x24;
+        let count = frame.addr() + 0x24;
+        let guard = frame.addr() + 0x28;
         e.call(
             SCOPE_GUARD_ENTER_00404EB0,
             &args![guard, 0x25u32, 1u32, SOURCE_FILE_0106DD30, 0x27eu32],

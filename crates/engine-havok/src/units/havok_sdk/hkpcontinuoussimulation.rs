@@ -2240,8 +2240,10 @@ pub fn hkp_continuous_simulation_collide_entities_of_one_island_narrow_phase_con
     let flags = stack_alloc(e, island_size);
     let flags_capacity = island_size | 0x8000_0000;
     e.call(MEM_SET, &args![flags, 0u32, island_size]);
-    e.with_stack(0x30c8, |e, output| {
-        let output = output.addr();
+    e.with_stack(0x30e0, |e, raw| {
+        let frame = (raw.addr() + 0xf) & !0xf;
+        let local = frame + 0x20;
+        let output = frame + 0x40;
         e.mem.set_u32(
             output + OUTPUT_TOI_TIME,
             x87_quiet_bits(e.mem.u32(TOI_TIME_NOT_SET)),
@@ -2250,7 +2252,6 @@ pub fn hkp_continuous_simulation_collide_entities_of_one_island_narrow_phase_con
         e.mem.set_u32(output + OUTPUT_PROPERTIES + 4, 0);
         e.mem.set_u32(output + 4, island);
         profile_record(e, PROFILE_TT_NARROW_PHASE_TOI);
-        let local = e.mem.alloc(12);
         let mut i = 0;
         'bodies: while i < count {
             let body = e.mem.u32(entities + 4 * i as u32);
@@ -2332,7 +2333,6 @@ pub fn hkp_continuous_simulation_collide_entities_of_one_island_narrow_phase_con
             release_array(e, local, 8);
             i += 1;
         }
-        e.mem.free(local);
     });
     profile_record(e, PROFILE_END);
     stack_release(e, flags);
@@ -6467,6 +6467,37 @@ mod tests {
         e.mem.set_u32(array + 4, pairs.len() as u32);
         e.mem.set_u32(array + 8, 0x8000_0000 | pairs.len() as u32);
         array
+    }
+
+    #[test]
+    fn db40_keeps_the_empty_collision_array_on_the_stack() {
+        let mut e = engine();
+        let world = world(&mut e);
+        let this = simulation(&mut e, world);
+        let input = e.mem.u32(world + WORLD_COLLISION_INPUT);
+        let island = e.mem.alloc(0x80);
+        e.mem.set_u32(island + ISLAND_ENTITY_COUNT, 1);
+        let x = body(&mut e, 1, 5, 0, island);
+        e.mem.set_u8(x + 0x20, 0xf0);
+        let list = e.mem.alloc(4);
+        e.mem.set_u32(list, x);
+        quiet(&mut e, &[MEM_SET]);
+        e.with_stack(4, |_, _| ());
+        let before = e.mem.heap_available();
+        e.register_double(GET_COLLISION_ENTRIES_SORTED, move |e, a| {
+            // 00d0dc11-00d0dc2b passes the empty header at ESP+0x20 without allocating it.
+            assert!(e.in_locals(a[1]));
+            assert_eq!(e.mem.heap_available(), before);
+            assert_eq!(e.mem.u64(a[1]), 0);
+            assert_eq!(e.mem.u32(a[1] + 8), 0x8000_0000);
+            Ret::default()
+        });
+        log(&mut e);
+        let map = this.addr() + 0x3c;
+        e.call(0x00d0_db40, &args![this, list, 1i32, input, map]);
+        let calls = take_log(&mut e);
+        assert_eq!(calls_to(&calls, GET_COLLISION_ENTRIES_SORTED).len(), 1);
+        assert_eq!(e.mem.u32(ROUTER_BLOCK), STACK_BASE);
     }
 
     #[test]

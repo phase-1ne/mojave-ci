@@ -1,3 +1,4 @@
+use crate::havok::spline_and_track_analysis::hkatwojointsiksolver_joint_chain::inverse_rotate_half;
 use crate::havok::FAMILY;
 use engine_core::prelude::*;
 use engine_core::typed_call;
@@ -79,8 +80,10 @@ pub fn place(e: &mut Engine, this: Ptr, input: Ptr, out: Ptr, pose: Ptr) {
     e.with_stack(0x280, |e, block| {
         let f = block.addr() + 64;
         let mut inv = read(e, p + 64);
+        // The inverse translation uses the original quaternion in the fourth lane too.
+        let half = inverse_rotate_half(e, inv, read(e, p + 48));
+        let translation = half.map(|x| -(x + x));
         inv[..3].iter_mut().for_each(|x| *x = -*x);
-        let translation = rotate(inv, read(e, p + 48));
         let mut scale = read(e, p + 80).map(|s| {
             let r = engine_core::estimate::rcp(s);
             (r + r) - (r * s) * r
@@ -88,7 +91,7 @@ pub fn place(e: &mut Engine, this: Ptr, input: Ptr, out: Ptr, pose: Ptr) {
         scale[3] = 0.;
         let local = |v: Vector| {
             let r = rotate(inv, [0, 1, 2, 3].map(|i| scale[i] * v[i]));
-            [0, 1, 2, 3].map(|i| r[i] - translation[i])
+            [0, 1, 2, 3].map(|i| r[i] + translation[i])
         };
         let local_direction = rotate(inv, read(e, t + 64));
         e.mem.set_u8(result + 4, 1);
@@ -143,18 +146,21 @@ pub fn place(e: &mut Engine, this: Ptr, input: Ptr, out: Ptr, pose: Ptr) {
         let fallback = shifted(ankle, e.mem.f32(t + 176), local_direction);
         let mut position = fallback;
         let mut normal = read(e, t + 160);
-        let fallback_ground = stored(x87_sub(
-            x87_add(f64::from(dot(point, direction)), f64::from(e.mem.f32(t + 176))),
-            f64::from(reference),
-        ));
-        let mut ground = fallback_ground;
+        let fallback_ground = |point, offset: f32| {
+            stored(x87_sub(
+                x87_add(f64::from(dot(direction, point)), f64::from(offset)),
+                f64::from(reference),
+            ))
+        };
+        let mut ground;
         e.mem.set_f32(result, 0.);
         if hit {
             let at = read(e, f + 64);
             if e.mem.u8(t + 180) != 0 {
                 // A locked foot takes the hit as its ankle, for the toe, the fallback and the height.
-                ankle = local(at);
-                write(e, t + 192, at);
+                point = at;
+                ankle = local(point);
+                write(e, t + 192, point);
                 write(e, t + 208, toe_at(e, ankle));
             }
             normal = read(e, f + 96);
@@ -190,11 +196,12 @@ pub fn place(e: &mut Engine, this: Ptr, input: Ptr, out: Ptr, pose: Ptr) {
                 position = shifted(ankle, e.mem.f32(t + 176), local_direction);
                 normal = read(e, t + 160);
                 e.mem.set_f32(result, 0.);
-                ground = fallback_ground;
+                ground = fallback_ground(point, e.mem.f32(t + 176));
             }
             let delta = [0, 1, 2, 3].map(|i| position[i] - ankle[i]);
             e.mem.set_f32(t + 176, dot(delta, up));
         } else {
+            ground = fallback_ground(point, e.mem.f32(t + 176));
             e.mem.set_u8(t + 180, 0);
         }
         e.mem.set_u8(result + 4, u8::from(hit));
@@ -244,4 +251,88 @@ pub fn place(e: &mut Engine, this: Ptr, input: Ptr, out: Ptr, pose: Ptr) {
         e.mem.set_f32(t + 148, ground);
         write(e, t + 160, normal);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn planted(e: &mut Engine, hit_z: f32) -> [u32; 4] {
+        e.map(0x0101_3ea4, 4);
+        e.mem.set_f32(0x0101_3ea4, 0.01);
+        e.map(0x010c_71e0, 16);
+        write(e, 0x010c_71e0, [-0.5; 4]);
+        let t = e.mem.alloc(0x100);
+        let p = e.mem.alloc(0x100);
+        let out = e.mem.alloc(16);
+        let pose = e.mem.alloc(0x40);
+        let bone = e.mem.alloc(48);
+        let flags = e.mem.alloc(4);
+        e.mem.set_u32(pose + 16, bone);
+        e.mem.set_u32(pose + 28, flags);
+        let identity = [0., 0., 0., 1.];
+        write(e, bone, [1., 1., 1., 0.]);
+        write(e, bone + 16, identity);
+        write(e, bone + 32, [1.; 4]);
+        write(e, t + 0x30, [0., 0.5, 0., 0.]);
+        for offset in [0x40, 0x50] {
+            write(e, t + offset, [0., 0., 1., 0.]);
+        }
+        e.mem.set_f32(t + 0x60, 0.25);
+        e.mem.set_f32(t + 0x68, 3.);
+        e.mem.set_f32(t + 0x6c, 100.);
+        e.mem.set_f32(t + 0xb0, 0.5);
+        write(e, p + 16, identity);
+        write(e, p + 48, [1., 2., 3., 0.]);
+        write(e, p + 64, identity);
+        write(e, p + 80, [1.; 4]);
+        e.mem.set_u8(p + 96, 1);
+        e.register_double(0x00cd_8a50, move |e, a| {
+            let [x, y, z, w] = read(e, a[2]);
+            assert_eq!([x, y, z], [2., 3., 4.]);
+            write(e, a[4], [x, y, hit_z, w]);
+            write(e, a[5], [0., 0., 1., 0.]);
+            true.into_ret()
+        });
+        [t, p, out, pose]
+    }
+
+    #[test]
+    fn rejected_locked_hit_sets_ground_height() {
+        let mut e = Engine::new_untyped_for_test();
+        let [t, p, out, pose] = planted(&mut e, 2.15625);
+        e.mem.set_f32(p + 8, 1.);
+        e.mem.set_u8(t + 0x84, 1);
+        e.mem.set_f32(t + 0x64, 1.25);
+        e.mem.set_f32(t + 0x70, 0.);
+        place(&mut e, Ptr::new(t), Ptr::new(p), Ptr::new(out), Ptr::new(pose));
+        assert_eq!(e.mem.u8(out + 4), 0);
+        assert_eq!(e.mem.f32(t + 0xc8), 2.15625);
+        // cd9514 replaces the point, so cd99f8..cd9a43 save (4.5 - 2.5 × 0.9375) + 0.5 - 1.
+        assert_eq!(e.mem.f32(t + 0x94), 1.65625);
+    }
+
+    #[test]
+    fn rotated_foot_passes_inverse_translation_to_leg() {
+        let mut e = Engine::new_untyped_for_test();
+        let [t, p, out, pose] = planted(&mut e, 3.5);
+        e.mem.set_f32(p + 8, 1.5);
+        write(&mut e, p + 64, [0.5; 4]);
+        e.mem.set_f32(p + 104, 0.5);
+        let target = e.mem.alloc(16);
+        e.register_double(0x00cd_bae0, move |e, a| {
+            let position = read(e, a[1] + 0x40);
+            write(e, target, position);
+            Ret::default()
+        });
+        for addr in [0x00c7_4ed0, 0x00cd_9d10, 0x00c6_6320, 0x0056_11c0] {
+            e.register(addr, |_, _| Ret::default());
+        }
+        let track = e.mem.alloc(48);
+        e.register_double(0x00cd_ad80, move |_, _| track.into_ret());
+        place(&mut e, Ptr::new(t), Ptr::new(p), Ptr::new(out), Ptr::new(pose));
+        // cd98dc adds -3 to the rotated hit's w, then cd98eb adds 1.25 times the local up's w.
+        let w = e.mem.f32(target + 12);
+        assert!((w - (-4.25 - 3. - 1.25 * 0.5)).abs() < 2e-6, "{w}");
+    }
 }

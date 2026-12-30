@@ -1234,14 +1234,14 @@ fn mass_properties_solid(e: &mut Engine, implementation: u32, frame: u32) {
         let d = fld(determinant);
         let twice = |value: f64| (x87_step(value) + value).value();
 
-        let t = cx * bx + bx * ax;
+        let t = (x87_step(cx) * bx + x87_step(bx) * ax).value();
         let t = (x87_step(t) + x87_step(cx) * ax).value();
         let t = (x87_step(ax) * ax + t).value();
         let t = (x87_step(t) + x87_step(bx) * bx).value();
         let t = (x87_step(t) + x87_step(cx) * cx).value();
         first_moments[0] = (x87_step(d) * t + fld(first_moments[0])).single();
 
-        let t = cz * by + bz * ay;
+        let t = (x87_step(cz) * by + x87_step(bz) * ay).value();
         let t = (x87_step(t) + x87_step(az) * cy).value();
         let t = (x87_step(t) + x87_step(cz) * ay).value();
         let t = (x87_step(t) + x87_step(az) * by).value();
@@ -1251,14 +1251,14 @@ fn mass_properties_solid(e: &mut Engine, implementation: u32, frame: u32) {
         let t = (x87_step(t) + twice(cy * cz)).value();
         second_moments[0] = (x87_step(t) * d + fld(second_moments[0])).single();
 
-        let t = ay * by + cy * by;
+        let t = (x87_step(ay) * by + x87_step(cy) * by).value();
         let t = (x87_step(t) + x87_step(cy) * ay).value();
         let t = (x87_step(t) + x87_step(ay) * ay).value();
         let t = (x87_step(t) + x87_step(by) * by).value();
         let t = (x87_step(t) + x87_step(cy) * cy).value();
         first_moments[1] = (x87_step(t) * d + fld(first_moments[1])).single();
 
-        let t = az * bx + bz * cx;
+        let t = (x87_step(az) * bx + x87_step(bz) * cx).value();
         let t = (x87_step(t) + x87_step(cz) * ax).value();
         let t = (x87_step(t) + x87_step(az) * cx).value();
         let t = (x87_step(t) + x87_step(bz) * ax).value();
@@ -1268,14 +1268,14 @@ fn mass_properties_solid(e: &mut Engine, implementation: u32, frame: u32) {
         let t = (x87_step(t) + twice(cz * cx)).value();
         second_moments[1] = (x87_step(t) * d + fld(second_moments[1])).single();
 
-        let t = bz * cz + az * bz;
+        let t = (x87_step(bz) * cz + x87_step(az) * bz).value();
         let t = (x87_step(t) + x87_step(cz) * az).value();
         let t = (x87_step(t) + x87_step(az) * az).value();
         let t = (x87_step(t) + x87_step(bz) * bz).value();
         let t = (x87_step(t) + x87_step(cz) * cz).value();
         first_moments[2] = (x87_step(t) * d + fld(first_moments[2])).single();
 
-        let t = cy * bx + by * ax;
+        let t = (x87_step(cy) * bx + x87_step(by) * ax).value();
         let t = (x87_step(t) + x87_step(ay) * cx).value();
         let t = (x87_step(t) + x87_step(cy) * ax).value();
         let t = (x87_step(t) + x87_step(ay) * bx).value();

@@ -22,9 +22,14 @@ pub fn construct(e: &mut Engine, this: Ptr) -> Ptr {
 }
 
 // Typed from 00aa09c0
-pub fn destruct(e: &mut Engine, this: Ptr) {
+pub fn destruct(e: &mut Engine, this: Ptr) -> u32 {
     e.mem.set_u32(this.addr(), LOD_DATA_VTABLE);
-    typed_call!(super::FAMILY, 0x00a5_d3d0, object::destruct(e, this.cast()));
+    typed_call!(
+        super::FAMILY,
+        0x00a5_d3d0,
+        object::destruct(e, this.cast()); registers this
+    )
+    .u32()
 }
 
 // Typed from 00aa09d0
@@ -51,7 +56,7 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
         entry!(0x00aa_09a0, construct(Ptr) -> Ptr),
-        entry!(0x00aa_09c0, destruct(Ptr)),
+        entry!(0x00aa_09c0, destruct(Ptr) -> u32),
         entry!(0x00aa_09d0, always_true(Ptr, u32) -> bool),
         entry!(0x00aa_09e0, get_rtti() -> Ptr),
         entry!(0x00aa_09f0, scalar_deleting_destructor(Ptr, u32) -> Ptr),

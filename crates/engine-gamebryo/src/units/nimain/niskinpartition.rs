@@ -139,7 +139,7 @@ pub fn fn_00a81fe0(e: &mut Engine, this: Ptr, stream: Ptr) -> u32 {
 /// destructor (virtual `+0`, flag 3) when its count word is not 0, else
 /// its block (count word included) back to the `MemoryManager`; then the
 /// `NiObject` part.
-pub fn fn_00a824d0(e: &mut Engine, this: Ptr) {
+pub fn fn_00a824d0(e: &mut Engine, this: Ptr) -> u32 {
     let base = this.addr();
     e.mem.set_u32(base, NI_SKIN_PARTITION_VTABLE);
     let renderer = e.global::<u32>(RENDERER);
@@ -155,7 +155,7 @@ pub fn fn_00a824d0(e: &mut Engine, this: Ptr) {
             e.call(MEMORY_MANAGER_DEALLOCATE, &args![MEMORY_MANAGER, block]);
         }
     }
-    e.call(NI_OBJECT_DESTRUCT, &args![this]);
+    e.call(NI_OBJECT_DESTRUCT, &args![this]).u32()
 }
 
 // Translated from 00a81c20 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2202,7 +2202,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a82c70, ni_skin_partition_scalar_deleting_destructor(Ptr, u32) -> Ptr),
         entry!(0x00a81fb0, ni_skin_partition_create_object() -> Ptr),
         entry!(0x00a81fe0, fn_00a81fe0(Ptr, Ptr) -> u32),
-        entry!(0x00a824d0, fn_00a824d0(Ptr)),
+        entry!(0x00a824d0, fn_00a824d0(Ptr) -> u32),
         entry!(0x00a81c20, fn_00a81c20(Ptr) -> u32),
         entry!(0x00a82d90, fn_00a82d90(Ptr, Ptr)),
         entry!(0x00a830d0, fn_00a830d0(Ptr, Ptr)),

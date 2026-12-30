@@ -420,13 +420,14 @@ pub fn model_array(e: &mut Engine, this: Ptr<BSTreeManager>, form: u32) -> u32 {
                 return e.mem.u32(found.addr());
             }
             let array = new_pointer_array(e, 1).addr();
+            e.mem.set_u32(found.addr(), array);
             let map = e.get(this, BSTreeManager::pModelMap);
             typed_call!(
                 save::FAMILY,
                 0x0084_4700,
                 save::refs::set_at(e, map, form, array)
             );
-            array
+            e.mem.u32(found.addr())
         })
     })
 }

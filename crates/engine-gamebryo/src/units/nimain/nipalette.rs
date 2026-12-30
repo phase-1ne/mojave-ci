@@ -350,6 +350,8 @@ pub fn ni_palette_load_binary(e: &mut Engine, this: Ptr, stream: Ptr) {
     e.call(NI_OBJECT_LOAD_BINARY, &args![this, stream]);
     e.with_stack(0xc, |e, frame| {
         let (count, component, flag) = (frame.addr(), frame.addr() + 4, frame.addr() + 8);
+        // 00a8b2e4 reads the alpha byte into the incoming stream argument.
+        e.mem.set_u32(flag, stream.addr());
         read(e, stream, flag, 1, component, 1);
         let alpha = e.mem.u8(flag) != 0;
         e.mem.set_u8(palette + ALPHA, u8::from(alpha));
@@ -685,6 +687,37 @@ mod a06_tests {
         assert!(calls(&e, SIZED_DELETE).is_empty());
         e.call(0x00a8_b270, &args![p, 1u32]);
         assert_eq!(calls(&e, SIZED_DELETE), vec![vec![p, 0x24]]);
+    }
+
+    #[test]
+    fn missing_alpha_byte_keeps_the_low_byte_of_the_stream_pointer() {
+        let mut e = engine();
+        let stream = 0x0200_1040u32;
+        e.map(stream, 0x260);
+        e.mem.set_u32(stream + 0xd8, 0x1402_0007);
+        let io = e.mem.alloc(0x10);
+        e.mem.set_u32(stream + 0x24c, io);
+        e.mem.set_u32(io + 8, 0x0340_0200);
+        e.register(NI_OBJECT_LOAD_BINARY, |_, _| Ret::default());
+        let p = palette(&mut e, 0, &[]);
+        for (missing, expected) in [(true, 1), (false, 0)] {
+            e.register_double(0x0340_0200, move |e, a| {
+                match a[2] {
+                    1 if missing => return 0u32.into_ret(),
+                    1 => e.mem.set_u8(a[1], 0),
+                    4 => {
+                        // 00a8b2f7 tests 0x40 at EOF, or the zero byte read successfully.
+                        assert_eq!(e.mem.u8(p + ALPHA), expected);
+                        e.mem.set_u32(a[1], 0);
+                    }
+                    0 => {}
+                    _ => unreachable!(),
+                }
+                a[2].into_ret()
+            });
+            e.call(0x00a8_b2c0, &args![p, stream]);
+            assert_eq!(e.mem.u8(p + ALPHA), expected);
+        }
     }
 
     #[test]

@@ -145,10 +145,10 @@ pub fn hkp_midphase_viewer_post_simulation_callback(e: &mut Engine, this: Ptr, w
         }
     }
     e.mem.set_u32(me + 8, 0);
-    e.with_stack(0x40, |e, frame| {
-        let low = frame.addr();
-        let high = frame.addr() + 0x10;
-        let pointers = frame.addr() + 0x20;
+    e.with_stack(0x50, |e, frame| {
+        let low = (frame.addr() + 15) & !15;
+        let high = low + 0x10;
+        let pointers = low + 0x20;
         for list_offset in [0x28u32, 0x34] {
             let list = w + list_offset;
             let mut entity_index = 0i32;
@@ -184,7 +184,7 @@ pub fn hkp_midphase_viewer_post_simulation_callback(e: &mut Engine, this: Ptr, w
             e.mem.set_u32(pointers + 8, 0x8000_0000);
         } else {
             // The allocator rounds the request and reports the bytes it granted.
-            let request = frame.addr() + 0x30;
+            let request = low + 0x30;
             e.mem.set_u32(request, (count as u32).wrapping_mul(4));
             let data = e.vcall(allocator, 0xc, &args![request]).u32();
             let granted = e.mem.u32(request) as i32;

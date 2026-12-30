@@ -403,7 +403,7 @@ fn agd_stream_block_mutation_and_lifecycle() {
     .run()
     .assert_same();
 
-    Diff::new(entry!(0x00a7_3080, additional_geometry_data::destruct(Ptr)))
+    Diff::new(entry!(0x00a7_3080, additional_geometry_data::destruct(Ptr) -> u32))
         .family(&NIMAIN)
         .family(&SCENE)
         .control_words(&[MAIN_THREAD])

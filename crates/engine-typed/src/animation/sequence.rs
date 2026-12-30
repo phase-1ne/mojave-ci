@@ -52,7 +52,7 @@ const INVALID_SUM: u32 = 0x0101_5f5c;
 /// running thread's precision, each float store rounded as the exe's.
 pub fn compute_scaled_time(e: &mut Engine, this: Ptr, time: f32, update: bool) -> f32 {
     if float_precision() {
-        compute_scaled_time_in::<f32>(e, this, time, update)
+        compute_scaled_time_in::<crate::native::Main24>(e, this, time, update)
     } else {
         compute_scaled_time_in::<f64>(e, this, time, update)
     }

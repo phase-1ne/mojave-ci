@@ -3,6 +3,7 @@
 
 #[allow(unused_imports)]
 use crate::prelude::*;
+use crate::sse::{add, addps, mul, mulps, sub, subps};
 
 /// `(1.0, 0, 0, 0)` as four `float`s.
 const UNIT_FIRST_LANE_010C7180: u32 = 0x010c_7180;
@@ -44,24 +45,23 @@ fn zip_00cb2d90(a: [f32; 4], b: [f32; 4], op: fn(f32, f32) -> f32) -> [f32; 4] {
 pub fn fn_00cb2d90(e: &mut Engine, this: Ptr, quaternion: Ptr) {
     let q = read_lanes_00cb2d90(e, quaternion.addr());
     let one = read_lanes_00cb2d90(e, UNIT_FIRST_LANE_010C7180);
-    let twice = [q[0] + q[0], q[1] + q[1], q[2] + q[2], q[3] + q[3]];
+    let twice = addps(q, q);
     // (y, x, x, y) and (2y, 2y, 2z, 2z).
     let swapped = [q[1], q[0], q[0], q[1]];
     let twice_pairs = [twice[1], twice[1], twice[2], twice[2]];
     // `MULSS`: only the first lane of the copy of `q` is multiplied.
-    let x_twice_x = q[0] * twice[0];
+    let x_twice_x = mul(q[0], twice[0]);
     // (z, w, w, w) * (2z, 2z, 2y, 2x), sign-flipped in lanes 0, 2, 3.
-    let products = zip_00cb2d90(
+    let products = mulps(
         [q[2], q[3], q[3], q[3]],
         [twice[2], twice[2], twice[1], twice[0]],
-        |a, b| a * b,
     );
     let mut flipped = xor_lanes_00cb2d90(e, products, SIGN_LANES_0_2_3_010C8770);
-    let pairs = zip_00cb2d90(twice_pairs, swapped, |a, b| a * b);
+    let pairs = mulps(twice_pairs, swapped);
     // `ADDSS`: first lane only.
-    flipped[0] += one[0];
+    flipped[0] = add(flipped[0], one[0]);
     let pairs_negated = xor_lanes_00cb2d90(e, pairs, SIGN_LANES_1_TO_3_010C8780);
-    let column0 = zip_00cb2d90(flipped, pairs_negated, |a, b| a - b);
+    let column0 = subps(flipped, pairs_negated);
     let unflipped = xor_lanes_00cb2d90(e, flipped, SIGN_LANES_1_TO_3_010C8780);
     // `MOVSS XMM2, XMM4`: the first lane of the negated pairs is replaced.
     let mut subtrahend = pairs_negated;
@@ -70,15 +70,15 @@ pub fn fn_00cb2d90(e: &mut Engine, this: Ptr, quaternion: Ptr) {
     for (i, lane) in column0.iter().enumerate() {
         e.mem.set_f32(this.addr() + 4 * i as u32, *lane);
     }
-    let difference = zip_00cb2d90(unflipped, subtrahend, |a, b| a - b);
+    let difference = subps(unflipped, subtrahend);
     // `SHUFPS 0xb1`: (1, 0, 3, 2).
     let column1 = [difference[1], difference[0], difference[3], difference[2]];
     for (i, lane) in column1.iter().enumerate() {
         e.mem.set_f32(this.addr() + 0x10 + 4 * i as u32, *lane);
     }
-    one_minus[0] -= x_twice_x;
+    one_minus[0] = sub(one_minus[0], x_twice_x);
     // `MOVHLPS` then `SHUFPS 0x8d`: (column1[3], column0[3], first, third).
-    one_minus[0] -= pairs[0];
+    one_minus[0] = sub(one_minus[0], pairs[0]);
     let column2 = [column1[3], column0[3], one_minus[0], one_minus[2]];
     for (i, lane) in column2.iter().enumerate() {
         e.mem.set_f32(this.addr() + 0x20 + 4 * i as u32, *lane);

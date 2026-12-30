@@ -464,8 +464,8 @@ pub fn vertex_color_property_delete(e: &mut Engine, this: Ptr, flags: u32) -> Pt
 }
 
 // Typed from 00b799a0
-/// `NiD3DUtility::GetD3DFromNi`.
-pub fn get_d3d_from_ni(e: &mut Engine, destination: u32, source: Ptr) {
+/// `NiD3DUtility::GetD3DFromNi` returns the matrix builder's EAX.
+pub fn get_d3d_from_ni(e: &mut Engine, destination: u32, source: Ptr) -> u32 {
     let s = source.addr();
     let scale = f32::from_bits(x87_quiet_bits(e.mem.u32(s.wrapping_add(0x30))));
     typed_call!(
@@ -478,7 +478,7 @@ pub fn get_d3d_from_ni(e: &mut Engine, destination: u32, source: Ptr) {
             Ptr::new(s.wrapping_add(0x24)),
             scale
         )
-    );
+    )
 }
 
 // Typed from 00e69410

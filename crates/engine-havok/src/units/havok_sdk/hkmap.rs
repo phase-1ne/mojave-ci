@@ -559,7 +559,9 @@ pub fn fn_00cb1a60(e: &mut Engine, this: Ptr<HkMapBase>) {
 pub fn hk_map_base_u32_clear_and_deallocate(e: &mut Engine, this: Ptr<HkMapBase>, allocator: Ptr) {
     e.call(0x00cb_1a60, &engine_core::args![this]);
     if e.get(this, HkMapBase::m_numElems) & NOT_OWNED == 0 {
-        let bytes = e.call(0x00cb_17e0, &engine_core::args![this]).u32();
+        let bytes = (e.get(this, HkMapBase::m_hashMod) as u32)
+            .wrapping_mul(8)
+            .wrapping_add(8);
         let storage = e.get(this, HkMapBase::m_elem);
         e.vcall(allocator.addr(), 8, &args![storage, bytes]);
     }
@@ -1284,6 +1286,20 @@ mod instance_tests {
         e.call(0x00cb_1a60, &args![map]);
         assert!(contents(&e, map).is_empty());
         assert_eq!(e.get(map, HkMapBase::m_numElems), NOT_OWNED);
+    }
+
+    #[test]
+    fn clear_and_deallocate_computes_the_size_without_get_mem_size() {
+        let (mut e, allocator) = engine();
+        let (map, storage) = map(&mut e, 8);
+        e.register_double(0x00cb_17e0, |_, _| 128u32.into_ret());
+        e.call(0x00cb_1a90, &args![map, allocator]);
+        assert!(calls(&e, FREE).is_empty());
+        e.set(map, HkMapBase::m_numElems, 0);
+        e.call(0x00cb_1a90, &args![map, allocator]);
+        // 00cb1aad computes 7 * 8 + 8 inline for the owned buffer.
+        assert!(calls(&e, 0x00cb_17e0).is_empty());
+        assert_eq!(calls(&e, FREE), vec![vec![allocator.addr(), storage, 64]]);
     }
 
     #[test]

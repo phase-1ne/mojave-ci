@@ -205,9 +205,9 @@ fn string_chars(e: &Engine, string: u32) -> u32 {
     }
 }
 
-/// The `basic_ios` destructor the exe inlines: the `ios_base` vtable (over the `basic_ios` one)
-/// and `_Ios_base_dtor`.
+/// The inlined destructor installs each class's vtable before `_Ios_base_dtor`.
 fn destroy_ios(e: &mut Engine, ios: u32) {
+    e.mem.set_u32(ios, VTABLE_BASIC_IOS);
     e.mem.set_u32(ios, VTABLE_IOS_BASE);
     typed_call!(
         crate::dispatch::FAMILY,
@@ -658,6 +658,7 @@ pub fn istringstream_construct(
     let stream = this.addr();
     if construct_base != 0 {
         e.mem.set_u32(stream, VBTABLE_ISTRINGSTREAM);
+        e.mem.set_u32(stream + 0x50, VTABLE_IOS_BASE);
         e.mem.set_u32(stream + 0x50, VTABLE_BASIC_IOS);
     }
     let ios = ios_of(e, stream);
@@ -725,6 +726,7 @@ fn construct_file_stream(
 ) {
     if construct_base != 0 {
         e.mem.set_u32(stream, shape.vbtable);
+        e.mem.set_u32(stream + shape.ios_at, VTABLE_IOS_BASE);
         e.mem.set_u32(stream + shape.ios_at, VTABLE_BASIC_IOS);
     }
     let ios = ios_of(e, stream);

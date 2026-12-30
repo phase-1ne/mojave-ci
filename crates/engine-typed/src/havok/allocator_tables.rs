@@ -4075,7 +4075,7 @@ pub fn get_current_ratio(e: &mut Engine, this: Ptr, _unused_1: u32, output: Ptr)
         e.mem
             .f32(this.byte_add(M_PRIMARY_TRANSMISSION_RATIO).addr()),
     ));
-    engine_core::x87::x87_quiet(crate::native::to_float(primary * f64::from(ratio)))
+    engine_core::x87::x87_quiet((x87_step(primary) * f64::from(ratio)).single())
 }
 
 // Typed from 00e43d00
@@ -4088,9 +4088,7 @@ pub fn calc_main_transmitted_torque(e: &mut Engine, this: Ptr, instance: Ptr, ou
     }
     let factor = engine_core::x87::x87_quiet(e.mem.f32(instance.addr() + FIELD_B4));
     let ratio = e.vcall(this.addr(), SLOT, &args![instance, output]).f32();
-    engine_core::x87::x87_quiet(crate::native::to_float(
-        f64::from(ratio) * f64::from(factor),
-    ))
+    engine_core::x87::x87_quiet((x87_step(f64::from(ratio)) * f64::from(factor)).single())
 }
 
 // Typed from 00e43ea0

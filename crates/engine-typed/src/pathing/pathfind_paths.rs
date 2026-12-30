@@ -8,11 +8,8 @@
 //! slack with `e.with_stack` (`locals + 0x80`) and addresses the locals by their `EBP`-relative
 //! offsets (`EBP` is `block.addr() + locals + 0x40`, so `at(off)` is `EBP + off`).
 //!
-//! Floats follow the family's rule ([`super`]'s header): a step that is one operation on two
-//! floats is plain `f32`; the longer chains (the summed path length, the cover sort key's
-//! `2 * dot * dot / key + key`, the threat-line side test) are written once over [`Real`] and run
-//! as `f32` on the main thread or `f64` on the other threads, chosen once per call from
-//! [`float_precision`]. A `float` the exe only moves through the x87 stack is copied plain.
+//! Each addition to the path length uses the thread's x87 rounding. The cover sort key and
+//! threat-line side test use [`Real`] with the precision chosen by [`float_precision`].
 
 use super::layout::{
     AStarSearch, NavMesh, NavMeshInfo, NavMeshTriangle, PathingCoverLocation, SearchLocation,
@@ -26,6 +23,7 @@ use crate::forms;
 use crate::native::{float_precision, to_float, Real};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
+use engine_core::x87::x87_step;
 use engine_core::{args, typed_call, Engine};
 
 // ---------------------------------------------------------------------------
@@ -836,12 +834,9 @@ pub fn fn_006d5490(
                         super::point::length(e, Ptr::<NiPoint3>::new(step))
                     );
                     // `ST0 + out_length`, stored to a `float`: one add at the thread's precision.
-                    let total = if float_precision() {
-                        length + e.mem.f32(out_length.addr())
-                    } else {
-                        to_float(f64::from(length) + f64::from(e.mem.f32(out_length.addr())))
-                    };
-                    e.mem.set_f32(out_length.addr(), total);
+                    let total =
+                        x87_step(f64::from(length)) + f64::from(e.mem.f32(out_length.addr()));
+                    e.mem.set_f32(out_length.addr(), total.single());
                     copy_words(e, previous, current, 3);
                     index += 1;
                 }

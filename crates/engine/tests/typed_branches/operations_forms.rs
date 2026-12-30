@@ -1622,11 +1622,24 @@ fn queries_from_0047b4b0() {
         .assert_same();
     Diff::new(entry!(0x004b_13c0, operations::get_z_angle_from_vector(Ptr) -> f32))
         .with_paths(
-            &[&[
-                Arguments(&[Sample(0)]),
-                Answer(0x004b_1550, &[Sample(1)]),
-                Answer(0x004b_1480, &[Sample(2)]),
-            ]],
+            &[
+                &[
+                    Arguments(&[At(0)]),
+                    Region(0, 8),
+                    Set32(Member(0, 0), Bits(0x4300_0000)),
+                    Set32(Member(0, 4), Zero),
+                    Set32(Global(0x0101_ff38), Bits(0x3fc9_0fdb)),
+                    Answer(0x004b_1480, &[Sample(2)]),
+                ],
+                &[
+                    Arguments(&[At(0)]),
+                    Region(0, 8),
+                    Set32(Member(0, 0), Bits(0x0380_0000)),
+                    Set32(Member(0, 4), Bits(0x4300_0003)),
+                    Answer(0x004b_1460, &[Sample(1)]),
+                    Answer(0x004b_1480, &[Sample(2)]),
+                ],
+            ],
             true,
         )
         .run()

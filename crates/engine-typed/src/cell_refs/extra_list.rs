@@ -211,10 +211,11 @@ fn forget_cached(e: &mut Engine, list: u32, kind: i32) {
 /// `0040f900`'s body.
 fn drop_stale(e: &mut Engine) {
     let cache = e.tls();
-    let dirty = e.mem.u32(DIRTY);
-    if e.mem.u32(cache.wrapping_add(CACHE_DIRTY)) != dirty {
+    if e.mem.u32(cache.wrapping_add(CACHE_DIRTY)) != e.mem.u32(DIRTY) {
         e.mem.set_u32(cache.wrapping_add(CACHE_LIST), 0);
         clear_entries(e, cache);
+        let cache = e.tls();
+        let dirty = e.mem.u32(DIRTY);
         e.mem.set_u32(cache.wrapping_add(CACHE_DIRTY), dirty);
     }
 }

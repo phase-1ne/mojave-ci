@@ -317,7 +317,7 @@ pub fn hk_geometry_processing_squared_distance_from_point_to_triangle(
             let flipped = mul4(minus_one, load_vec4(e, out));
             store_vec4(e, out, flipped);
         }
-        return super::quiet(plane_sum * plane_sum);
+        return (x87_step(f64::from(plane_sum)) * f64::from(plane_sum)).single();
     }
     // Outside: the closest point on each edge (the exe keeps the three parameters at
     // words of its frame and the three squared distances next to them).
@@ -422,8 +422,9 @@ pub fn segment_distance(
         return super::quiet(e.mem.f32(LARGEST_DISTANCE));
     }
     let numerator = (x87_step(a64) * f64::from(q_dot) - x87_step(b64) * f64::from(p_dot)).single();
-    let stored_s =
-        crate::native::to_float(-f64::from(numerator) / f64::from(denominator)).clamp(0.0, 1.0);
+    let stored_s = (x87_step(-f64::from(numerator)) / f64::from(denominator))
+        .single()
+        .clamp(0.0, 1.0);
     e.mem.set_f32(along_cd, stored_s);
     let moved = mul4([stored_s; 4], e1);
     let q_point = add4(moved, vc);

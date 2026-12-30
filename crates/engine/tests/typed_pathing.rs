@@ -594,10 +594,6 @@ fn world(e: &mut Engine) -> World {
 
 /// Tests restricted to the other threads' precision. The following translations use plain
 /// `f64` for operations the exe rounds to the thread's precision at each step.
-/// - the crossing test `006b9e90`: the side tests' FSUB/FMULP/FSUBP and FSTP float (006b9e9e..006b9ec8,
-///   006b9ed3..006b9efd, 006b9f1f..006b9f49), the sum FADD/FSUB (006b9f4f, 006b9f52) and the fraction
-///   FSUB/FDIVR (006b9fbf, 006b9fc2), where the translation takes each in `f64` and rounds once;
-/// - the triangle edge test `00698060`: through the crossing test;
 /// - the relative direction `00698620`: FMUL, FMUL, FADDP and FSTP float (00698639..00698649), likewise
 ///   the second (00698655..00698664);
 /// - `Arc::Contains` `006a0660`: through the relative direction;
@@ -609,8 +605,6 @@ fn world(e: &mut Engine) -> World {
 /// The two direct circumcenter sweeps also keep the other threads' word for extreme inputs.
 /// Generated mesh tests cover 00697290 under both words. The flat case has a separate check.
 const MAIN_WORD_DIFFERS: &[u32] = &[
-    0x006b_9e90,
-    0x0069_8060,
     0x0069_8620,
     0x006a_0660,
     0x006a_79c0,
@@ -1386,6 +1380,19 @@ fn add() {
         .run()
         .assert_same();
     }
+}
+
+#[test]
+fn scaled_rounds_the_product_before_the_subnormal_store() {
+    let mut e = Engine::new_untyped_for_test();
+    let input = point(&mut e, [0x0080_0002, 0, 0]);
+    let out = e.mem.alloc(12);
+    let scalar = f32::from_bits(0x3f00_0003);
+    engine_core::units::crt::set_x87_control_word(&mut e, MAIN_THREAD);
+    point::scaled(&mut e, Ptr::new(out), scalar, Ptr::new(input));
+    // At 004a3792 the product rounds to 4194306.5 units of 2^-149, then 004a3794 ties to even.
+    assert_eq!(e.mem.u32(out), 0x0040_0002);
+    engine_core::units::crt::set_x87_control_word(&mut e, OTHER_THREADS);
 }
 
 #[test]
@@ -5500,9 +5507,8 @@ fn crossing_points(e: &mut Engine, p: [[u32; 2]; 4]) -> [u32; 4] {
 
 #[test]
 fn rounding_crossing() {
-    // The other threads' word ([`MAIN_WORD_DIFFERS`] keeps the crossing test there): four points
-    // where the sum `s1 + s3 - s4` rounded each step moves the crossing's y by one ulp (0x40899c66
-    // against 0x40899c67).
+    // Rounding the sum `s1 + s3 - s4` at each step moves the crossing's y by one ulp
+    // (0x40899c66 against 0x40899c67).
     for base in ROUNDING_BY_THREAD {
         Diff::new(entry!(
             0x006b_9e90,
@@ -5533,11 +5539,8 @@ fn rounding_crossing() {
 
 #[test]
 fn rounding_crossing_main_thread() {
-    // The crossing test's translation computes in doubles under the main thread's word too (a
-    // translation bug, [`MAIN_WORD_DIFFERS`]), so there is no comparison there: the typed version is
-    // checked against the exe's arithmetic worked out by hand instead (each step rounded to a float,
-    // found with a float emulation). With the sum `s1 + s3 - s4` in doubles the crossing's y would be
-    // 0x4090236c.
+    // Expected from rounding each step to a float. With the sum `s1 + s3 - s4` in doubles
+    // the crossing's y would be 0x4090236c.
     let mut e = Engine::new_untyped_for_test();
     stand_ins(&mut e);
     let [p1, p2, p3, p4] = crossing_points(
@@ -5679,8 +5682,7 @@ fn intersection_far_end_on_line() {
 fn crossing_measured_again() {
     // p2 = (5, -5) lies exactly on the line through p3 = (-10, 10) and p4 = (10, -10): the sum of the
     // other side tests comes out a little off zero, below 0.001, so the side is measured again, an
-    // exact zero, and there is no crossing (with the sum kept it would cross at p2). Under the other
-    // threads' word ([`MAIN_WORD_DIFFERS`]).
+    // exact zero, and there is no crossing (with the sum kept it would cross at p2).
     for base in ROUNDING_BY_THREAD {
         Diff::new(entry!(
             0x006b_9e90,
@@ -5761,9 +5763,7 @@ fn crossed_edge_end_on_corner() {
 // ---- The review's cases (#521): more main-thread checks, and game sizes ----
 
 /// The crossing test run directly under the main thread's control word (both copies of it): whether
-/// it crosses, and the point it writes. Its translation computes in doubles there ([`MAIN_WORD_DIFFERS`]),
-/// so these cases check the typed version against the exe's arithmetic worked out by hand (each step
-/// rounded to a float, found with a float emulation).
+/// it crosses, and the point it writes. Expected values use float rounding at each step.
 fn crossing_on_main(points: [[u32; 2]; 4]) -> (bool, [u32; 2]) {
     let mut e = Engine::new_untyped_for_test();
     stand_ins(&mut e);
@@ -6543,8 +6543,7 @@ const FAR_CROSSING: [[u32; 2]; 4] = [
 
 #[test]
 fn crossing_game_size() {
-    // Under the other threads' word against the translation ([`MAIN_WORD_DIFFERS`]); under the main
-    // thread's against the exe's arithmetic by hand: (0x47c35052, 0x4743505d) on both.
+    // The exe's arithmetic by hand gives (0x47c35052, 0x4743505d) on both threads.
     for base in ROUNDING_BY_THREAD {
         Diff::new(entry!(
             0x006b_9e90,
@@ -7214,6 +7213,50 @@ fn los_request_destructor() {
 }
 
 #[test]
+fn los_constructors_quiet_the_ignore_radius() {
+    let mut e = Engine::new_untyped_for_test();
+    los_request_stubs(&mut e);
+    let source = los_request(&mut e, 0, 0);
+    let dest = los_request(&mut e, 0, 0);
+    e.mem.set_u32(source + 0xc4, 0x7f80_0001);
+    e.mem.set_f32(source + 0xd4, 6.5);
+    los_request::copy_new(&mut e, Ptr::new(dest), Ptr::new(source));
+    // FLD/FSTP at 006e59b8 and 006e5855 set bit 22 and keep the payload.
+    assert_eq!(e.mem.u32(dest + 0xc4), 0x7fc0_0001);
+    assert_eq!(e.mem.f32(dest + 0xd4), 6.5);
+    e.mem.set_u32(0x0101_3d84, 0x7f80_0002);
+    los_request::new(&mut e, Ptr::new(source));
+    assert_eq!(e.mem.u32(source + 0xc4), 0x7fc0_0002);
+}
+
+#[test]
+fn los_request_quiets_radii_before_storing_or_passing_them() {
+    let mut e = Engine::new_untyped_for_test();
+    los_request_stubs(&mut e);
+    let [source, constructed, copied] = [(); 3].map(|_| los_request(&mut e, 0, 0));
+    e.mem.set_u32(0x0101_3d84, 0x7f80_1234);
+    los_request::new(&mut e, Ptr::new(source));
+    // By hand, FLD sets bit 22 of each signalling NaN. MOV leaves the centre unchanged.
+    assert_eq!(e.mem.u32(source + 0xc4), 0x7fc0_1234);
+    e.mem.set_u32(source + 0xc4, 0x7f80_1234);
+    e.mem.set_u32(source + 0xc8, 0x7f80_5678);
+    e.mem.set_u32(source + 0xd4, 0xff80_1234);
+    los_request::copy_new(&mut e, Ptr::new(constructed), Ptr::new(source));
+    assert_eq!(e.mem.u32(constructed + 0xc4), 0x7fc0_1234);
+    assert_eq!(e.mem.u32(constructed + 0xc8), 0x7f80_5678);
+    // Inspect the arguments before the setter's own FLD can quiet the radius.
+    e.register(0x006e_5a40, |e, a| {
+        e.mem.set_u32(a[0] + 0xc8, a[1]);
+        e.mem.set_u32(a[0] + 0xd4, a[4]);
+        Ret::default()
+    });
+    los_request::copy_to(&mut e, Ptr::new(source), Ptr::new(copied));
+    assert_eq!(e.mem.u32(copied + 0xc4), 0x7fc0_1234);
+    assert_eq!(e.mem.u32(copied + 0xc8), 0x7f80_5678);
+    assert_eq!(e.mem.u32(copied + 0xd4), 0xffc0_1234);
+}
+
+#[test]
 fn los_request_copy_new() {
     Diff::new(entry!(
         0x006e_5940,
@@ -7256,6 +7299,26 @@ fn los_request_set_search_center() {
     })
     .run()
     .assert_same();
+}
+
+#[test]
+fn los_copy_to_quiets_both_radii_before_the_setter() {
+    let mut e = Engine::new_untyped_for_test();
+    los_request_stubs(&mut e);
+    let source = los_request(&mut e, 0, 0);
+    let dest = los_request(&mut e, 0, 0);
+    e.mem.set_u32(source + 0xc4, 0x7f80_0001);
+    point_at(&mut e, source + 0xc8, [0x7f80_0003, 2, 3]);
+    e.mem.set_u32(source + 0xd4, 0x7f80_0005);
+    // 006e5ad0..006e5ae6 set bit 22 in both radii before the call. MOV keeps the centre raw.
+    e.register(0x006e_5a40, |e, a| {
+        assert_eq!(&a[1..], &[0x7f80_0003, 2, 3, 0x7fc0_0005]);
+        e.mem.set_u32(a[0] + 0xd4, a[4]);
+        Ret::default()
+    });
+    los_request::copy_to(&mut e, Ptr::new(source), Ptr::new(dest));
+    assert_eq!(e.mem.u32(dest + 0xc4), 0x7fc0_0001);
+    assert_eq!(e.mem.u32(dest + 0xd4), 0x7fc0_0005);
 }
 
 #[test]
@@ -24461,6 +24524,60 @@ fn sol_current_path_length() {
 }
 
 #[test]
+fn sol_path_lengths_round_each_step_upward() {
+    let mut e = Engine::new_untyped_for_test();
+    stand_ins(&mut e);
+    sol_globals(&mut e);
+    sol_stubs(&mut e);
+    let tiny = 0x3380_0000; // 2^-24
+    let points = [[0; 3], [ONE, 0, 0], [ONE, tiny, 0]];
+    let path = Ptr::new(sol_solution(&mut e, &points, 0, &points, 0, &[[0; 3]; 3]));
+    // At t = 1/2 the start tangent contributes (1/2, -2^-25), putting the curve at (1, 0).
+    let segment = sol_segment(
+        &mut e,
+        [0; 4],
+        (points[0], [FOUR, 0xb480_0000, 0]),
+        (points[2], [0; 3]),
+    );
+    engine_core::units::crt::set_x87_control_word(&mut e, 0x087f);
+    let lengths = [
+        solution::virtual_path_length(&mut e, path),
+        solution::current_path_length(&mut e, path),
+        solution::curve_length(&mut e, Ptr::new(segment), 0.0, 1.0, 2),
+    ];
+    engine_core::units::crt::set_x87_control_word(&mut e, OTHER_THREADS);
+    // By hand, each 24-bit FADD rounds 1 + 2^-24 up to 1 + 2^-23. Nearest gives 1.
+    assert_eq!(lengths.map(f32::to_bits), [0x3f80_0001; 3]);
+}
+
+#[test]
+fn sol_partial_paths_keep_the_rounded_distance() {
+    let mut e = Engine::new_untyped_for_test();
+    stand_ins(&mut e);
+    sol_globals(&mut e);
+    sol_stubs(&mut e);
+    let tiny = 0x3380_0000;
+    let points = [[0; 3], [ONE, 0, 0], [ONE, tiny, 0], [ONE, tiny, 0x3480_0000]];
+    let path = Ptr::new(sol_solution(&mut e, &[], 0, &points, 0, &[[0; 3]; 4]));
+    let index = Ptr::new(e.mem.alloc(4));
+    let target = f32::from_bits(0x3f80_0002);
+    engine_core::units::crt::set_x87_control_word(&mut e, 0x087f);
+    let partial = solution::length_up_to(&mut e, path, 1.5);
+    let whole = solution::length_up_to(&mut e, path, 2.0);
+    let at = solution::segment_at_fraction(&mut e, path, 1.0, target, index);
+    let translated = [
+        e.call(0x006e_84b0, &args![path, 1.5f32]).f32(),
+        e.call(0x006e_84b0, &args![path, 2.0f32]).f32(),
+        e.call(0x006e_8680, &args![path, 1.0f32, target, index]).f32(),
+    ];
+    engine_core::units::crt::set_x87_control_word(&mut e, OTHER_THREADS);
+    // By hand, adding half or all of 2^-24 to 1 rounds up one ulp, leaving one of two ulps.
+    for results in [[partial, whole, at], translated] {
+        assert_eq!(results.map(f32::to_bits), [ONE + 1, ONE + 1, 0x4020_0000]);
+    }
+}
+
+#[test]
 fn sol_current_node() {
     Diff::new(entry!(
         0x006e_7970,
@@ -33191,8 +33308,7 @@ fn query_location(e: &mut Engine, case: &Case, i: usize, info: u32, has_info: bo
     l
 }
 
-/// The walk goes through `00698060`, whose translation computes in plain `f64`
-/// ([`MAIN_WORD_DIFFERS`]), so these compare under the other threads' word only.
+/// These walks through `00698060` compare under the other threads' word.
 /// Cases reach: `to` with no navmesh info (`from`'s answer decides), `to` with navmesh but no
 /// triangle, and the walk with no target, with the target mesh and triangle the walk ended in,
 /// and with one it did not.

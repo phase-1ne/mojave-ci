@@ -251,7 +251,8 @@ fn within(e: &mut Engine, out: Ptr, c: Curve, count: i32, points: Ptr, limits: L
             let limit = match limits {
                 Limits::Uniform(_, tol) => x87_mul(wide(tol), e.mem.f64(0x0102_90f8)),
                 Limits::Individual(_, tols) => {
-                    x87_add(wide(e.mem.f32(data(e, tols, i))), e.mem.f64(0x0101_6978))
+                    let tol = wide(e.mem.f32(data(e, tols, i)));
+                    wide(stored(x87_add(tol, e.mem.f64(0x0101_6978))))
                 }
                 Limits::Search(tol) => wide(tol),
             };

@@ -141,6 +141,52 @@ fn tri_strips_calculate_normals_all_branches_and_rounding() {
 }
 
 #[test]
+fn triangle_edges_keep_the_subtrahend_signalling() {
+    let mut e = Engine::new();
+    e.register(CREATE_NORMALS, |_, _| Ret::default());
+    e.register(MARK_AS_CHANGED, |_, _| Ret::default());
+    e.register(SCALE_TO_UNIT, |e, a| {
+        // FSUB keeps quiet x1 over signalling x0, so both products in z carry x1's payload.
+        assert_eq!(e.mem.u32(a[0] + 8), 0x7fc0_0001);
+        Ret::default()
+    });
+    e.register(FAKE_ACTIVE_TRIANGLES, |_, _| 1u32.into_ret());
+    e.register(FAKE_ACTIVE_VERTICES, |_, _| 0u32.into_ret());
+    let vt = e.mem.alloc(0xb0);
+    e.mem.set_u32(vt + 0xa8, FAKE_ACTIVE_TRIANGLES);
+    e.mem.set_u32(vt + 0x90, FAKE_ACTIVE_VERTICES);
+    let this = e.mem.alloc(0x58);
+    e.mem.set_u32(this, vt);
+    let vertices = e.mem.alloc(36);
+    e.mem.set_u32(vertices, 0x7f80_0002);
+    e.mem.set_u32(vertices + 12, 0x7fc0_0001);
+    e.mem.set_f32(vertices + 28, 1.0);
+    let normals = e.mem.alloc(36);
+    e.mem.set_u32(this + 0x20, vertices);
+    e.mem.set_u32(this + 0x24, normals);
+    let list = e.mem.alloc(6);
+    e.mem.set_u16(list + 2, 1);
+    e.mem.set_u16(list + 4, 2);
+    let lengths = e.mem.alloc(2);
+    e.mem.set_u16(lengths, 3);
+    e.call_log = Some(vec![]);
+    for cw in [MAIN_THREAD, WORKER_THREAD] {
+        with_cw(cw, || {
+            e.mem.set_u32(this + 0x48, list);
+            e.mem.set_u32(this + 0x4c, 0);
+            tri_normals::tri_shape_calculate_normals(&mut e, Ptr::new(this));
+            e.mem.set_u16(this + 0x44, 1);
+            e.mem.set_u32(this + 0x48, lengths);
+            e.mem.set_u32(this + 0x4c, list);
+            tri_normals::tri_strips_calculate_normals(&mut e, Ptr::new(this));
+        });
+    }
+    let log = e.call_log.take().unwrap();
+    let calls = log.iter().filter(|(addr, _)| *addr == SCALE_TO_UNIT).count();
+    assert_eq!(calls, 4);
+}
+
+#[test]
 fn calculate_normals_distinguishes_main_24_bit_and_worker_53_bit_precision() {
     let run_shape = |cw: u16| -> [u32; 3] {
         let mut e = Engine::new();

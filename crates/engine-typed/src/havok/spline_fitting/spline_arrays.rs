@@ -39,19 +39,25 @@ pub(super) fn resize(e: &mut Engine, array: Ptr, n: i32, width: i32) {
     }
     e.mem.set_u32(array.addr() + 4, n as u32);
 }
-pub(super) fn allocate(e: &mut Engine, array: Ptr, n: i32, width: i32, size: u32) {
+// The array constructors use the size written back by the heap, including any padding.
+pub(super) fn allocate(e: &mut Engine, array: Ptr, n: i32, width: i32, size: u32) -> i32 {
     let alloc = allocator(e);
-    let (buffer, count, capacity) = if n > 0 {
+    let (buffer, count) = if n > 0 {
         e.mem.set_u32(size, n.wrapping_mul(width) as u32);
         let buffer = e.vcall(alloc, 12, &[size]).u32();
-        let capacity = e.mem.i32(size) / width;
-        (buffer, (n as u32), (capacity as u32))
+        (buffer, e.mem.i32(size) / width)
     } else {
-        (0, 0, 0x8000_0000)
+        (0, 0)
+    };
+    let capacity = if count == 0 {
+        0x8000_0000
+    } else {
+        count as u32
     };
     e.mem.set_u32(array.addr(), buffer);
-    e.mem.set_u32(array.addr() + 4, count);
+    e.mem.set_u32(array.addr() + 4, count as u32);
     e.mem.set_u32(array.addr() + 8, capacity);
+    count
 }
 pub(super) fn release(e: &mut Engine, array: Ptr, width: u32) {
     let alloc = allocator(e);
@@ -151,18 +157,13 @@ pub fn spans_covered(
     e.with_stack(0x300, |e, frame| {
         let base = frame.addr() + 0x1dc;
         let marks = Ptr::new(base + 12);
-        allocate(e, marks, last + 1, 1, base + 20);
+        let bytes = allocate(e, marks, last + 1, 1, base + 20);
         let flags = e.mem.u32(marks.addr());
-        if last >= 0 {
+        if bytes > 0 {
             typed_call!(
                 crate::crt::FAMILY,
                 0x00ec_61c0,
-                crate::crt::mem::memset(
-                    e,
-                    crate::word_as(flags),
-                    0u32,
-                    crate::word_as((last + 1) as u32)
-                )
+                crate::crt::mem::memset(e, flags, 0u32, bytes as u32)
             );
         }
         for i in 0..=count {
@@ -173,9 +174,7 @@ pub fn spans_covered(
                 crate::havok::spline_fitting::span::knot_span_search(e, last, degree, u, knots)
             );
             let left = stored(x87_add(wide(get(e, knots, span)), wide(margin)));
-            if (span == last || left <= u)
-                && u <= stored(x87_sub(wide(get(e, knots, span + 1)), wide(margin)))
-            {
+            if left <= u && u <= stored(x87_sub(wide(get(e, knots, span + 1)), wide(margin))) {
                 e.mem.set_u8(flags.wrapping_add((span - degree) as u32), 1);
             }
         }

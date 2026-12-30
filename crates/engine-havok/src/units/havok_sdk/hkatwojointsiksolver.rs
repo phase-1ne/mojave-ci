@@ -186,7 +186,7 @@ fn bits_and(v: Vec4, mask: [u32; 4]) -> Vec4 {
 /// The half of the inverse rotation of `v` by `q`, as the code spells it with `SHUFPS`: the
 /// dot product `z + (y + x)` of `v * q`, `cross = v.yzx * q.zxy - v.zxy * q.yzx`, then
 /// `cross * w + ((w * w - 0.5) * v + dot * q)` (the caller doubles it).
-fn inverse_rotate_half(e: &Engine, q: Vec4, v: Vec4) -> Vec4 {
+pub(super) fn inverse_rotate_half(e: &Engine, q: Vec4, v: Vec4) -> Vec4 {
     let dot = sum3(mul4(v, q));
     let cross = sub4(
         mul4(shufps(v, v, 0xc9), shufps(q, q, 0xd2)),

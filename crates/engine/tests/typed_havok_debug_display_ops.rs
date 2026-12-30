@@ -435,6 +435,43 @@ mod hkdebugdisplay_callback {
     }
 
     #[test]
+    fn compose_tests_only_the_low_byte_of_draw_root() {
+        let mut e = Engine::new_untyped_for_test();
+        e.typed_apply_for_test(&[&engine_typed::havok::HAVOK], "");
+        e.map(0x0100_0000, 0x0030_0000);
+        install_rotation_bias(&mut e);
+        let stack = aligned(&mut e, 0x80);
+        let router = e.mem.alloc(4);
+        e.mem.set_u32(router, stack);
+        e.register_double(MEMORY_ROUTER, move |_, _| router.into_ret());
+        install_transform(&mut e, TRANSFORM_POINT);
+        e.register(QUATERNION_SET_MUL, |e, a| {
+            store_vec(e, a[0], [0., 0., 0., 1.]);
+            Ret::default()
+        });
+        let lines = record_lines(&mut e, DISPLAY_LINE);
+        let parents = e.mem.alloc(2);
+        e.mem.set_u16(parents, 0xffff);
+        let local = aligned(&mut e, 0x30);
+        let root = transform_with_marker(&mut e, 1.);
+        hkdebugdisplay_callback::compose(
+            &mut e,
+            Ptr::new(0),
+            1,
+            parents,
+            local,
+            root,
+            4,
+            5,
+            0x66,
+            1.,
+            0x100,
+        );
+        // 00c9990f sees a zero byte, leaving just the three axis lines.
+        assert_eq!(lines.borrow().len(), 3);
+    }
+
+    #[test]
     fn compose() {
         Diff::new(entry!(
             0x00c9_9d40,
@@ -510,7 +547,7 @@ mod hkdebugdisplay_callback {
                 5u32,
                 0x66u32,
                 1.5f32 + case.word(0) as f32,
-                1u32
+                if case.word(0) == 0 { 0x100u32 } else { 1u32 }
             ]
             .to_vec()
         })

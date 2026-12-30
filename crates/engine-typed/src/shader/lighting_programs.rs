@@ -2047,11 +2047,7 @@ pub fn bind_diffuse(e: &mut Engine, this: Ptr, geometry: Ptr, pass: Ptr) {
         0x00e7_de90,
         crate::shader::state::set_address_modes(e, crate::word_as(stage), 3)
     );
-    typed_call!(
-        FAMILY,
-        0x00bb_c610,
-        clear_textures(e, Ptr::NULL, Ptr::new(pass), 2)
-    );
+    clear_textures(e, Ptr::NULL, Ptr::new(pass), 2);
     let second = e.mem.u32(object + 0x60);
     let second = typed_call!(
         FAMILY,
@@ -2092,11 +2088,7 @@ pub fn bind_normal(e: &mut Engine, this: Ptr, geometry: Ptr, pass: Ptr) {
         0x00e7_de90,
         crate::shader::state::set_address_modes(e, crate::word_as(stage), 3)
     );
-    typed_call!(
-        FAMILY,
-        0x00bb_c610,
-        clear_textures(e, Ptr::NULL, Ptr::new(pass), 1)
-    );
+    clear_textures(e, Ptr::NULL, Ptr::new(pass), 1);
     e.vcall(this.addr(), 0x108, &args![]);
     let value = e.mem.u32(object + 0x70);
     typed_call!(

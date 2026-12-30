@@ -1,5 +1,5 @@
 use crate::native::Real;
-use engine_core::x87::x87_step;
+use engine_core::x87::{x87_load32, x87_m32, x87_step};
 
 use super::components::{
     component_cast_caravan_card, component_checked_cast, component_game_unavailable,
@@ -2001,7 +2001,7 @@ pub fn get_unclamped_z_angle_from_vector(e: &mut Engine, vector: Ptr) -> f32 {
         };
         return e.mem.f32(turn);
     }
-    let ratio = crate::native::to_float(f64::from(x) / f64::from(y));
+    let ratio = (x87_step(x87_load32(x.to_bits())) / x87_m32(y.to_bits())).single();
     let mut angle = e.inline_helper().call(0x004b_1460, &args![ratio]).f32();
     if y < 0.0f32 {
         let half_turn = e.mem.f64(HALF_TURN);

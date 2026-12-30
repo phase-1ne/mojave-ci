@@ -309,6 +309,7 @@ pub fn load_binary(e: &mut Engine, this: Ptr<NiUVData>, stream: Ptr) {
         let lower = words.addr();
         let upper = lower + 4;
         let argument = lower + 8;
+        e.mem.set_u32(argument, stream.addr());
         for channel in 0..4u32 {
             let (count_word, type_word) = if channel == 0 {
                 (lower, upper)

@@ -1,8 +1,8 @@
 //! The LOS pathing request (Xbox PDB names): its constructor, destructor, scalar deleting
 //! destructor, copy constructor, `CopyTo`, the search-centre setter, and the save/load pair.
 //!
-//! The search centre is copied as words. The radius passes through the x87 stack,
-//! which quiets a signalling NaN.
+//! The search centre is copied as words. Both radii pass through the x87 stack on construction
+//! and copy, which quiets signalling NaNs.
 
 use super::layout::PathingRequestLOS;
 use super::FAMILY;
@@ -61,7 +61,7 @@ pub fn new(e: &mut Engine, this: Ptr<PathingRequestLOS>) -> Ptr<PathingRequestLO
         0x0068_15c0,
         leaf::same_word(e, t + SEARCH_CENTER_OFFSET)
     );
-    let radius = e.global::<f32>(DEFAULT_IGNORE_RADIUS);
+    let radius = x87_quiet(e.global::<f32>(DEFAULT_IGNORE_RADIUS));
     e.set(this, PathingRequestLOS::fIgnoreLocationRadius, radius);
     e.set(this, PathingRequestLOS::fSearchCenterRadius, 0.0);
     this
@@ -122,7 +122,7 @@ pub fn copy_new(
         0x0049_f1c0,
         scene::containers::point_array_new(e, Ptr::new(t + IGNORE_LOCATIONS))
     );
-    let radius = e.get(source, PathingRequestLOS::fIgnoreLocationRadius);
+    let radius = x87_quiet(e.get(source, PathingRequestLOS::fIgnoreLocationRadius));
     e.set(this, PathingRequestLOS::fIgnoreLocationRadius, radius);
     typed_call!(
         leaf::FAMILY,
@@ -205,9 +205,9 @@ pub fn copy_to(e: &mut Engine, this: Ptr<PathingRequestLOS>, dest: Ptr<PathingRe
             crate::word_as(d + IGNORE_LOCATIONS)
         )
     );
-    let radius = e.get(this, PathingRequestLOS::fIgnoreLocationRadius);
+    let radius = x87_quiet(e.get(this, PathingRequestLOS::fIgnoreLocationRadius));
     e.set(dest, PathingRequestLOS::fIgnoreLocationRadius, radius);
-    let search_radius = e.get(this, PathingRequestLOS::fSearchCenterRadius);
+    let search_radius = x87_quiet(e.get(this, PathingRequestLOS::fSearchCenterRadius));
     let x = e.mem.u32(t + SEARCH_CENTER_OFFSET);
     let y = e.mem.u32(t + SEARCH_CENTER_OFFSET + 4);
     let z = e.mem.u32(t + SEARCH_CENTER_OFFSET + 8);

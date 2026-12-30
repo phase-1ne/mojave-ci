@@ -249,7 +249,7 @@ pub fn hkp_constraint_solver_setup_solve(
                         let data_word = e.mem.u32(data + 0x28);
                         engine_core::typed_call!(crate::havok::FAMILY, 0x00d9_2900, crate::havok::simple_contacts::hkpsimplecontactconstraintdata_contact_callbacks::hk_simple_contact_constraint_data_fire_callbacks(e,crate::word_as(Ptr::<()>::new(data)),crate::word_as(Ptr::<()>::new(context)),crate::word_as(Ptr::<()>::new(data_word)),crate::word_as(2u32)));
                     }
-                    if flags & 4 != 0 {
+                    if e.mem.u8(record + 0x12) & 4 != 0 {
                         let constraint = e.mem.u32(record);
                         let data = e.mem.u32(constraint + 0xc);
                         e.vcall(data, 0x38, &args![context]);

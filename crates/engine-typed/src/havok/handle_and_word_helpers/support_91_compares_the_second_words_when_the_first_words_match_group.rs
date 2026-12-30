@@ -926,12 +926,10 @@ fn visit_sort_20_orders_ascending_through_the_hidden_result(
     compare: u32,
 ) {
     // The exe aligns ESP, then `SUB ESP,0x54` and three pushes: a 0x60-byte frame, the pivot
-    // element copied to +0x40 (00cf853b..00cf8566), the comparison's answer byte at +0x1a
-    // (00cf8570).
+    // element at +0x40 and separate left and right answers at +0x1a and +0x1b.
     with_aligned_frame(e, 0x60, |e, frame| {
         let mut lo = lo;
         let pivot = frame + 0x40;
-        let result = frame + 0x1a;
         loop {
             let middle = (lo.wrapping_add(hi)) >> 1;
             let source = base.wrapping_add((middle as u32).wrapping_mul(0x14));
@@ -941,12 +939,12 @@ fn visit_sort_20_orders_ascending_through_the_hidden_result(
             let mut j = hi;
             loop {
                 let mut left = base.wrapping_add((i as u32).wrapping_mul(0x14));
-                while compare_flag(e, compare, result, left, pivot) {
+                while compare_flag(e, compare, frame + 0x1a, left, pivot) {
                     left = left.wrapping_add(0x14);
                     i = i.wrapping_add(1);
                 }
                 let mut right = base.wrapping_add((j as u32).wrapping_mul(0x14));
-                while compare_flag(e, compare, result, pivot, right) {
+                while compare_flag(e, compare, frame + 0x1b, pivot, right) {
                     right = right.wrapping_sub(0x14);
                     j = j.wrapping_sub(1);
                 }

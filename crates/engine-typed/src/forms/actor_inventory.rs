@@ -1926,7 +1926,7 @@ fn load_face(e: &mut Engine, this: Ptr<TESNPC>, buffer: Ptr, changed: &mut u8) {
                                 )
                             )
                             .addr();
-                            e.mem.set_f32(element, read);
+                            e.mem.set_f32(element, x87_quiet(read));
                             *changed |= 8;
                         }
                     }
@@ -11110,7 +11110,7 @@ pub fn load_legacy_face_data(e: &mut Engine, this: Ptr<TESNPC>, actor: Ptr) {
                                 )
                             )
                             .addr();
-                            e.mem.set_f32(element, read);
+                            e.mem.set_f32(element, x87_quiet(read));
                             changed = true;
                         }
                     }
@@ -11333,7 +11333,7 @@ pub fn load_legacy_face_data(e: &mut Engine, this: Ptr<TESNPC>, actor: Ptr) {
     if e.get(this, TESNPC::fHairLength) != length || e.get(this, TESNPC::iHairColor) != color {
         changed = true;
     }
-    e.set(this, TESNPC::fHairLength, length);
+    e.set(this, TESNPC::fHairLength, x87_quiet(length));
     e.set(this, TESNPC::iHairColor, color);
     let current_bit = engine_core::typed_call!(crate::forms::FAMILY, 0x0046_1580, crate::forms::methods::tesdatahandler_get_offset(e, crate::word_as(base + COMPONENT_ACTOR_BASE_DATA), 1u32); registers base + COMPONENT_ACTOR_BASE_DATA, 1u32)
         .u8();

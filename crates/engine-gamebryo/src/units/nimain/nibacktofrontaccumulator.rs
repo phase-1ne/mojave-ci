@@ -99,7 +99,7 @@ pub fn fn_00aa0f00(
 /// list; the lock's owner is cleared when its count reaches zero), until the
 /// count is zero. Then `RemoveAll` on the list (`00b71300`), `NiAccumulator`'s
 /// virtual table and the `NiObject` destructor (`00a5d3d0`, a tail jump).
-pub fn fn_00aa0dc0(e: &mut Engine, this: Ptr<NiBackToFrontAccumulator>) {
+pub fn fn_00aa0dc0(e: &mut Engine, this: Ptr<NiBackToFrontAccumulator>) -> u32 {
     let items_array = e.get(this, NiBackToFrontAccumulator::m_ppkItems);
     e.mem
         .set_u32(this.addr(), NI_BACK_TO_FRONT_ACCUMULATOR_VTABLE);
@@ -137,7 +137,7 @@ pub fn fn_00aa0dc0(e: &mut Engine, this: Ptr<NiBackToFrontAccumulator>) {
     }
     e.call(POINTER_LIST_REMOVE_ALL, &args![list]);
     e.mem.set_u32(this.addr(), NI_ACCUMULATOR_VTABLE);
-    e.call(NI_OBJECT_DESTRUCTOR, &args![this]);
+    e.call(NI_OBJECT_DESTRUCTOR, &args![this]).u32()
 }
 
 // Translated from 00aa0e50 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -544,7 +544,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
             0x00aa0f00,
             fn_00aa0f00(Ptr<NiBackToFrontAccumulator>) -> Ptr<NiBackToFrontAccumulator>
         ),
-        entry!(0x00aa0dc0, fn_00aa0dc0(Ptr<NiBackToFrontAccumulator>)),
+        entry!(0x00aa0dc0, fn_00aa0dc0(Ptr<NiBackToFrontAccumulator>) -> u32),
         entry!(0x00aa_0ae0, ni_back_to_front_accumulator_is_equal(Ptr, Ptr) -> bool),
         entry!(
             0x00aa_0c00,

@@ -64,7 +64,7 @@ fn extra_data_construct_destruct_create_and_copy() {
     .run()
     .assert_same();
 
-    Diff::new(entry!(0x00a7_b300, extra_data::destruct(Ptr)))
+    Diff::new(entry!(0x00a7_b300, extra_data::destruct(Ptr) -> u32))
         .family(&NIMAIN)
         .control_words(&[MAIN_THREAD])
         .inputs(&[Input::Flag])

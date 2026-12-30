@@ -165,7 +165,7 @@ fn distance_ext_segment_parallelogram_and_triangle_moving_segment() {
     .run()
     .assert_same();
 
-    // 00eb3230: triangle_moving_segment (all 6 candidates can win)
+    // The near endpoint tie in 00eb3230 is checked separately below.
     type TriMoveCase = ([f32; 3], [f32; 3], [f32; 3]);
     let tcases: &[TriMoveCase] = &[
         ([0.5, -0.5, 0.2], [0.0, 0.2, 0.0], [0.0, 0.0, 1.0]), // 0: edge 0 wins
@@ -225,6 +225,34 @@ fn distance_ext_segment_parallelogram_and_triangle_moving_segment() {
     .rounding_by_thread()
     .run()
     .assert_same();
+}
+
+#[test]
+fn triangle_moving_segment_keeps_the_near_endpoint_on_a_tie() {
+    for spec in ["off", "collision"] {
+        let mut e = Engine::new_untyped_for_test();
+        e.call_log = Some(vec![]);
+        e.typed_apply_for_test(&[&engine_typed::collision::COLLISION], spec);
+        setup_bv(&mut e);
+        let tri = alloc_trigon(&mut e, [0.0; 3], [8.0, 0.0, 0.0], [0.0, 8.0, 0.0]);
+        let moving = e.mem.alloc(36);
+        write_pt(&mut e, moving, [2.0, 2.0, 1.0]);
+        write_pt(&mut e, moving + 12, [2.0, 0.0, 0.0]);
+        write_pt(&mut e, moving + 24, [0.0, 0.0, -2.0]);
+        let out = e.mem.alloc(16);
+        let distance = e
+            .call(
+                0x00eb_3230,
+                &args![tri, moving, out, out + 4, out + 8, out + 12],
+            )
+            .f64();
+        // Both paths cross at t = 1/2. The first (00eb348d) hits (2/8, 2/8) at segment 0.
+        assert_eq!(distance, 0.0);
+        let params = [0, 4, 8, 12].map(|i| e.mem.f32(out + i));
+        assert_eq!(params, [0.25, 0.25, 0.0, 0.5], "{spec}");
+        let calls = e.call_log.as_ref().unwrap();
+        assert_eq!(calls.iter().filter(|(a, _)| *a == 0x00eb_1d20).count(), 4);
+    }
 }
 
 #[test]
@@ -464,4 +492,67 @@ fn distance_ext_point_and_segment_box() {
     .rounding_by_thread()
     .run()
     .assert_same();
+}
+
+#[test]
+fn distance_ext_box_offset_nan_operands() {
+    use super::bv_harness::BOTH_THREADS;
+    use engine_core::x87::{control_word, set_control_word};
+
+    const Q: u32 = 0x7fc0_0000;
+    const S: u32 = 0x7f80_0123;
+    for word in BOTH_THREADS {
+        let mut e = Engine::new_untyped_for_test();
+        setup_bv(&mut e);
+        let b = Ptr::new(alloc_raw_box(&mut e, [0.0; 3], ID_AXES, [1.0; 3]));
+        e.mem.set_u32(b.addr() + 0x38, S);
+        let p = Ptr::new(alloc_pt(&mut e, [f32::from_bits(Q); 3]));
+        let d = Ptr::new(alloc_pt(&mut e, [1.0; 3]));
+        let t = Ptr::new(e.mem.alloc(4));
+        let sum = Ptr::new(e.mem.alloc(4));
+        e.mem.set_u32(t.addr(), 0);
+        e.mem.set_u32(sum.addr(), 0);
+        let saved = control_word();
+        set_control_word(word);
+
+        // 00eb4cf8 subtracts S from memory, so Q wins and the corner stores Q and -Q.
+        let face = e
+            .displace(0x00eb_4590, |e, a| {
+                assert_eq!(a[5], 2);
+                assert_eq!(e.mem.u32(a[6] + 8), Q);
+                Ret::default()
+            })
+            .unwrap();
+        distance_ext::seg_box_case_no_zeros(&mut e, b, t, sum, p, d);
+        e.put_back(0x00eb_4590, face);
+        distance_ext::seg_box_case_no_zeros(&mut e, b, t, sum, p, d);
+        assert_eq!(e.mem.u32(sum.addr()), Q, "{word:#06x}");
+        assert_eq!(e.mem.u32(t.addr()), 0xffc0_0000, "{word:#06x}");
+
+        // 00eb4df9 also subtracts the extent. At 00eb501d the point is in memory.
+        write_pt(&mut e, p.addr(), [f32::from_bits(Q); 3]);
+        write_pt(&mut e, d.addr(), [1.0, 0.0, 1.0]);
+        e.mem.set_u32(sum.addr(), 0);
+        e.mem.set_u32(t.addr(), 0);
+        distance_ext::seg_box_case_one_zero(&mut e, 0, 2, p, d, b, 1, t, sum);
+        assert_eq!(e.mem.u32(t.addr()), 0xffc0_0000, "{word:#06x}");
+        e.mem.set_u32(b.addr() + 0x38, Q);
+        e.mem.set_u32(p.addr() + 8, S);
+        write_pt(&mut e, d.addr(), [0.0, 0.0, 1.0]);
+        distance_ext::seg_box_case_two_zeros(&mut e, p, 0, 1, sum, b, 2, d, t);
+        assert_eq!(e.mem.u32(t.addr()), Q, "{word:#06x}");
+
+        // At 00eb42f2 and 00eb50ff the centre is in memory. All three axes project Q.
+        e.mem.set_u32(b.addr(), S);
+        e.mem.set_u32(b.addr() + 0x38, 1.0f32.to_bits());
+        let origin = [f32::from_bits(Q), 0.0, 0.0];
+        let segment = Ptr::new(alloc_segment(&mut e, origin, [0.0; 3]));
+        let [x, y, z] = [p, p.byte_add(4), p.byte_add(8)];
+        distance_ext::point_box(&mut e, segment, b, x, y, z);
+        assert_eq!([x, y, z].map(|a| e.mem.u32(a.addr())), [Q; 3]);
+        write_pt(&mut e, p.addr(), [0.0; 3]);
+        distance_ext::segment_box(&mut e, segment, b, t, x, y, z);
+        set_control_word(saved);
+        assert_eq!([x, y, z].map(|a| e.mem.u32(a.addr())), [Q; 3]);
+    }
 }

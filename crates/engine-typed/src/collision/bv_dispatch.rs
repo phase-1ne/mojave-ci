@@ -423,12 +423,14 @@ fn sphere_sphere_find_in<R: Real>(
             ];
             write_words3(e, point_out, point);
             if normals != 0 {
-                let normal = if c > load_r::<R>(e, SMALL_THRESHOLD) {
-                    offset
+                if c > load_r::<R>(e, SMALL_THRESHOLD) {
+                    write_sphere_normals(e, offset, n0, n1);
                 } else {
-                    [0u32, 4, 8].map(|i| e.mem.u32(DEFAULT_AXIS_X + i))
-                };
-                write_sphere_normals(e, normal, n0, n1);
+                    copy_point(e, n0, DEFAULT_AXIS_X);
+                    let negated =
+                        [0u32, 4, 8].map(|i| negated_bits(e.mem.u32(n0.wrapping_add(i))));
+                    write_words3(e, n1, negated);
+                }
             }
             return true;
         }

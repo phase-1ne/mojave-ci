@@ -964,7 +964,7 @@ pub fn ni_geometry_only_render_immediate(e: &mut Engine, this: Ptr, target: Ptr)
 /// without a word at +0xc makes it 0; when it is clear, a skin instance without that word
 /// makes it 0, and one with it makes it 0 unless the light listener (`011f4748`) is null or
 /// its slot +0xa0 answers bit 1. The model data takes it (`SetConsistency`).
-pub fn ni_geometry_calculate_consistency(e: &mut Engine, this: Ptr, force: u32) {
+pub fn ni_geometry_calculate_consistency(e: &mut Engine, this: Ptr, force: u32) -> u32 {
     let t = this.addr();
     let mut consistency = 0x4000u32;
     let mut controller = e.mem.u32(t + CONTROLLERS);
@@ -992,7 +992,8 @@ pub fn ni_geometry_calculate_consistency(e: &mut Engine, this: Ptr, force: u32) 
         }
     }
     let data = e.mem.u32(t + MODEL_DATA);
-    e.call(GEOMETRY_DATA_SET_CONSISTENCY, &args![data, consistency]);
+    e.call(GEOMETRY_DATA_SET_CONSISTENCY, &args![data, consistency])
+        .u32()
 }
 
 // Translated from 00a809b0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1138,7 +1139,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         ),
         entry!(0x00a8_0470, ni_geometry_is_equal(Ptr, Ptr) -> u8),
         entry!(0x00a8_0650, ni_geometry_only_render_immediate(Ptr, Ptr)),
-        entry!(0x00a8_0930, ni_geometry_calculate_consistency(Ptr, u32)),
+        entry!(0x00a8_0930, ni_geometry_calculate_consistency(Ptr, u32) -> u32),
         entry!(0x00a8_09b0, ni_geometry_purge_renderer_data(Ptr, Ptr)),
         entry!(0x00a8_0db0, ni_geometry_save_binary(Ptr, Ptr)),
         entry!(0x00a8_0e70, ni_geometry_get_viewer_strings(Ptr, Ptr)),

@@ -163,9 +163,14 @@ pub fn declaration_construct(e: &mut Engine, this: Ptr) -> Ptr {
 }
 
 // Typed from 00ee88d0
-pub fn declaration_destruct(e: &mut Engine, this: Ptr) {
+pub fn declaration_destruct(e: &mut Engine, this: Ptr) -> u32 {
     e.mem.set_u32(this.addr(), NI_SHADER_DECLARATION_VTABLE);
-    typed_call!(super::FAMILY, 0x00a5_d3d0, object::destruct(e, this.cast()));
+    typed_call!(
+        super::FAMILY,
+        0x00a5_d3d0,
+        object::destruct(e, this.cast()); registers this
+    )
+    .u32()
 }
 
 // Typed from 00eea4e0
@@ -216,7 +221,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00d4_7a30, library_get_name(Ptr) -> u32),
         entry!(0x00ee_8850, declaration_entry_total(Ptr, u32) -> u32),
         entry!(0x00ee_88b0, declaration_construct(Ptr) -> Ptr),
-        entry!(0x00ee_88d0, declaration_destruct(Ptr)),
+        entry!(0x00ee_88d0, declaration_destruct(Ptr) -> u32),
         entry!(0x00ee_88e0, declaration_scalar_deleting_destructor(Ptr, u32) -> Ptr),
         entry!(0x00ee_a4e0, declaration_entry_word(Ptr) -> u16),
     ]

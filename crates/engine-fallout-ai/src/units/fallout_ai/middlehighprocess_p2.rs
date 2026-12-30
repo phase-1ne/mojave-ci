@@ -3039,8 +3039,7 @@ const VATS: u32 = 0x011f_2250;
 /// The VATS target reference (word at this address).
 const VATS_TARGET: u32 = 0x011f_21cc;
 
-/// The attack rate of the process's weapon for the shot counters:
-/// `1 / (GetAttackSpeed(form, HasModEffectActive(item, 8)) * base rate)`.
+/// Time between shots. The game stores the rate as a float before dividing.
 fn automatic_shot_interval(e: &mut Engine, p: u32, form: u32) -> f32 {
     let base = e.call(FORM_BASE_RATE, &args![form]).f64();
     let item = e.mem.u32(p + 0x114);
@@ -3050,7 +3049,8 @@ fn automatic_shot_interval(e: &mut Engine, p: u32, form: u32) -> f32 {
     let speed = e
         .call(WEAPON_ATTACK_SPEED, &args![form, mod_active as u32])
         .f64();
-    (x87_step(speed) * base).single()
+    let rate = (x87_step(speed) * base).single();
+    (x87_step(1.0_f64) / f64::from(rate)).single()
 }
 
 // Translated from 00929d40 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3073,7 +3073,7 @@ pub fn middle_high_process_clear_automatic_shots_to_fire(
     let form = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, item));
     if e.call(FORM_IS_AUTOMATIC, &args![form]).bool() && clear != 0 {
         let interval = automatic_shot_interval(e, p, form);
-        e.mem.set_f32(p + 0x1d4, (1.0 / f64::from(interval)) as f32);
+        e.mem.set_f32(p + 0x1d4, interval);
     } else {
         e.mem.set_f32(p + 0x1d4, 0.0);
     }
@@ -3114,7 +3114,6 @@ pub fn middle_high_process_get_automatic_shots_to_fire(
         1.0
     };
     let scale = x87_quiet(scale_value);
-    let counter = f64::from(e.mem.f32(p + 0x1d4));
     let player: u32 = e.global(PLAYER);
     let target: u32 = e.global(VATS_TARGET);
     let reduction = if actor == player {
@@ -3131,13 +3130,14 @@ pub fn middle_high_process_get_automatic_shots_to_fire(
         let setting = f64::from(setting_float(e, AIM_SETTING_B));
         (x87_step(setting) * frame_time * f64::from(scale)).value()
     };
-    e.mem.set_f32(p + 0x1d4, (counter - reduction) as f32);
-    let interval = automatic_shot_interval(e, p, form);
+    let counter = x87_m32(e.mem.u32(p + 0x1d4));
+    e.mem.set_f32(p + 0x1d4, (x87_step(counter) - reduction).single());
+    let step = automatic_shot_interval(e, p, form);
     let mut count = 0u8;
-    let step = (1.0 / f64::from(interval)) as f32;
     while e.mem.f32(p + 0x1d4) < 0.0 {
         let counter = f64::from(e.mem.f32(p + 0x1d4));
-        e.mem.set_f32(p + 0x1d4, (counter + f64::from(step)) as f32);
+        e.mem
+            .set_f32(p + 0x1d4, (x87_step(counter) + f64::from(step)).single());
         count = count.wrapping_add(1);
     }
     count
@@ -7047,7 +7047,7 @@ mod tests {
     }
 
     /// A process holding an automatic weapon: base rate 2.0, attack speed
-    /// 0.25, so a shot interval of 0.5.
+    /// 0.25, so a shot interval of 2.0.
     fn automatic_weapon(e: &mut Engine) -> Ptr<MiddleHighProcess> {
         let p = process(e);
         let a = p.addr();
@@ -7122,6 +7122,51 @@ mod tests {
             middle_high_process_get_automatic_shots_to_fire(&mut e, p, other),
             0
         );
+    }
+
+    #[test]
+    fn automatic_fire_rounds_the_timer_and_interval_at_x87_precision() {
+        for (word, timer, interval, shots, left) in [
+            (0x007f, 0x0080_0000, 0x003f_fffe, 2, 0x003f_fffd),
+            (0x027f, 0x007f_ffff, 0x003f_ffff, 1, 0),
+        ] {
+            let mut e = engine();
+            let p = automatic_weapon(&mut e);
+            let counter = p.addr() + 0x1d4;
+            let setting = float_cell(&mut e, f32::from_bits(0x0400_0000));
+            e.register_double(FLOAT_SETTING_VALUE, move |_, _| ret(setting));
+            e.register(FLOAT_C, |_, _| ret_f(1.0 / 128.0));
+            e.register(VATS_PLAYER_UPDATE_MULT, |_, _| ret_f(1.0));
+            e.register(WEAPON_ATTACK_SPEED, |_, _| ret_f(1.0));
+            e.register(FORM_BASE_RATE, |_, _| {
+                ret_f(f64::from(f32::from_bits(0x7e80_0000)))
+            });
+            slot_returns(&mut e, PROCESS_SLOTS, 0x1b8, 1);
+            e.register(ACTOR_RATE_SCALE, |_, _| {
+                ret_f(f64::from(f32::from_bits(0x33a0_0000)))
+            });
+            crate::x87::set_control_word(word);
+            middle_high_process_clear_automatic_shots_to_fire(&mut e, p, 1);
+            let count = middle_high_process_get_automatic_shots_to_fire(&mut e, p, TEST_PLAYER);
+            // In units of 2^-149, 8388608 - 0.625 rounds to 8388607.5 at 24 bits, then up.
+            let remaining = e.mem.u32(counter);
+
+            e.mem.set_u32(setting, 0x037f_fffc);
+            e.register(ACTOR_RATE_SCALE, |_, _| ret_f(1.0));
+            e.register(FORM_BASE_RATE, |_, _| {
+                ret_f(f64::from(f32::from_bits(0x7f00_0003)))
+            });
+            middle_high_process_clear_automatic_shots_to_fire(&mut e, p, 1);
+            let step = e.mem.u32(counter);
+            e.mem.set_u32(p.addr() + 0x118, 0);
+            middle_high_process_clear_automatic_shots_to_fire(&mut e, p, 1);
+            let burst = middle_high_process_get_automatic_shots_to_fire(&mut e, p, TEST_PLAYER);
+            crate::x87::set_control_word(crate::x87::DEFAULT_CONTROL_WORD);
+            assert_eq!((count, remaining), (0, timer));
+            // FDIVRP rounds to 4194302.5 at 24 bits, then down. One step leaves -1.
+            assert_eq!(step, interval);
+            assert_eq!((burst, e.mem.u32(counter)), (shots, left));
+        }
     }
 
     /// A process with sandbox data (a 0x80 byte block, type `kind` at +8,

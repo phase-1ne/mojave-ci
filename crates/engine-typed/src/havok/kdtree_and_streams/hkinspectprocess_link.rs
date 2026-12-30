@@ -1,16 +1,16 @@
 use crate::havok::FAMILY;
 use engine_core::prelude::*;
 use engine_core::typed_call;
-fn consume_member_command(e: &mut Engine, at: u32) {
+fn consume_member_command(e: &mut Engine, at: u32, command: u32) {
     let (object, object_high) = read_u64(e, at);
     let (class, class_high) = read_u64(e, at);
-    let steps = e.with_stack(4, |e, buffer| {
-        read_items(e, at, buffer.addr(), 2, 1);
-        u32::from(e.mem.u16(buffer.addr()))
-    });
-
-    e.with_stack(0xc, |e, path| {
+    e.with_stack(0x14, |e, path| {
         let path_array = path.addr();
+        // The count, allocation sizes, steps and length all overwrite the command word.
+        let slot = path_array + 0x10;
+        e.mem.set_u32(slot, command);
+        read_items(e, at, slot, 2, 1);
+        let steps = u32::from(e.mem.u16(slot));
         e.mem.set_u32(path_array, 0);
         e.mem.set_u32(path_array + 4, 0);
         e.mem.set_u32(path_array + 8, NOT_OWNED);
@@ -18,13 +18,11 @@ fn consume_member_command(e: &mut Engine, at: u32) {
         let router = typed_call!(FAMILY, 0x00c8_5750, crate::havok::agents::memory_router(e));
         let allocator = e.mem.u32(router + 0x10);
         let data = if steps != 0 {
-            e.with_stack(4, |e, bytes| {
-                e.mem.set_u32(bytes.addr(), steps.wrapping_add(steps));
-                let block = e.vcall(allocator, 0xc, &args![bytes]).u32();
-                let rounded = e.mem.i32(bytes.addr());
-                capacity = (rounded.wrapping_sub(rounded >> 31) >> 1) as u32;
-                block
-            })
+            e.mem.set_u32(slot, steps.wrapping_mul(2));
+            let block = e.vcall(allocator, 0xc, &args![slot]).u32();
+            let rounded = e.mem.i32(slot);
+            capacity = (rounded.wrapping_sub(rounded >> 31) >> 1) as u32;
+            block
         } else {
             0
         };
@@ -37,10 +35,8 @@ fn consume_member_command(e: &mut Engine, at: u32) {
         let mut index = 0u32;
         if (steps as i32) > 0 {
             loop {
-                let step = e.with_stack(4, |e, buffer| {
-                    read_items(e, at, buffer.addr(), 2, 1);
-                    e.mem.u16(buffer.addr())
-                });
+                read_items(e, at, slot, 2, 1);
+                let step = e.mem.u16(slot);
                 let data = e.mem.u32(path_array);
                 e.mem
                     .set_u16(data.wrapping_add(index.wrapping_mul(2)), step);
@@ -50,10 +46,8 @@ fn consume_member_command(e: &mut Engine, at: u32) {
                 }
             }
         }
-        let value_size = e.with_stack(4, |e, buffer| {
-            read_items(e, at, buffer.addr(), 4, 1);
-            e.mem.u32(buffer.addr())
-        });
+        read_items(e, at, slot, 4, 1);
+        let value_size = e.mem.u32(slot);
         e.with_stack(0xc, |e, value| {
             let value_array = value.addr();
             e.mem.set_u32(value_array, 0);
@@ -63,12 +57,10 @@ fn consume_member_command(e: &mut Engine, at: u32) {
             let router = typed_call!(FAMILY, 0x00c8_5750, crate::havok::agents::memory_router(e));
             let allocator = e.mem.u32(router + 0x10);
             let data = if value_size != 0 {
-                e.with_stack(4, |e, bytes| {
-                    e.mem.set_u32(bytes.addr(), value_size);
-                    let block = e.vcall(allocator, 0xc, &args![bytes]).u32();
-                    capacity = e.mem.u32(bytes.addr());
-                    block
-                })
+                e.mem.set_u32(slot, value_size);
+                let block = e.vcall(allocator, 0xc, &args![slot]).u32();
+                capacity = e.mem.u32(slot);
+                block
             } else {
                 0
             };
@@ -139,10 +131,11 @@ fn consume_member_command(e: &mut Engine, at: u32) {
     });
 }
 
-fn consume_object_command(e: &mut Engine, at: u32) {
+fn consume_object_command(e: &mut Engine, at: u32, command: u32) {
     let (object, object_high) = read_u64(e, at);
     let (class, class_high) = read_u64(e, at);
     let flags = e.with_stack(4, |e, buffer| {
+        e.mem.set_u32(buffer.addr(), command);
         read_items(e, at, buffer.addr(), 1, 1);
         e.mem.u8(buffer.addr())
     });
@@ -250,11 +243,11 @@ fn read_u64(e: &mut Engine, process: u32) -> (u32, u32) {
 use crate::havok::kdtree_and_streams::hkinspectprocess_dispatch::swap_remove_entry;
 
 // Typed from 00ddbae0
-pub fn hk_inspect_process_consume_command(e: &mut Engine, this: Ptr, command: u8) {
+pub fn hk_inspect_process_consume_command(e: &mut Engine, this: Ptr, command: u32) {
     let at = this.addr();
-    if command == 0x23 {
-        consume_object_command(e, at);
-    } else if command == 0x25 {
-        consume_member_command(e, at);
+    if command & 0xff == 0x23 {
+        consume_object_command(e, at, command);
+    } else if command & 0xff == 0x25 {
+        consume_member_command(e, at, command);
     }
 }

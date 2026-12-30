@@ -729,6 +729,7 @@ pub fn ni_path_controller_load_binary(e: &mut Engine, this: Ptr<NiPathController
     e.call(TIME_CONTROLLER_LOAD_BINARY, &args![this, stream]);
     e.with_stack(8, |e, slots| {
         let local = slots.addr();
+        e.mem.set_u32(local, t);
         let count = local + 4;
         if e.mem.u32(stream + 0xd8) < 0x0a00_0102 {
             let flags = e.mem.u16(stream + 0x286) >> 5;
@@ -1596,6 +1597,33 @@ mod n005_tests {
             a[2].into_ret()
         });
         (stream, file)
+    }
+
+    #[test]
+    fn a_short_bank_read_keeps_the_high_bytes_of_the_controller() {
+        let mut e = Engine::new();
+        e.register(TIME_CONTROLLER_LOAD_BINARY, |_, _| Ret::default());
+        e.register(STREAM_READ_LINK_ID, |_, _| Ret::default());
+        let (stream, file) = test_stream(&mut e, vec![]);
+        e.mem.set_u32(stream + 0xd8, 0x1402_0007);
+        let this = 0x0200_1230u32;
+        e.map(0x0200_1000, 0x1000);
+        // After the base controller, only the flags and one bank byte remain.
+        e.register(0x0300_0000, |e, a| match e.mem.u32(a[0] + 4) {
+            0 => {
+                e.mem.set_u16(a[1], 0);
+                2u32.into_ret()
+            }
+            2 => {
+                e.mem.set_u8(a[1], 1);
+                1u32.into_ret()
+            }
+            _ => 0u32.into_ret(),
+        });
+        e.call(0x00a4_acb0, &[this, stream]);
+        // 00a4acb0 pushes this. The read at 00a4ad24 overwrites only its low byte.
+        assert_eq!(e.mem.u32(this + 0x60), 0x0200_1201);
+        assert_eq!(e.mem.u32(file + 4), 3);
     }
 
     #[test]

@@ -133,7 +133,7 @@ pub fn set_resolve_depth_buffer_mode(e: &mut Engine, this: Ptr, mode: u8) {
 }
 
 // Typed from 00ee8560
-pub fn destruct(e: &mut Engine, this: Ptr) {
+pub fn destruct(e: &mut Engine, this: Ptr) -> u32 {
     let at = this.addr();
     let data = e.mem.u32(at + FIELD_RENDERER_DATA);
     e.mem.set_u32(at, RENDER_TARGET_GROUP_VTABLE);
@@ -150,7 +150,12 @@ pub fn destruct(e: &mut Engine, this: Ptr) {
             release_ref(e, buffer);
         }
     }
-    typed_call!(super::FAMILY, 0x00a5_d3d0, object::destruct(e, this.cast()));
+    typed_call!(
+        super::FAMILY,
+        0x00a5_d3d0,
+        object::destruct(e, this.cast()); registers this
+    )
+    .u32()
 }
 
 // Typed from 00ee85e0
@@ -284,7 +289,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ee_8530, get_rtti() -> Ptr),
         entry!(0x00ee_8540, get_resolve_depth_buffer_mode(Ptr) -> u8),
         entry!(0x00ee_8550, set_resolve_depth_buffer_mode(Ptr, u8)),
-        entry!(0x00ee_8560, destruct(Ptr)),
+        entry!(0x00ee_8560, destruct(Ptr) -> u32),
         entry!(0x00ee_85e0, get_pixel_format(Ptr, u32) -> u32),
         entry!(0x00ee_8600, get_depth_stencil_pixel_format(Ptr) -> u32),
         entry!(0x00ee_8620, attach_buffer(Ptr, Ptr, u32) -> bool),

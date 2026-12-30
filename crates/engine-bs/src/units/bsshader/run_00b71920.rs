@@ -63,8 +63,8 @@ pub fn fn_00b71a10(e: &mut Engine, this: Ptr, first: u32, second: u32, _unused_2
 /// matrix `out` from the 3x3 float matrix `rotation` transposed and
 /// multiplied by `scale` (row `i` of `out` is column `i` of `rotation`,
 /// with 0 in its fourth float), and the translation row `point` minus the
-/// floats at `011f474c` with 1 last.
-pub fn fn_00b71a40(e: &mut Engine, out: Ptr, rotation: Ptr, point: Ptr, scale: f32) {
+/// floats at `011f474c` with 1 last. EAX holds `out` through the return.
+pub fn fn_00b71a40(e: &mut Engine, out: Ptr, rotation: Ptr, point: Ptr, scale: f32) -> u32 {
     let out = out.addr();
     let rotation = rotation.addr();
     let point = point.addr();
@@ -98,6 +98,7 @@ pub fn fn_00b71a40(e: &mut Engine, out: Ptr, rotation: Ptr, point: Ptr, scale: f
         e.mem.set_u32(out + slot * 4, x87_store32(value));
     }
     e.mem.set_u32(out + 0x3c, x87_store32(1.0));
+    out
 }
 
 /// The allocation `00aa13e0` (`cdecl`, one word), `BSShaderProperty`'s constructor
@@ -164,7 +165,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b7_19c0, fn_00b719c0(f64, f64) -> f64),
         entry!(0x00b7_19e0, fn_00b719e0(Ptr) -> f32),
         entry!(0x00b7_1a10, fn_00b71a10(Ptr, u32, u32, u32)),
-        entry!(0x00b7_1a40, fn_00b71a40(Ptr, Ptr, Ptr, f32)),
+        entry!(0x00b7_1a40, fn_00b71a40(Ptr, Ptr, Ptr, f32) -> u32),
     ]
 }
 
@@ -238,7 +239,8 @@ mod tests {
         e.mem.set_f32(point, 10.0);
         e.mem.set_f32(point + 4, 20.0);
         e.mem.set_f32(point + 8, 30.0);
-        e.call(0x00b7_1a40, &args![out, rotation, point, 2.0f32]);
+        let result = e.call(0x00b7_1a40, &args![out, rotation, point, 2.0f32]);
+        assert_eq!(result.u32(), out);
         let got: Vec<f32> = (0..16).map(|i| e.mem.f32(out + i * 4)).collect();
         assert_eq!(
             got,

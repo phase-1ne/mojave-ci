@@ -525,6 +525,35 @@ const FIXED: [Input; 3] = [
 // ---- The modifiers ----
 
 #[test]
+fn particle_time_limit_and_speed_pass_through_float_loads() {
+    let mut e = Engine::new();
+    stand_ins(&mut e);
+    let data = object(&mut e, 0x80);
+    let info = e.mem.alloc(2 * 0x1c);
+    let positions = e.mem.alloc(24);
+    let angles = e.mem.alloc(8);
+    let speeds = block(&mut e, 8, &[0, 0x7f80_0001]);
+    e.mem.set_u32(data + 0x20, positions);
+    e.mem.set_u16(data + 0x50, 1);
+    e.mem.set_u32(data + 0x5c, angles);
+    e.mem.set_u32(data + 0x70, info);
+    e.mem.set_u32(data + 0x74, speeds);
+    let data = Ptr::new(data);
+    // FLD sets bit 22 of the signalling NaN before each store.
+    modifiers::position(&mut e, Ptr::NULL, f32::from_bits(0x7f80_0001), data);
+    assert_eq!(e.mem.u32(info + 0x14), 0x7fc0_0001);
+    e.mem.set_u32(info + 0x14, 0);
+    e.mem.set_u32(0x010b_db90, 0x7f80_0001);
+    modifiers::rotation(&mut e, Ptr::NULL, 0.0, data);
+    assert_eq!(e.mem.u32(0x0120_2520), 0x7fc0_0001);
+    e.mem.set_u16(data.addr() + 0x50, 2);
+    e.register(0x00a9_64c0, |_, _| Ret::default());
+    modifiers::remove_particle(&mut e, data, 0);
+    assert_eq!(e.mem.u32(speeds), 0x7fc0_0001);
+    assert_eq!(e.mem.u32(speeds + 4), 0x7f80_0001);
+}
+
+#[test]
 fn particles_position() {
     // The count; the time; the particles' floats.
     for base in BY_THREAD {
@@ -1027,6 +1056,46 @@ fn particles_set_update_skip() {
 }
 
 #[test]
+fn simple_color_quiets_unblended_components() {
+    let mut e = Engine::new();
+    stand_ins(&mut e);
+    let data = object(&mut e, 0x80);
+    let info = e.mem.alloc(0x1c);
+    words(&mut e, info + 0xc, &[HALF, ONE]);
+    let colors = e.mem.alloc(16);
+    e.mem.set_u32(data + 0x28, colors);
+    e.mem.set_u16(data + 0x50, 1);
+    e.mem.set_u32(data + 0x70, info);
+    let m = modifier(&mut e, 0x60, 0);
+    words(&mut e, m + 0x28, &[0x7f80_0001, HALF, ONE, 0x7f80_0001]);
+    modifiers::simple_color(&mut e, Ptr::new(m), 0, Ptr::new(data));
+    // Zero spans and fades select colour 2. FLD sets bit 22 before each component is stored.
+    assert_eq!(e.mem.u32(colors), 0x7fc0_0001);
+    assert_eq!(e.mem.u32(colors + 12), 0x7fc0_0001);
+}
+
+#[test]
+fn unblended_particle_colour_quiets_signalling_channels() {
+    let mut e = Engine::new_untyped_for_test();
+    stand_ins(&mut e);
+    let data = e.mem.alloc(0x90);
+    let info = e.mem.alloc(0x1c);
+    let colour = e.mem.alloc(0x10);
+    e.mem.set_u32(data + 0x28, colour);
+    e.mem.set_u16(data + 0x50, 1);
+    e.mem.set_u32(data + 0x70, info);
+    e.mem.set_u32(info + 0x10, ONE);
+    let m = e.mem.alloc(0x60);
+    words(&mut e, m + 0x28, &[0x7f80_0001, ONE, HALF, 0xff80_0002]);
+
+    modifiers::simple_color(&mut e, Ptr::new(m), 0, Ptr::new(data));
+
+    // Zero spans select colour 2. The x87 copies at 00c60563 and 00c60656 set bit 22.
+    assert_eq!(e.mem.u32(colour), 0x7fc0_0001);
+    assert_eq!(e.mem.u32(colour + 0xc), 0xffc0_0002);
+}
+
+#[test]
 fn particles_simple_color() {
     // Colours or none; the count; the colour points (span 1 zero or not, span 2 zero or not) and the
     // fade points; the particles' floats.
@@ -1301,6 +1370,22 @@ fn particles_do_update_system() {
 }
 
 #[test]
+fn particle_system_quiets_the_time_argument_and_last_time() {
+    let mut e = Engine::new_untyped_for_test();
+    stand_ins(&mut e);
+    let target = object(&mut e, 0x110);
+    let data = object(&mut e, 0x90);
+    e.mem.set_u32(target + 0xb8, data);
+    let time = f32::from_bits(0x7f80_0001);
+
+    // 00c1aed1 pushes a quiet NaN and 00c1b354 stores one, even for a direct call.
+    system::update_system(&mut e, Ptr::new(target), time);
+    assert_eq!(e.mem.u32(LOG + 16), 0x7fc0_0001);
+    system::do_update_system(&mut e, Ptr::new(target), time);
+    assert_eq!(e.mem.u32(target + 0xd4), 0x7fc0_0001);
+}
+
+#[test]
 fn particles_update_system() {
     // The hand-off's switch, manager (none, its byte clear, set), the data's radius above zero or
     // not, the thread its own or another, the hand-off's object or none, the manager's answer; the
@@ -1375,6 +1460,26 @@ fn particles_update_system() {
             .run()
             .assert_same();
     }
+}
+
+#[test]
+fn controller_quiets_times_before_passing_them_on() {
+    let mut e = Engine::new_untyped_for_test();
+    stand_ins(&mut e);
+    let target = object(&mut e, 0x110);
+    let controller = object(&mut e, 0x34);
+    words(&mut e, controller + 0x28, &[0xff80_0002, target]);
+    let time = block(&mut e, 4, &[0x7f80_0001]);
+    e.register(0x00a3_6250, |e, a| {
+        log(e, 1, a[1]);
+        ret(0)
+    });
+
+    system::update_ctlr(&mut e, Ptr::new(controller), Ptr::new(time));
+
+    // 00c2725c and 00c27283 push x87 stores, preserving the sign and setting bit 22.
+    assert_eq!(e.mem.u32(LOG + 8), 0x7fc0_0001);
+    assert_eq!(e.mem.u32(LOG + 24), 0xffc0_0002);
 }
 
 #[test]

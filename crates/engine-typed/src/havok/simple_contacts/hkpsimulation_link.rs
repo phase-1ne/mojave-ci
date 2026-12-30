@@ -1,4 +1,3 @@
-use crate::havok::box_contacts::hkpboxboxagent_collection::rounded;
 use crate::havok::caching_shape_phantom::profile_record;
 use crate::havok::FAMILY;
 use engine_core::prelude::*;
@@ -49,8 +48,7 @@ pub fn hkp_constraint_query_in_set(
         e.mem.set_u32(to, bits);
     };
     let product = |e: &mut Engine, a: u32, b: u32, to: u32| {
-        let value = rounded(x87_load32(e.mem.u32(a)) * x87_m32(e.mem.u32(b)));
-        e.mem.set_u32(to, store_float(value));
+        e.mem.set_u32(to, x87_mul_store32(e.mem.u32(a), e.mem.u32(b)));
     };
     copy(e, info + 0x10c, query);
     product(e, info + 0x11c, info + 0x10c, query + 4);
@@ -75,8 +73,4 @@ pub fn hkp_constraint_query_in_set(
             bits,
         );
     }
-}
-
-fn store_float(v: f64) -> u32 {
-    crate::native::to_float(v).to_bits()
 }

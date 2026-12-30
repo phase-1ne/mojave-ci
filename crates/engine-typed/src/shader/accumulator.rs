@@ -18,7 +18,9 @@ use super::state;
 use super::{elem_addr, low8, FAMILY};
 use crate::culling::layout::{NiMatrix3, NiPoint3, NiTransform};
 use crate::draw::{capture, packet};
+use crate::native::{Main24, Real};
 use engine_core::ptr::Ptr;
+use engine_core::x87::{x87_mul_store32, x87_quiet, x87_quiet_bits};
 use engine_core::{args, typed_call, Engine};
 
 /// The thread block's word with the thread's index (`+0x2bc`).
@@ -539,49 +541,34 @@ const ORIGIN: u32 = 0x011f_474c;
 
 // Typed from 00b71a40
 /// `cdecl(out, rotation, point, scale)`: a Direct3D matrix (row vectors) from a rotation scaled, the
-/// point less the world origin as the translation, 0 0 0 1 as the last column. Directed rounding
-/// also determines the sign of zero when a coordinate equals the origin.
+/// point less the world origin as the translation, 0 0 0 1 as the last column. Returns the destination.
 pub fn make_matrix(
     e: &mut Engine,
     out: u32,
     rotation: Ptr<NiMatrix3>,
     point: Ptr<NiPoint3>,
     scale: f32,
-) {
-    if crate::native::directed_rounding() {
-        matrix::<crate::native::Main24>(e, out, rotation, point, scale);
-    } else {
-        matrix::<f64>(e, out, rotation, point, scale);
-    }
-}
-
-fn matrix<R: crate::native::Real>(
-    e: &mut Engine,
-    out: u32,
-    rotation: Ptr<NiMatrix3>,
-    point: Ptr<NiPoint3>,
-    scale: f32,
-) {
-    let scale = R::load(scale.to_bits());
-    let r = |e: &Engine, i: u32| {
-        R::load(e.global::<u32>(elem_addr(rotation, NiMatrix3::m_pEntry, i, 4)))
-    };
+) -> u32 {
+    // Both factors pass through FLD. Quiet the scale before using it as the second operand.
+    let scale = x87_quiet_bits(scale.to_bits());
+    let r = |e: &Engine, i: u32| e.global::<u32>(elem_addr(rotation, NiMatrix3::m_pEntry, i, 4));
     let put = |e: &mut Engine, i: u32, value: f32| e.set_global(out.wrapping_add(i * 4), value);
     // Columns of the rotation become rows: out[0..3] = r0 r3 r6, out[4..7] = r1 r4 r7, out[8..11] =
     // r2 r5 r8, each times the scale.
     for (row, first) in (0u32..).zip([0u32, 1, 2]) {
         for column in 0..3u32 {
-            let v = r(e, first + 3 * column) * scale;
-            put(e, 4 * row + column, f32::from_bits(v.store()));
+            let bits = x87_mul_store32(r(e, first + 3 * column), scale);
+            put(e, 4 * row + column, f32::from_bits(bits));
         }
         put(e, 4 * row + 3, 0.0);
     }
     for (i, field) in (0u32..).zip([NiPoint3::x, NiPoint3::y, NiPoint3::z]) {
-        let origin = R::load(capture::own_at::<u32>(e, ORIGIN.wrapping_add(4 * i)));
-        let v = R::load(e.get(point, field).to_bits()) - origin;
+        let origin = Main24::operand(capture::own_at::<u32>(e, ORIGIN.wrapping_add(4 * i)));
+        let v = Main24::load(e.get(point, field).to_bits()) - origin;
         put(e, 12 + i, f32::from_bits(v.store()));
     }
     put(e, 15, 1.0);
+    out
 }
 
 /// `D3DTS_WORLD`; the render state's world-transform notice (slot 0x30).
@@ -601,7 +588,7 @@ pub fn set_world_transform(
     type R = NiDX9Renderer;
     let t = transform.addr();
     let world = this.addr().wrapping_add(R::m_kWorld.off);
-    let scale = e.get(transform, NiTransform::m_fScale);
+    let scale = x87_quiet(e.get(transform, NiTransform::m_fScale));
     let rotation = transform.at(NiTransform::m_Rotate);
     let point = transform.at(NiTransform::m_Translate);
     // The renderer's world matrix and directions are the drawing side's own (`draw::statics::RENDERER_BLOCKS`): the
@@ -624,38 +611,32 @@ pub fn set_world_transform(
     } else {
         e.vcall(state.addr(), SLOT_STATE_TRANSFORM, &args![t]);
     }
-    if crate::native::directed_rounding() {
-        model_directions::<crate::native::Main24>(e, this, transform);
-    } else if crate::native::float_precision() {
-        model_directions::<f32>(e, this, transform);
-    } else {
-        model_directions::<f64>(e, this, transform);
-    }
+    model_directions(e, this, transform);
 }
 
-fn model_directions<F: crate::native::Real>(
-    e: &mut Engine,
-    this: Ptr<NiDX9Renderer>,
-    transform: Ptr<NiTransform>,
-) {
+fn model_directions(e: &mut Engine, this: Ptr<NiDX9Renderer>, transform: Ptr<NiTransform>) {
     type R = NiDX9Renderer;
     let t = transform.addr();
-    let s = F::load(e.get(transform, NiTransform::m_fScale).to_bits());
-    let entry = |e: &Engine, i: u32| F::load(e.global::<u32>(t.wrapping_add(i * 4)));
-    // The rotation scaled, each entry stored as a float.
-    let mut a = [F::ZERO; 9];
+    let s = x87_quiet_bits(e.get(transform, NiTransform::m_fScale).to_bits());
+    // Only the last rotation entry is a memory operand of FMUL (00e6fc59).
+    let mut a = [Main24::ZERO; 9];
     for (i, value) in (0u32..).zip(a.iter_mut()) {
-        let r = entry(e, i);
-        *value = F::load(if i == 8 { s * r } else { r * s }.store());
+        let r = e.global::<u32>(t.wrapping_add(i * 4));
+        let product = if i == 8 {
+            x87_mul_store32(s, r)
+        } else {
+            x87_mul_store32(r, s)
+        };
+        *value = Main24::load(product);
     }
     let v = |e: &Engine, i: u32| {
-        F::load(capture::own_at::<u32>(
+        Main24::load(capture::own_at::<u32>(
             e,
             elem_addr(this, R::kDirectionA, i, 4),
         ))
     };
     let w = |e: &Engine, i: u32| {
-        F::load(capture::own_at::<u32>(
+        Main24::load(capture::own_at::<u32>(
             e,
             elem_addr(this, R::kDirectionB, i, 4),
         ))
@@ -667,7 +648,12 @@ fn model_directions<F: crate::native::Real>(
         capture::set_own_at(e, elem_addr(this, R::kModelDirectionA, i, 4), value.store());
     }
     let out3 = a[6] * w(e, 2) + (a[0] * w(e, 0) + a[3] * w(e, 1));
-    let out4 = (a[1] * w(e, 0) + a[4] * w(e, 1)) + w(e, 2) * a[7];
+    // 00e6fd3b multiplies by the second component directly from memory.
+    let y = Main24::operand(capture::own_at::<u32>(
+        e,
+        elem_addr(this, R::kDirectionB, 1, 4),
+    ));
+    let out4 = (a[1] * w(e, 0) + a[4] * y) + w(e, 2) * a[7];
     let out5 = (w(e, 0) * a[2] + w(e, 1) * a[5]) + w(e, 2) * a[8];
     for (i, value) in (0u32..).zip([out3, out4, out5]) {
         capture::set_own_at(e, elem_addr(this, R::kModelDirectionB, i, 4), value.store());

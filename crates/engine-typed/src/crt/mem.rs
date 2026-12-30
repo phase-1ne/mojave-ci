@@ -3,8 +3,8 @@
 //! direction (see the family's notes); the paths, their tests and every call stay the exe's.
 
 use super::{
-    chunk, low_byte, move_down, move_up, overlaps_above, pair_room, signed, small, unsigned,
-    FAMILY, SCAN, SSE2_AVAILABLE,
+    chunk, low_byte, move_down, move_up, overlaps_above, page_room, pair_room, signed, small,
+    unsigned, FAMILY, SCAN, SSE2_AVAILABLE,
 };
 use engine_core::{typed_call, Engine, Ptr};
 
@@ -24,9 +24,9 @@ fn signed_rem16(x: u32) -> i32 {
 }
 
 /// `REP MOVSB` forward: byte by byte where the destination overlaps the source from above (each
-/// byte may be one just written), a run otherwise.
+/// byte may be one just written) or a page ends within the run.
 fn movsb(e: &Engine, dst: u32, src: u32, count: u32) {
-    if !overlaps_above(dst, src, count) {
+    if count <= page_room(src).min(page_room(dst)) && !overlaps_above(dst, src, count) {
         move_up(e, dst, src, count);
         return;
     }
@@ -39,7 +39,7 @@ fn movsb(e: &Engine, dst: u32, src: u32, count: u32) {
 /// `REP MOVSD` forward (`count` dwords), as [`movsb`] with dword steps.
 fn movsd(e: &Engine, dst: u32, src: u32, count: u32) {
     let bytes = count.wrapping_mul(4);
-    if !overlaps_above(dst, src, bytes) {
+    if bytes <= page_room(src).min(page_room(dst)) && !overlaps_above(dst, src, bytes) {
         move_up(e, dst, src, bytes);
         return;
     }
@@ -116,7 +116,7 @@ pub fn vec_memzero(e: &mut Engine, dst: u32, _value: u32, size: u32) -> u32 {
 fn copy_forward(e: &Engine, mut dst: u32, mut src: u32, mut count: u32) {
     const WORD: u32 = u32::BITS / u8::BITS;
     while count != 0 {
-        let room = super::page_room(dst).min(super::page_room(src));
+        let room = page_room(dst).min(page_room(src));
         if count <= room {
             movsb(e, dst, src, count);
             return;
@@ -222,10 +222,18 @@ pub fn vec_memcpy(e: &mut Engine, dst: u32, src: u32, count: u32) -> u32 {
 /// each moved as two groups of four 16-byte loads and four stores; at least once (`DEC; JNZ`).
 pub fn vec_memcpy_blocks(e: &mut Engine, dst: u32, src: u32, size: u32) {
     let blocks = size >> 7;
-    // Groups of 64 bytes read before they are written: a run gives the same unless the destination
-    // is above the source by less than a group's length.
+    // Only batch whole groups within both pages. A group straddling a page still does
+    // all four loads before any store, even when the last load faults.
     if blocks != 0 && !overlaps_above(dst, src, blocks << 7) {
-        move_up(e, dst, src, blocks << 7);
+        let mut left = blocks << 7;
+        while left != 0 {
+            let at = (blocks << 7) - left;
+            let (d, s) = (dst.wrapping_add(at), src.wrapping_add(at));
+            let room = page_room(d).min(page_room(s));
+            let bytes = left.min((room & !0x3f).max(0x40));
+            move_up(e, d, s, bytes);
+            left -= bytes;
+        }
         return;
     }
     let mut remaining = blocks;
@@ -252,7 +260,19 @@ pub fn memcmp(e: &mut Engine, a: u32, b: u32, count: u32) -> i32 {
     let mut done = 0u32;
     while done < count {
         let (pa, pb) = (a.wrapping_add(done), b.wrapping_add(done));
-        let n = pair_room(pa, pb, count - done);
+        let left = count - done;
+        let room = pair_room(pa, pb, left);
+        // Above four bytes the exe compares whole dwords, even across a page. Only
+        // the two-byte tail has a word load (00ec58d4), the three-byte tail has none.
+        let n = if count <= 4 || room == left as usize {
+            room
+        } else if left >= 4 {
+            (room & !3).max(4)
+        } else if count & 3 == 2 {
+            2
+        } else {
+            room
+        };
         e.mem.read(pa, &mut x[..n]);
         e.mem.read(pb, &mut y[..n]);
         if let Some(i) = (0..n).find(|&i| x[i] != y[i]) {

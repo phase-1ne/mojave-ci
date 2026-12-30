@@ -440,7 +440,7 @@ pub fn register_streamables(e: &mut Engine, this: Ptr, stream: Ptr) -> bool {
 }
 
 // Typed from 00a824d0
-pub fn destruct(e: &mut Engine, this: Ptr) {
+pub fn destruct(e: &mut Engine, this: Ptr) -> u32 {
     let base = this.addr();
     e.mem.set_u32(base, NI_SKIN_PARTITION_VTABLE);
     let renderer = e.global::<u32>(RENDERER_SINGLETON);
@@ -456,7 +456,12 @@ pub fn destruct(e: &mut Engine, this: Ptr) {
             e.call(MEMORY_MANAGER_DEALLOCATE, &args![MEMORY_MANAGER, block]);
         }
     }
-    typed_call!(super::FAMILY, 0x00a5_d3d0, object::destruct(e, this.cast()));
+    typed_call!(
+        super::FAMILY,
+        0x00a5_d3d0,
+        object::destruct(e, this.cast()); registers this
+    )
+    .u32()
 }
 
 // Typed from 00a81c20
@@ -2104,7 +2109,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a8_2250, merge_iterator_step(Ptr) -> u16),
         entry!(0x00a8_22d0, partition_build_vertex_map(Ptr, Ptr, Ptr) -> Ptr),
         entry!(0x00a8_2400, partition_build_tri_list(Ptr, Ptr, Ptr, Ptr)),
-        entry!(0x00a8_24d0, destruct(Ptr)),
+        entry!(0x00a8_24d0, destruct(Ptr) -> u32),
         entry!(0x00a8_2530, collect_triangle_weights(Ptr, Ptr, Ptr, Ptr)),
         entry!(0x00a8_2600, bone_weight_map_set_value(Ptr, Ptr, u32, f32)),
         entry!(0x00a8_2620, bone_weight_map_delete_item(Ptr, Ptr)),

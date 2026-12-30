@@ -106,7 +106,7 @@ pub mod world_drawn;
 pub mod x87;
 
 pub use abi::{AbiFn, Ret};
-pub use engine::{AddrMap, AddrSet, CallHook, Displaced, Engine, OpenHandler, Trace};
+pub use engine::{AddrMap, AddrSet, CallHook, Displaced, Engine, OpenHandler, Trace, FRAME_GAP};
 pub use mem::Mem;
 pub use ptr::{Field, Inline, Layout, Ptr, Scalar};
 

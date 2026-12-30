@@ -2916,7 +2916,7 @@ fn blend_of() {
 fn make_matrix() {
     Diff::new(entry!(
         0x00b7_1a40,
-        acc::make_matrix(u32, Ptr<_>, Ptr<_>, f32)
+        acc::make_matrix(u32, Ptr<_>, Ptr<_>, f32) -> u32
     ))
     .common()
     .inputs(&[
@@ -12152,6 +12152,29 @@ fn lighting30_light_position() {
     .assert_same();
 }
 
+#[test]
+fn fog_keeps_the_middle_term_until_the_dot_product_store() {
+    let mut e = Engine::new_untyped_for_test();
+    let w = world(&mut e);
+    lighting30_entries(&mut e, u32::MAX);
+    let shader = no_lighting_shader(&mut e, &w);
+    let camera = e.mem.alloc(0x200);
+    set(&mut e, 0x011f_91c8, camera);
+    set(&mut e, 0x011f_91e4, 0x2d8);
+    set(&mut e, 0x011f_9610, 0);
+    set(&mut e, 0x011f_9618, ONE);
+    for (k, v) in (0u32..).zip([16_777_216.0f32, 1.0, -16_777_216.0]) {
+        set(&mut e, 0x011f_a2a0 + 4 * k, v.to_bits());
+        set(&mut e, 0x011f_9604 + 4 * k, ONE);
+    }
+    engine_core::units::crt::set_x87_control_word(&mut e, OTHER_THREADS);
+    engine_typed::draw::lighting30::fog(&mut e, Ptr::new(shader));
+    engine_typed::draw::no_lighting::light_fog(&mut e, Ptr::new(shader));
+    // At 53 bits (2^24 + 1) - 2^24 is 1 before the stores at 00bbbf7d and 00bc7203.
+    assert_eq!(e.mem.u32(0x0120_1bcc), ONE);
+    assert_eq!(e.mem.u32(0x0120_2164), ONE);
+}
+
 /// The lighting 3.0 fog (`00bbbe80`): main-thread code (`f32`, the dot product in the exe's order) on
 /// the main thread's word, bit for bit (NaN payloads aside), with play's floats; the far and near
 /// distances both 0.0 or the case's.
@@ -12997,6 +13020,39 @@ fn lighting30_constants_words(e: &mut Engine, c: &Case) -> Vec<u32> {
         }
     }
     vec![this, state]
+}
+
+#[test]
+fn lighting30_setup_constants_quiets_parallax_words() {
+    let mut e = Engine::new_untyped_for_test();
+    let case = Case(vec![
+        Value::Word(0x30),
+        Value::Word(0),
+        Value::Word(1 << 23),
+        Value::Word(0),
+        Value::Word(0),
+        Value::Word(0),
+        Value::F32(0),
+        Value::Word(0),
+        Value::Word(0),
+    ]);
+    let words = lighting30_constants_words(&mut e, &case);
+    for &addr in LIGHTING30_HELPERS {
+        e.register(addr, |_, _| Ret::default());
+    }
+    e.register(0x00c4_c2d0, |_, _| Ret::default());
+    e.register(0x00e6_fbb0, |_, _| Ret::default());
+    let property = e.mem.u32(words[1] + 0xc);
+    set(&mut e, property + 0xe8, 0x7f80_0001);
+    set(&mut e, property + 0xec, ONE);
+    engine_typed::draw::lighting30::setup_constants(
+        &mut e,
+        Ptr::new(words[0]),
+        Ptr::new(words[1]),
+    );
+    // 00bbf14d-00bbf15f sets bit 22 of the signaling NaN and leaves 1.0 unchanged.
+    assert_eq!(e.mem.u32(0x0120_1ba0), 0x7fc0_0001);
+    assert_eq!(e.mem.u32(0x0120_1ba4), ONE);
 }
 
 /// The lighting 3.0 shader's slot 0x7c (`00bbef90`): main-thread code (`f32`; the refraction's steps
@@ -14613,6 +14669,25 @@ fn with_distance_fade(e: &mut Engine, property: u32) {
     set(e, property + 0x34, 0x4316_0000);
     set(e, 0x011f_945c, 0x42c8_0000);
     set(e, 0x011f_9460, 0x43c8_0000);
+}
+
+#[test]
+fn distance_fade_keeps_the_span_at_53_bits() {
+    let mut e = Engine::new_untyped_for_test();
+    let _ = world(&mut e);
+    let property = e.mem.alloc(0x80);
+    set(&mut e, property + 0x34, 0x4b80_0000);
+    for near in [0x011f_945c, 0x011f_9464] {
+        set(&mut e, near, ONE);
+        set(&mut e, near + 4, 0x4b80_0001);
+    }
+    engine_core::units::crt::set_x87_control_word(&mut e, OTHER_THREADS);
+    for flags in [0x20000, 0x80] {
+        set(&mut e, property + 0x20, flags);
+        let fade = group_c::distance_fade(&mut e, Ptr::new(property));
+        // (2^24 - 1) / (2^24 + 1) rounds to 1 - 2^-23 at 00b66cee and 00b66d7b.
+        assert_eq!(fade.to_bits(), 0x3400_0000);
+    }
 }
 
 /// A lighting property's distance fade (slot 0x110, `00b66c40`): main-thread code (`f32`) on the main thread's

@@ -1717,6 +1717,20 @@ mod tests {
     }
 
     #[test]
+    fn inverse_pose_rotates_the_reference_translation_back() {
+        let mut e = exe();
+        add_quaternions(&mut e);
+        let (router, arena) = heap(&mut e, &new_log());
+        let scale = [1.0, 1.0, 1.0, 0.0];
+        let current = pose(&mut e, &[[[0.0; 4], IDENTITY, scale]]);
+        let reference = pose(&mut e, &[[[1.0, 0.0, 0.0, 0.0], [0.5; 4], scale]]);
+        e.call(0x00ce_2f40, &args![current, reference, 0u32, 1i32, current]);
+        // 00ce2fcc uses t cross q = (0, -0.5, 0.5), giving (0, 0, -1) after doubling and negation.
+        assert_eq!(load_vec(&e, current)[..3], [0.0, 0.0, -1.0]);
+        assert_eq!(e.mem.u32(router), arena);
+    }
+
+    #[test]
     fn the_inverse_variant_builds_the_inverses_in_the_arena_and_gives_it_back() {
         let mut e = exe();
         let log = new_log();

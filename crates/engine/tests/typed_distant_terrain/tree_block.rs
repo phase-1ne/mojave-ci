@@ -2017,6 +2017,27 @@ fn tree_reader_diff(diff: Diff) -> Diff {
 }
 
 #[test]
+fn add_tree_keeps_the_heap_guard_beside_the_group_slot() {
+    for typed in [false, true] {
+        let mut e = Engine::new_untyped_for_test();
+        let this = World::new(&mut e).trees[0];
+        scene::helpers::set_heap_context(&mut e, 0x25);
+        e.register(0x0085_3130, |e, a| {
+            // 006f84a7 and 006f84bd put the saved context at (ebp-0x14) - (ebp-0x20) = +0xc.
+            assert_eq!(e.mem.u32(a[2] + 0xc), 0x25);
+            0u32.into_ret()
+        });
+        e.register(PRINT_WARNING, |_, _| Ret::default());
+        let instance = storage(&mut e, TreeInstance::SIZE);
+        if typed {
+            tree_block::add_tree(&mut e, this, 2, Ptr::new(instance));
+        } else {
+            e.call(0x006f_8470, &args![this, 2u32, instance]);
+        }
+    }
+}
+
+#[test]
 fn reads_empty_single_and_multitype_files_with_split_groups() {
     let completed = Rc::new(Cell::new(0));
     let done = completed.clone();

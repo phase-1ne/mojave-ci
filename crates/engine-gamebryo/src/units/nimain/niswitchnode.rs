@@ -724,7 +724,9 @@ pub fn ni_switch_node_get_viewer_strings(
     let index = e.get(this, NiSwitchNode::m_iIndex);
     let text = e.call(VIEWER_STRING_INT, &args![NAME_INDEX, index]).u32();
     push_viewer_string(e, strings, text);
-    let only_active = e.get(this, NiSwitchNode::m_uFlags) & 1 != 0;
+    // 00a94710 replaces only the low byte of the index string pointer.
+    let flag = e.mem.u8(this.addr() + NiSwitchNode::m_uFlags.off) & 1;
+    let only_active = (text & 0xffff_ff00) | u32::from(flag);
     let text = e
         .call(
             VIEWER_STRING_BOOL,
@@ -948,7 +950,7 @@ mod tests {
                 Ret::default()
             });
             e.register(VIEWER_STRING_RTTI, |_, _| 0x1111u32.into_ret());
-            e.register(VIEWER_STRING_INT, |_, _| 0x2222u32.into_ret());
+            e.register(VIEWER_STRING_INT, |_, _| 0x1234_5670u32.into_ret());
             e.register(VIEWER_STRING_BOOL, |_, _| 0x3333u32.into_ret());
             // Streams: the reader/writer object's read (+8) and write (+0xc) words copy a
             // fixed value for the requested size.
@@ -1717,7 +1719,11 @@ mod tests {
             calls(&log, VIEWER_STRING_INT),
             vec![vec![0x0109_fff8, (-2i32) as u32]]
         );
-        assert_eq!(calls(&log, VIEWER_STRING_BOOL), vec![vec![0x010a_011c, 1]]);
+        // 00a94710 overwrites only the low byte of 0x12345670 before pushing the word.
+        assert_eq!(
+            calls(&log, VIEWER_STRING_BOOL),
+            vec![vec![0x010a_011c, 0x1234_5601]]
+        );
         // Three strings were appended after the existing one, growing the
         // array once, when it was full (size 2, capacity 2, grow by 4).
         assert_eq!(
@@ -1725,7 +1731,7 @@ mod tests {
             vec![vec![strings.addr(), 4 + 2]]
         );
         let stored: Vec<u32> = (1..4).map(|i| f.e.mem.u32(base + i * 4)).collect();
-        assert_eq!(stored, vec![0x1111, 0x2222, 0x3333]);
+        assert_eq!(stored, vec![0x1111, 0x1234_5670, 0x3333]);
         assert_eq!(f.e.get(strings, NiTArray::m_usSize), 4);
         // Without the flag the boolean string gets false.
         f.e.set(node, NiSwitchNode::m_uFlags, 0b10);
@@ -1733,7 +1739,7 @@ mod tests {
         ni_switch_node_get_viewer_strings(&mut f.e, node, strings);
         assert_eq!(
             calls(&f.take_log(), VIEWER_STRING_BOOL),
-            vec![vec![0x010a_011c, 0]]
+            vec![vec![0x010a_011c, 0x1234_5600]]
         );
     }
 }

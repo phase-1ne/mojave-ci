@@ -984,6 +984,22 @@ fn stream_storage(e: &mut Engine, offset: u32) -> u32 {
 }
 
 #[test]
+fn facegen_iostream_virtual_base_vtables_follow_class_order() {
+    let mut e = Engine::new_untyped_for_test();
+    world(&mut e);
+    let stream = stream_storage(&mut e, 0x50);
+    let text = new_string(&mut e, b"key value\n", true, 0);
+    e.mem.watch(stream + 0x50, 4, false);
+    iostream::istringstream_construct(&mut e, Ptr::new(stream), text, 0, 1);
+    iostream::istringstream_complete_destructor(&mut e, Ptr::new(stream));
+    // 00acb51a..00acb523 install ios_base then basic_ios, reversed at 00ac9c90..00ac9c99.
+    let hits = e.mem.take_watch_hits();
+    let tables: Vec<_> = hits.iter().map(|hit| hit.new).collect();
+    assert!(tables.starts_with(&[0x010a_2f9c, 0x010a_2fa4]));
+    assert!(tables.ends_with(&[0x010a_2fa4, 0x010a_2f9c]));
+}
+
+#[test]
 fn facegen_iostream_constructors() {
     // The text (some, none, none with the allocations failing), the mode (none, `out`, bit 3,
     // bit 2), the virtual base constructed or not.

@@ -571,7 +571,7 @@ const FADE_FAR: u32 = 0x011f_9458;
 /// The fade at `distance` between `near` and `far`: 1.0 when `near` is above the distance (ordered),
 /// 0.0 when the distance is at least `far`, else `1 − min(ratio, 1)` with `ratio = (distance − near) /
 /// (far − near)` stored as a float (the clamped 1.0 stored too, then subtracted from 1.0).
-fn fade_between(distance: u32, near: u32, far: u32) -> f32 {
+pub(super) fn fade_between(distance: u32, near: u32, far: u32) -> f32 {
     let (distance_value, near_value, far_value) = (
         f32::from_bits(distance),
         f32::from_bits(near),

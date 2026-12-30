@@ -39,8 +39,7 @@
 //! modifier, every step of which is one operation on two floats stored as a float, is plain `f32` on every
 //! thread: one operation rounds to the same float at either precision. Operations stay
 //! in the exe's order; the square roots are `FSQRT`'s, not the CRT's; comparisons are NaN-aware as the
-//! exe's flag tests; floats the exe only moves through the x87 are copied plain in the modifiers (only a
-//! signalling NaN's payload could show the difference) and quiet in the emission. Float fields are declared as
+//! exe's flag tests. Copies through the x87 quiet signalling NaNs. Float fields are declared as
 //! their bits, as the code moves them.
 
 use crate::culling::layout::{

@@ -399,7 +399,8 @@ fn stored(value: f64, quiet: bool) -> u32 {
 fn fov_ratio_body<R: Real>(e: &mut Engine, value: u32) {
     let half = e.global::<f64>(HALF);
     let degrees = e.global::<f64>(DEGREES_TO_RADIANS);
-    let scaled = R::narrow(R::narrow(R::load(value).wide() * half).wide() * degrees).store();
+    // Both multiplies precede the float store at 00b54013, even for subnormal angles.
+    let scaled = (R::load(value) * R::narrow(half) * R::narrow(degrees)).store();
     let angle = f64::from(f32::from_bits(scaled));
     let sine = stored(e.call(SIN, &args![angle]).f64(), true);
     let cosine = stored(e.call(COS, &args![angle]).f64(), false);
@@ -418,7 +419,7 @@ fn fov_ratio_body<R: Real>(e: &mut Engine, value: u32) {
 /// first quotient too), into the float at `011adcc8`.
 pub fn fov_ratio(e: &mut Engine, fov: f32) {
     if crate::native::float_precision() {
-        fov_ratio_body::<f32>(e, fov.to_bits());
+        fov_ratio_body::<crate::native::Main24>(e, fov.to_bits());
     } else {
         fov_ratio_body::<f64>(e, fov.to_bits());
     }
@@ -612,4 +613,34 @@ pub fn occlusion_result(e: &mut Engine, this: Ptr, reference: u32, wait: u32) ->
     let result = e.mem.u8(volume + VOLUME_OCCLUDED);
     e.mem.set_u8(t + LAST_RESULT, result);
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine_core::abi::RetVal;
+    use engine_core::x87::{control_word, set_control_word};
+
+    #[test]
+    fn fov_ratio_keeps_the_exponent_until_the_angle_store() {
+        let mut e = Engine::new();
+        for address in [HALF, DEGREES_TO_RADIANS, REFERENCE_ANGLE, FOV_RATIO] {
+            e.map(address, 8);
+        }
+        e.mem.set_f64(HALF, 0.5);
+        e.mem.set_u64(DEGREES_TO_RADIANS, 0x3f91_df46_a000_0000);
+        e.mem.set_u64(REFERENCE_ANGLE, 0x3fe4_f1a6_c000_0000);
+        e.register(SIN, |_, _| 1.0f64.into_ret());
+        e.register(COS, |_, _| 1.0f64.into_ret());
+        e.call_log = Some(vec![]);
+        let saved = control_word();
+        set_control_word(0x007f);
+        fov_ratio(&mut e, f32::from_bits(0x0080_00ef));
+        set_control_word(saved);
+        // In units of 2^-149, 4194423.5 * 9370165 / 2^29 rounds to 73206.5, then even 73206.
+        let angle = f64::from(f32::from_bits(0x0001_1df6));
+        let log = e.call_log.take().unwrap();
+        assert_eq!(log[0], (SIN, args![angle].to_vec()));
+        assert_eq!(log[1], (COS, args![angle].to_vec()));
+    }
 }

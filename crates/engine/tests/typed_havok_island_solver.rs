@@ -2522,6 +2522,68 @@ mod solver {
         std::array::from_fn(|_| e.mem.alloc(0x1800))
     }
 
+    fn friction_row(e: &mut Engine, rhs: u32, mass: f32, radius: u32) -> [u32; 4] {
+        let [info, schema, bodies, acc, ..] = buffers(e);
+        e.mem.set_u8(0x0126_9204, 1);
+        e.mem.set_u8(schema, 1);
+        e.mem.set_u16(schema + 6, 1);
+        let row = schema + 0x10;
+        e.mem.set_u32(row, 0x3400_0016);
+        e.mem.set_f32(row + 4, 1.);
+        e.mem.set_u32(row + 0xc, rhs);
+        e.mem.set_u32(row + 0x3c, rhs);
+        e.mem.set_f32(row + 0x2c, mass);
+        e.mem.set_f32(row + 0x5c, mass);
+        e.mem.set_u32(row + 0x64, radius);
+        e.mem.set_u8(row + 0x70, 0);
+        e.register(0x00ec_6040, |_, a| Ret {
+            st0: f64::from_bits(u64::from(a[0]) | (u64::from(a[1]) << 32)).sqrt(),
+            ..Ret::default()
+        });
+        [info, schema, bodies, acc]
+    }
+
+    #[test]
+    fn jacobians_clamp_when_only_the_sum_survives_the_store() {
+        for full_solve in [false, true] {
+            let mut e = Engine::new_untyped_for_test();
+            let [info, schema, bodies, acc] = friction_row(&mut e, 0x19a0_0000, 1.4, 0x1980_0000);
+            e.mem.set_f32(schema + 0x10 + 0x38, 1.);
+            e.mem.set_f32(bodies + 0x3c, 1. - f32::EPSILON);
+            e.mem.set_u8(bodies, 1);
+            e.mem.set_u8(bodies + 0x80, 1);
+            e.mem.set_u8(bodies + 0x100, 3);
+            e.mem.set_i32(info + 0x114, 1);
+            e.mem.set_i32(info + 0x118, 1);
+            let saved = engine_core::x87::control_word();
+            engine_core::x87::set_control_word(0x007f);
+            if full_solve {
+                engine_typed::havok::solver::solve_constraints(&mut e, info, schema, bodies, acc);
+            } else {
+                solver::solve_step_jacobians(&mut e, info, schema, bodies, acc);
+            }
+            engine_core::x87::set_control_word(saved);
+            // In units of 2^-149 the sum rounds from 2 * 49/128 to 1, the radius squared to 0.
+            assert_eq!([0, 4, 8].map(|off| e.mem.u32(acc + off)), [0; 3]);
+        }
+    }
+
+    #[test]
+    fn solve_by_steps_keeps_both_half_units_in_the_friction_sum() {
+        let mut e = Engine::new_untyped_for_test();
+        let [info, schema, bodies, acc] = friction_row(&mut e, 0x1ac0_0000, 1., 0x1b00_0000);
+        e.mem.set_f32(schema + 0x10 + 0x30, 1.);
+        e.mem.set_f32(bodies + 0x3c, 0.5);
+        e.mem.set_f32(bodies + 0xbc, 0.5);
+        let saved = engine_core::x87::control_word();
+        engine_core::x87::set_control_word(0x007f);
+        let result = solver::solve_by_steps(&mut e, info, 0, 0, schema, bodies, acc);
+        engine_core::x87::set_control_word(saved);
+        assert_eq!(result, 1);
+        // In units of 2^-149 the squares add to 4.5 + 4.5, giving sqrt(float(8/9)).
+        assert_eq!(e.mem.u32(acc + 8), 0x3f71_5bef);
+    }
+
     #[test]
     fn solver_solve_step_jacobians() {
         Diff::new(entry!(

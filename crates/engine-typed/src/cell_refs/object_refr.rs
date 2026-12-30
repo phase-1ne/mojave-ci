@@ -5726,7 +5726,7 @@ pub fn tes_object_refr_load_game(
                     crate::word_as(4u32)
                 )
             );
-            let scale = e.get(this, TESObjectREFR::fRefScale);
+            let scale = x87_quiet(e.get(this, TESObjectREFR::fRefScale));
             engine_core::typed_call!(
                 crate::cell_refs::FAMILY,
                 0x0056_7490,
@@ -8531,7 +8531,7 @@ pub fn fn_005623d0(e: &mut Engine, this: Ptr<TESObjectREFR>, buffer: Ptr) {
                 crate::word_as(4u32)
             )
         );
-        let scale = e.mem.f32(me + 0x3c);
+        let scale = x87_quiet(e.mem.f32(me + 0x3c));
         engine_core::typed_call!(
             crate::cell_refs::FAMILY,
             0x0056_7490,

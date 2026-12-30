@@ -336,12 +336,10 @@ fn swap_elements(e: &mut Engine, base: u32, i: i32, j: i32, size: u32) {
 /// reads the byte at the returned address.
 pub fn fn_00cf8510(e: &mut Engine, base: u32, lo: i32, hi: i32, compare: u32) {
     // The exe aligns ESP, then `SUB ESP,0x54` and three pushes: a 0x60-byte frame, the pivot
-    // element copied to +0x40 (00cf853b..00cf8566), the comparison's answer byte at +0x1a
-    // (00cf8570).
+    // element at +0x40 and separate left and right answers at +0x1a and +0x1b.
     with_aligned_frame(e, 0x60, |e, frame| {
         let mut lo = lo;
         let pivot = frame + 0x40;
-        let result = frame + 0x1a;
         loop {
             let middle = (lo.wrapping_add(hi)) >> 1;
             let source = base.wrapping_add((middle as u32).wrapping_mul(0x14));
@@ -351,12 +349,12 @@ pub fn fn_00cf8510(e: &mut Engine, base: u32, lo: i32, hi: i32, compare: u32) {
             let mut j = hi;
             loop {
                 let mut left = base.wrapping_add((i as u32).wrapping_mul(0x14));
-                while compare_flag(e, compare, result, left, pivot) {
+                while compare_flag(e, compare, frame + 0x1a, left, pivot) {
                     left = left.wrapping_add(0x14);
                     i = i.wrapping_add(1);
                 }
                 let mut right = base.wrapping_add((j as u32).wrapping_mul(0x14));
-                while compare_flag(e, compare, result, pivot, right) {
+                while compare_flag(e, compare, frame + 0x1b, pivot, right) {
                     right = right.wrapping_sub(0x14);
                     j = j.wrapping_sub(1);
                 }
@@ -1437,6 +1435,36 @@ mod tests {
         let base = keyed(&mut e, &[5, 4, 3, 2, 1], 16);
         e.call(0x00cf_83c0, &args![base, 1i32, 3i32, 0x0900_0200u32]);
         assert_eq!(keys_of(&e, base, 5, 16), vec![5, 2, 3, 4, 1]);
+    }
+
+    #[test]
+    fn merge_sort_scans_use_separate_result_bytes() {
+        let mut e = Engine::new();
+        let base = e.mem.alloc(40);
+        let low = keyed_record_00cf74e0(&mut e, 1, 2);
+        let high = keyed_record_00cf74e0(&mut e, 3, 4);
+        for (src, dst) in [(low, base), (high, base + 20)] {
+            let bytes = e.mem.bytes(src, 16);
+            e.mem.write(dst, &bytes);
+        }
+        let original = e.mem.bytes(base, 40);
+        e.call_log = Some(Vec::new());
+        e.call(0x00cf_8510, &args![base, 0u32, 1u32, COMPARE_MERGES]);
+        let calls: Vec<_> = e
+            .call_log
+            .as_ref()
+            .unwrap()
+            .iter()
+            .filter(|(addr, _)| *addr == COMPARE_MERGES)
+            .map(|(_, args)| args.as_slice())
+            .collect();
+        assert_eq!(calls.len(), 3);
+        // 00cf8570 and 00cf85ad/00cf85ce use +0x1a and +0x1b with the pivot at +0x40.
+        let pivot = calls[0][2];
+        assert_eq!(calls[0], [pivot - 0x26, base, pivot]);
+        assert_eq!(calls[1], [pivot - 0x25, pivot, base + 20]);
+        assert_eq!(calls[2], [pivot - 0x25, pivot, base]);
+        assert_eq!(e.mem.bytes(base, 40), original);
     }
 
     #[test]

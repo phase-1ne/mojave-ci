@@ -12,9 +12,10 @@ use engine_core::ptr::Ptr;
 use engine_core::x87::{x87_load32, x87_quiet, x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine};
 
-/// The force controller's first step time (`010c8ae4`, 0.016) and "no delay" (`010241b0`, the
-/// double `-FLT_MAX`); its force (`00cb9290`) stays by address.
-const FIRST_STEP: u32 = 0x3c83_126f;
+/// The force controller's first step time (0.016 in the original image).
+const FIRST_STEP: u32 = 0x010c_8ae4;
+/// The double sentinel for no delay (the widened minimum finite float).
+const NO_DELAY: u32 = 0x0102_41b0;
 /// The run-time type test (`00653290`, `(object, &type)`) and the types it is asked for: the
 /// rigid body (`012681c0`) and the capsule shape (`0126832c`).
 const IS_KIND_OF: u32 = 0x0065_3290;
@@ -43,13 +44,13 @@ const NO_POINT: u32 = 0x011f_4288;
 /// time (+0x18).
 pub fn force_update(e: &mut Engine, this: Ptr, time: u32) {
     let at = this.addr();
-    let first = f32::from_bits(FIRST_STEP);
+    let first = x87_quiet(e.mem.f32(FIRST_STEP));
     e.mem.set_f32(at.wrapping_add(0x50), first);
     if (e.mem.u8(at.wrapping_add(8)) >> 3) & 1 == 0 || e.mem.u32(at.wrapping_add(0x2c)) == 0 {
         return;
     }
     let delay = x87_quiet(e.mem.f32(at.wrapping_add(0x20)));
-    if delay != f32::MIN {
+    if f64::from(delay) != e.mem.f64(NO_DELAY) {
         let now = x87_quiet(e.mem.f32(time));
         let delay = x87_quiet(e.mem.f32(at.wrapping_add(0x20)));
         let left = x87_quiet(now - delay);

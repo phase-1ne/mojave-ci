@@ -644,10 +644,17 @@ pub fn get_viewer_strings(e: &mut Engine, this: Ptr<NiSwitchNode>, strings: Ptr<
     append_viewer_text(e, strings.cast(), text);
     let index = e.get(this, NiSwitchNode::m_iIndex);
     let text = super::helpers::viewer_i32(e, TEXT_INDEX, index);
-    append_viewer_text(e, strings.cast(), text);
-    let only_active = e.get(this, NiSwitchNode::m_uFlags) & FLAG_UPDATE_ONLY_ACTIVE != 0;
-    let text = super::helpers::viewer_bool(e, TEXT_UPDATE_ONLY_ACTIVE, only_active);
-    append_viewer_text(e, strings.cast(), text);
+    e.with_stack(4, |e, slot| {
+        super::helpers::append_slot_viewer_text(e, strings.cast(), slot.addr(), text);
+        let only_active = e.mem.u8(this.addr() + NiSwitchNode::m_uFlags.off) & 1;
+        super::helpers::append_slot_bool_viewer(
+            e,
+            strings.cast(),
+            slot.addr(),
+            TEXT_UPDATE_ONLY_ACTIVE,
+            only_active,
+        );
+    });
 }
 
 /// This unit's functions, by exe address.

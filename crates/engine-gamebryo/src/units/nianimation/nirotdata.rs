@@ -281,6 +281,7 @@ pub fn ni_rot_data_load_binary(e: &mut Engine, this: Ptr<NiRotData>, stream: u32
         let size_word = locals.addr();
         let type_slot = size_word + 4;
         let count_slot = size_word + 8;
+        e.mem.set_u32(count_slot, stream);
         transfer_word(e, (0x24c, 8), stream, count_slot, size_word);
         if e.mem.u32(count_slot) == 0 {
             return;
@@ -593,6 +594,29 @@ mod n005_tests {
             a[2].into_ret()
         });
         (stream, file)
+    }
+
+    #[test]
+    fn a_short_rotation_count_keeps_the_high_bytes_of_the_stream() {
+        let mut e = Engine::new();
+        tables(&mut e);
+        e.register(OBJECT_LOAD_BINARY, |_, _| Ret::default());
+        e.register(function(KEY_CREATORS, 3), |_, _| 0x7000u32.into_ret());
+        e.register(function(KEY_LOADERS, 3), |_, _| Ret::default());
+        let (stream, file) = test_stream(&mut e, vec![]);
+        e.register(0x0300_0000, |e, a| {
+            if e.mem.u32(a[0] + 4) == 0 {
+                e.mem.set_u8(a[1], 1);
+                return 1u32.into_ret();
+            }
+            e.mem.set_u32(a[1], 3);
+            4u32.into_ret()
+        });
+        let this = rot_data(&mut e, 0, 0, 0, 0);
+        e.call(0x00a4_8380, &[this.addr(), stream]);
+        // 00a483a4 passes the stream slot, so a one-byte read changes just its low byte.
+        assert_eq!(e.get(this, NiRotData::m_uiNumKeys), (stream & !0xff) | 1);
+        assert_eq!(e.mem.u32(file + 4), 5);
     }
 
     #[test]

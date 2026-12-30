@@ -7,7 +7,7 @@
 
 use super::FAMILY;
 use engine_core::ptr::Ptr;
-use engine_core::sse::{addps, mulps};
+use engine_core::sse::{add, addps, mul, mulps, sub, subps};
 use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, typed_call, Engine};
 
@@ -180,32 +180,30 @@ pub fn quaternion_set_mul(e: &mut Engine, this: Ptr, left: Ptr, right: Ptr) {
 pub fn rotation_from_quaternion(e: &mut Engine, this: Ptr, quaternion: Ptr) {
     let q = load(e, quaternion.addr());
     let one = load(e, UNIT_FIRST_LANE);
-    let twice = q.map(|v| v + v);
-    let x_twice_x = q[0] * twice[0];
-    let products = zip(
+    let twice = addps(q, q);
+    let x_twice_x = mul(q[0], twice[0]);
+    let products = mulps(
         [q[2], q[3], q[3], q[3]],
         [twice[2], twice[2], twice[1], twice[0]],
-        |a, b| a * b,
     );
     let mut flipped = flip(e, products, SIGN_LANES_0_2_3);
-    let pairs = zip(
+    let pairs = mulps(
         [twice[1], twice[1], twice[2], twice[2]],
         [q[1], q[0], q[0], q[1]],
-        |a, b| a * b,
     );
-    flipped[0] += one[0];
+    flipped[0] = add(flipped[0], one[0]);
     let pairs_negated = flip(e, pairs, SIGN_LANES_1_TO_3);
-    let column0 = zip(flipped, pairs_negated, |a, b| a - b);
+    let column0 = subps(flipped, pairs_negated);
     let unflipped = flip(e, flipped, SIGN_LANES_1_TO_3);
     store(e, this.addr(), column0);
     let mut subtrahend = pairs_negated;
     subtrahend[0] = x_twice_x;
-    let difference = zip(unflipped, subtrahend, |a, b| a - b);
+    let difference = subps(unflipped, subtrahend);
     let column1 = [difference[1], difference[0], difference[3], difference[2]];
     store(e, this.addr().wrapping_add(0x10), column1);
     let mut one_minus = one;
-    one_minus[0] -= x_twice_x;
-    one_minus[0] -= pairs[0];
+    one_minus[0] = sub(one_minus[0], x_twice_x);
+    one_minus[0] = sub(one_minus[0], pairs[0]);
     let column2 = [column1[3], column0[3], one_minus[0], one_minus[2]];
     store(e, this.addr().wrapping_add(0x20), column2);
 }
@@ -435,4 +433,31 @@ pub fn transform_approximately_equal(
 #[inline]
 pub(super) fn sum3(v: [f32; 4]) -> f32 {
     engine_core::sse::add(v[2], engine_core::sse::add(v[1], v[0]))
+}
+
+#[cfg(test)]
+#[test]
+fn quaternion_rotation_keeps_the_destination_nan() {
+    let mut e = Engine::new_untyped_for_test();
+    e.map(0x010c_7000, 0x2000);
+    e.mem.set_f32(UNIT_FIRST_LANE, 1.);
+    for i in [0, 2, 3] {
+        e.mem.set_u32(SIGN_LANES_0_2_3 + i * 4, 0x8000_0000);
+    }
+    for i in 1..4 {
+        e.mem.set_u32(SIGN_LANES_1_TO_3 + i * 4, 0x8000_0000);
+    }
+    let input = e.mem.alloc(16);
+    let out = e.mem.alloc(48);
+    let q = [0x42, 0xffff_ffa4, 0xffff_ffa5, 0xffff_ffa6];
+    store(&mut e, input, q.map(f32::from_bits));
+    rotation_from_quaternion(&mut e, Ptr::new(out), Ptr::new(input));
+
+    // 00cb2d90_8. MULPS at cb2dd0 keeps (z, w, w, w), then XORPS flips signs before SUBPS.
+    let [_, y, z, w] = q;
+    let sign = 0x8000_0000;
+    let columns = [0, 16, 32].map(|i| load(&e, out + i).map(f32::to_bits));
+    assert_eq!(columns[0], [z ^ sign, w, w ^ sign, w ^ sign]);
+    assert_eq!(columns[1], [w ^ sign, z ^ sign, w, w]);
+    assert_eq!(columns[2], [w, w ^ sign, y, 0]);
 }

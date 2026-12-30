@@ -137,8 +137,8 @@ pub fn hkp_simulation_island_viewer_post_simulation_callback(
     profile_record(e, PROFILE_ISLAND_VIEWER);
     // Frame: box pointer array at +0, starting-bounds array at +0x10, bounds scratch at +0x20
     // (0x20 bytes) followed by the entity's AABB at +0x40.
-    e.with_stack(0x60, |e, frame| {
-        let frame = frame.addr();
+    e.with_stack(0x70, |e, frame| {
+        let frame = (frame.addr() + 15) & !15;
         if e.mem.u8(base + 4) != 0 {
             let islands = e.mem.i32(world + 0x2c);
             grow_display_boxes(e, base + 0x14, islands);

@@ -837,7 +837,7 @@ pub fn ni_object_net_get_rtti(_e: &mut Engine) -> Ptr {
 /// `fastcall`): stores the vtable, removes every extra data entry, releases
 /// the first controller, releases the name's pooled string and runs the
 /// `NiObject` destructor body.
-pub fn fn_00a5c240(e: &mut Engine, this: Ptr<NiObjectNET>) {
+pub fn fn_00a5c240(e: &mut Engine, this: Ptr<NiObjectNET>) -> u32 {
     e.mem.set_u32(this.addr(), NI_OBJECT_NET_VTABLE);
     e.call(0x00a5_bfa0, &args![this]);
     let controller = e.get(this, NiObjectNET::m_spControllers);
@@ -846,7 +846,7 @@ pub fn fn_00a5c240(e: &mut Engine, this: Ptr<NiObjectNET>) {
     }
     let name = e.get(this, NiObjectNET::m_kName);
     name_release(e, name);
-    e.call(NI_OBJECT_DESTRUCT, &args![this]);
+    e.call(NI_OBJECT_DESTRUCT, &args![this]).u32()
 }
 
 // Translated from 00a5c290 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1375,7 +1375,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
             fn_00a5c200(Ptr<NiObjectNET>) -> Ptr<NiObjectNET>
         ),
         entry!(0x00a5c230, ni_object_net_get_rtti() -> Ptr),
-        entry!(0x00a5c240, fn_00a5c240(Ptr<NiObjectNET>)),
+        entry!(0x00a5c240, fn_00a5c240(Ptr<NiObjectNET>) -> u32),
         entry!(
             0x00a5c290,
             fn_00a5c290(Ptr<NiObjectNET>, Ptr<NiObjectNET>, Ptr)

@@ -97,7 +97,7 @@ pub fn construct(
 }
 
 // Typed from 00aa0dc0
-pub fn destruct(e: &mut Engine, this: Ptr<NiBackToFrontAccumulator>) {
+pub fn destruct(e: &mut Engine, this: Ptr<NiBackToFrontAccumulator>) -> u32 {
     let items_array = e.get(this, NiBackToFrontAccumulator::m_ppkItems);
     e.mem
         .set_u32(this.addr(), NI_BACK_TO_FRONT_ACCUMULATOR_VTABLE);
@@ -112,7 +112,12 @@ pub fn destruct(e: &mut Engine, this: Ptr<NiBackToFrontAccumulator>) {
         crate::draw::own::remove_all(e, list.addr())
     );
     e.mem.set_u32(this.addr(), NI_ACCUMULATOR_VTABLE);
-    typed_call!(super::FAMILY, 0x00a5_d3d0, object::destruct(e, this.cast()));
+    typed_call!(
+        super::FAMILY,
+        0x00a5_d3d0,
+        object::destruct(e, this.cast()); registers this
+    )
+    .u32()
 }
 
 // Typed from 00aa0e50
@@ -431,7 +436,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
             0x00aa_0f00,
             construct(Ptr<NiBackToFrontAccumulator>) -> Ptr<NiBackToFrontAccumulator>
         ),
-        entry!(0x00aa_0dc0, destruct(Ptr<NiBackToFrontAccumulator>)),
+        entry!(0x00aa_0dc0, destruct(Ptr<NiBackToFrontAccumulator>) -> u32),
         entry!(0x00aa_0ae0, is_equal(Ptr, Ptr) -> bool),
         entry!(0x00aa_0c00, sort(Ptr<NiBackToFrontAccumulator>)),
         entry!(

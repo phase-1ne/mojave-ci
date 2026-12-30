@@ -9,8 +9,8 @@
 //!
 //! Floats as [`super`]'s rule: the curve's weight and blend chains (a sum of products) run in
 //! [`Real`] at the running thread's precision and store to a float where the exe does; the path
-//! length accumulators add a callee's `float` result in `f64` and store to a float, as the exe's
-//! `FADD`/`FSTP` pair does.
+//! length accumulators round each addition or subtraction under the thread's x87 control word
+//! before storing the running distance to a float.
 
 // The x87 comparisons (FCOMPP then a flag test) treat NaN as "less" or "not greater"; the
 // negated forms below keep that, so the lint must not rewrite them.
@@ -294,7 +294,7 @@ pub fn virtual_path_length(e: &mut Engine, this: Ptr<PathingSolution>) -> f32 {
                 0x0058_9850,
                 super::point::length_2d(e, delta.cast::<Point2>())
             ) as f64;
-            length = to_float(step + f64::from(length));
+            length = (x87_step(step) + f64::from(length)).single();
             index += 1;
         }
     });
@@ -328,7 +328,7 @@ pub fn current_path_length(e: &mut Engine, this: Ptr<PathingSolution>) -> f32 {
                 )
             );
             let step = typed_call!(FAMILY, 0x0045_7990, super::point::length(e, delta)) as f64;
-            length = to_float(step + f64::from(length));
+            length = (x87_step(step) + f64::from(length)).single();
             index += 1;
         }
     });
@@ -692,7 +692,7 @@ pub fn walk(
                         2
                     )
                 );
-                remaining = to_float(f64::from(remaining) - f64::from(length));
+                remaining = (x87_step(f64::from(remaining)) - f64::from(length)).single();
                 index = index.wrapping_add(1);
                 word = word.wrapping_add(1);
                 parameter = index as f32;
@@ -817,7 +817,7 @@ pub fn walk(
                     2
                 )
             );
-            remaining = to_float(f64::from(remaining) - f64::from(length));
+            remaining = (x87_step(f64::from(remaining)) - f64::from(length)).single();
             index = index.wrapping_sub(1);
             word = word.wrapping_sub(1);
             parameter = index.wrapping_add(1) as f32;
@@ -942,7 +942,7 @@ pub fn length_up_to(e: &mut Engine, this: Ptr<PathingSolution>, parameter: f32) 
             let start = typed_call!(FAMILY, 0x006e_7e10, node_block(e, node, start_block));
             typed_call!(FAMILY, 0x006e_8450, load_blocks(e, segment, start, end));
             let part = typed_call!(FAMILY, 0x006e_9af0, curve_length(e, segment, 0.0, 1.0, 2));
-            length = to_float(f64::from(part) + f64::from(length));
+            length = (x87_step(f64::from(part)) + f64::from(length)).single();
             index += 1;
         }
         let next = typed_call!(
@@ -960,7 +960,7 @@ pub fn length_up_to(e: &mut Engine, this: Ptr<PathingSolution>, parameter: f32) 
             0x006e_9af0,
             curve_length(e, segment, 0.0, fraction, 2)
         );
-        length = to_float(f64::from(part) + f64::from(length));
+        length = (x87_step(f64::from(part)) + f64::from(length)).single();
         typed_call!(
             crate::forms::FAMILY,
             0x0052_d240,
@@ -1003,7 +1003,8 @@ pub fn segment_at_fraction(
             break;
         }
         let length = typed_call!(FAMILY, 0x006e_7990, distance_to_next(e, this, index as i32));
-        if f64::from(target) <= (x87_step(f64::from(walked)) + f64::from(length)).value() {
+        let end = x87_step(f64::from(walked)) + f64::from(length);
+        if f64::from(target) <= end.value() {
             e.mem.set_u32(out_index.addr(), index);
             inside = if length != 0.0 {
                 ((x87_step(f64::from(target)) - f64::from(walked)) / f64::from(length)).single()
@@ -1013,7 +1014,7 @@ pub fn segment_at_fraction(
             found = true;
             break;
         }
-        walked = to_float(f64::from(walked) + f64::from(length));
+        walked = end.single();
         index += 1;
     }
     if !found {
@@ -1086,7 +1087,7 @@ pub fn point_along(
             if !(f64::from(remaining) > f64::from(segment_length)) {
                 break;
             }
-            remaining = to_float(f64::from(remaining) - f64::from(segment_length));
+            remaining = (x87_step(f64::from(remaining)) - f64::from(segment_length)).single();
             index = index.wrapping_add(1);
             word = word.wrapping_add(1);
             typed_call!(FAMILY, 0x006e_7d10, copy_block(e, start_block, end_block));
@@ -2155,7 +2156,7 @@ pub fn curve_length(
                 )
             );
             let piece = typed_call!(FAMILY, 0x0045_7990, super::point::length(e, delta)) as f64;
-            length = to_float(piece + f64::from(length));
+            length = (x87_step(piece) + f64::from(length)).single();
             copy_words(e, current, previous, 3);
             index += 1;
         }

@@ -12,6 +12,7 @@ use super::{
 use crate::native::{float_precision, Real};
 use crate::{culling, dispatch, slot_target};
 use engine_core::ptr::Ptr;
+use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, typed_call, Engine};
 
 /// A modifier's `Update` (vtable +0x8c).
@@ -339,8 +340,7 @@ fn native_length<R: Real>(x: u32, y: u32, z: u32) -> u32 {
 /// which becomes the time. The elapsed time and the three offsets pass through float stack slots.
 ///
 /// Native float maths in plain `f32` on every thread: each step is one operation on two floats,
-/// stored as a float, which rounds to the same float at either precision (ADR-0014); the time is
-/// copied plain.
+/// stored as a float. The time passes through FLD before the loop.
 pub fn position(e: &mut Engine, _this: Ptr, time: f32, data: Ptr<NiPSysData>) {
     super::data::resolve_added_slot(e, data.addr());
     let infos = e.get(data, NiPSysData::m_pkParticleInfo);
@@ -348,6 +348,7 @@ pub fn position(e: &mut Engine, _this: Ptr, time: f32, data: Ptr<NiPSysData>) {
     if i >= e.get(data, NiPSysData::m_usActive) {
         return;
     }
+    let time = f32::from_bits(x87_quiet_bits(time.to_bits()));
     let float = |e: &Engine, at: u32| f32::from_bits(e.mem.u32(at));
     loop {
         let k = u32::from(i);
@@ -468,9 +469,7 @@ pub fn remove_particle(e: &mut Engine, this: Ptr<NiPSysData>, index: u32) {
     }
     let speeds = e.get(this, NiPSysData::m_pfRotationSpeeds);
     if speeds != 0 {
-        // The exe moves it through the x87 (`FLD`/`FSTP`); a plain copy differs only in a signalling
-        // NaN's payload (ADR-0014: copies plain).
-        let speed = e.mem.u32(speeds + 4 * u32::from(last));
+        let speed = x87_quiet_bits(e.mem.u32(speeds + 4 * u32::from(last)));
         e.mem.set_u32(speeds + 4 * u32::from(index), speed);
     }
 }
@@ -521,8 +520,7 @@ fn rotation_in<R: Real>(e: &mut Engine, _this: Ptr, time: f32, data: Ptr<NiPSysD
         e.mem.set_u32(slot, advanced);
         if guard & 1 == 0 {
             guard |= 1;
-            // The exe moves the float through the x87; copied plain (ADR-0014).
-            e.set_global(STATIC_LIMIT, limit_init);
+            e.set_global(STATIC_LIMIT, x87_quiet_bits(limit_init));
         }
         let limit = R::load(e.global::<u32>(STATIC_LIMIT));
         if limit < angle {
@@ -844,8 +842,7 @@ fn lerp<R: Real>(e: &Engine, this: u32, from: u32, to: u32, t: u32, k: u32) -> u
 /// from colour 2's to colour 3's alpha over the rest of the life; before a non-zero fade-in point from
 /// colour 1's to colour 2's; otherwise colour 2's.
 ///
-/// Native float maths in the running thread's precision ([`Real`]); the colours the exe moves through
-/// the x87 are copied plain (ADR-0014: only a signalling NaN's payload could differ).
+/// Even unblended components pass through FLD, which quiets signalling NaNs.
 pub fn simple_color(
     e: &mut Engine,
     this: Ptr<BSPSysSimpleColorModifier>,
@@ -899,7 +896,7 @@ fn simple_color_in<R: Real>(
         let out = colors.wrapping_add(u32::from(i) * 16);
         let copy = |e: &mut Engine, color: u32| {
             for k in 0..3 {
-                let value = e.mem.u32(this.wrapping_add(color + 4 * k));
+                let value = x87_quiet_bits(e.mem.u32(this.wrapping_add(color + 4 * k)));
                 e.mem.set_u32(out.wrapping_add(4 * k), value);
             }
         };
@@ -935,7 +932,7 @@ fn simple_color_in<R: Real>(
             let t = (age / fade_in).store();
             lerp::<R>(e, this, COLOR1 + ALPHA, COLOR2 + ALPHA, t, 0)
         } else {
-            e.mem.u32(this.wrapping_add(COLOR2 + ALPHA))
+            x87_quiet_bits(e.mem.u32(this.wrapping_add(COLOR2 + ALPHA)))
         };
         e.mem.set_u32(out.wrapping_add(ALPHA), alpha);
         i = i.wrapping_add(1);

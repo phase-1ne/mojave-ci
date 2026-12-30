@@ -603,6 +603,34 @@ mod hkgeometryprocessing_face_selection {
     }
 
     #[test]
+    fn inside_triangle_rounds_the_square_before_the_float_store() {
+        let mut e = Engine::new();
+        e.map(0x0100_0000, 0x0030_0000);
+        e.mem.set_f32(0x0101_6248, 0.5);
+        e.mem.set_f32(0x0101_7718, 3.0);
+        e.mem.set_f32(0x0101_2068, 1.0);
+        e.mem.set_f32(0x0104_da4c, f32::EPSILON);
+        let [a, b, c, point, out, bary] = std::array::from_fn(|_| e.mem.alloc(16));
+        e.mem.set_f32(b, 1.0);
+        e.mem.set_f32(c + 4, 1.0);
+        e.mem.set_f32(point, 0.25);
+        e.mem.set_f32(point + 4, 0.25);
+        // Keep the plane distance fixed even on CPUs whose RSQRTSS refines to just below 1.
+        let estimate = engine_core::x87::rsqrt_estimate(1.0);
+        let normal_z = (0.5 * estimate) * (3.0 - estimate * estimate);
+        e.mem.set_f32(point + 8, f32::from_bits(0x1fff_effe) / normal_z);
+        let saved = engine_core::x87::control_word();
+        engine_core::x87::set_control_word(0x007f);
+        let squared = hkgeometryprocessing_face_selection::hk_geometry_processing_squared_distance_from_point_to_triangle(
+            &mut e, point, a, b, c, out, bary,
+        );
+        engine_core::x87::set_control_word(saved);
+        assert_eq!(e.mem.f32(out + 8), normal_z);
+        // In units of 2^-149, FMUL rounds 8384510 + 4098^2/2^25 to 8384510.5, FSTP to even.
+        assert_eq!(squared.to_bits(), 0x007f_effe);
+    }
+
+    #[test]
     fn hk_geometry_processing_squared_distance_from_point_to_triangle() {
         Diff::new(entry!(0x00de_9f10, hkgeometryprocessing_face_selection::hk_geometry_processing_squared_distance_from_point_to_triangle(u32, u32, u32, u32, u32, u32) -> f32))
             .family(&HAVOK)
@@ -631,6 +659,32 @@ mod hkgeometryprocessing_face_selection {
             })
             .run()
             .assert_same();
+    }
+
+    #[test]
+    fn second_segment_rounds_the_quotient_before_the_float_store() {
+        let mut e = Engine::new();
+        e.map(0x0100_0000, 0x0030_0000);
+        e.mem.set_f32(0x0104_da4c, f32::EPSILON);
+        let [a, b, c, d] = std::array::from_fn(|_| e.mem.alloc(16));
+        let along_ab = e.mem.alloc(4);
+        let along_cd = e.mem.alloc(4);
+        e.mem.set_f32(b, 1.0);
+        for at in [c, d] {
+            e.mem.set_f32(at, 0.5);
+            e.mem.set_f32(at + 8, 1.0);
+        }
+        e.mem.set_f32(c + 4, -f32::from_bits(0x0100_0000));
+        e.mem.set_f32(d + 4, 3.0);
+        let saved = engine_core::x87::control_word();
+        engine_core::x87::set_control_word(0x007f);
+        hkgeometryprocessing_face_selection::segment_distance(
+            &mut e, a, b, c, d, along_ab, along_cd,
+        );
+        engine_core::x87::set_control_word(saved);
+        assert_eq!(e.mem.f32(along_ab), 0.5);
+        // In units of 2^-149, FDIVRP rounds 2^24 / 3 to 5592405.5, FSTP to even.
+        assert_eq!(e.mem.u32(along_cd), 0x0055_5556);
     }
 
     #[test]
@@ -2013,6 +2067,33 @@ mod hkgeometryprocessing_service {
         }
         e.mem.set_u32(array, data);
         e.mem.set_u32(array + 8, capacity);
+    }
+
+    #[test]
+    fn relaxation_rounds_the_inverse_weight_before_the_float_store() {
+        let mut e = Engine::new();
+        let _log = relaxation_doubles(&mut e);
+        let _seeds = sampling_doubles(&mut e, &[], true);
+        let points = point_array(&mut e, 1);
+        // No query selects the point at (1, 1, 1), so its weight stays at 3 * 2^125.
+        e.register(0x00d9_d650, |_, _| Ret::default());
+        e.register(0x00d1_dbb0, |_, _| Ret::default());
+        let function = e.mem.alloc(8);
+        e.put_vtable(0x4400_8000, &[0, 0x4400_8001]);
+        e.mem.set_u32(function, 0x4400_8000);
+        e.register(0x4400_8001, |_, _| Ret {
+            st0: f64::from(f32::from_bits(0x7ec0_0000)),
+            ..Ret::default()
+        });
+        let saved = engine_core::x87::control_word();
+        engine_core::x87::set_control_word(0x007f);
+        let ok = hkgeometryprocessing_service::the_relaxation_without_iterations_only_samples_the_shape(
+            &mut e, 0x7000, 1, points, 1, 0x1234, function,
+        );
+        engine_core::x87::set_control_word(saved);
+        assert!(ok);
+        // FDIVRP and FSTP give 0x00555556, then multiplying by the weight twice gives 0x7ec00002.
+        assert_eq!(e.mem.u32(e.mem.u32(points)), 0x7ec0_0002);
     }
 
     #[test]

@@ -143,7 +143,8 @@ pub fn package_event_action_load(e: &mut Engine, this: Ptr<PackageEventAction>, 
         0
     };
     e.set(this, PackageEventAction::pResultScript, script);
-    loop {
+    // INAM and TNAM share a word. A short read leaves its other bytes in place.
+    e.with_stack(4, |e, word| loop {
         let mut done = false;
         let chunk = typed_call!(
             crate::forms::FAMILY,
@@ -156,33 +157,29 @@ pub fn package_event_action_load(e: &mut Engine, this: Ptr<PackageEventAction>, 
             CHUNK_SCRO => read_referenced_object(e, this, file, 0x8),
             CHUNK_SCRV => read_referenced_object(e, this, file, 0xc),
             CHUNK_INAM => {
-                let idle = e.with_stack(4, |e, word| {
-                    typed_call!(
-                        crate::forms::FAMILY,
-                        0x0047_27f0,
-                        crate::forms::operations::tes_file_get_chunk_data(
-                            e,
-                            crate::word_as(file),
-                            crate::word_as(word)
-                        )
-                    );
-                    e.mem.u32(word.addr())
-                });
+                typed_call!(
+                    crate::forms::FAMILY,
+                    0x0047_27f0,
+                    crate::forms::operations::tes_file_get_chunk_data(
+                        e,
+                        crate::word_as(file),
+                        crate::word_as(word)
+                    )
+                );
+                let idle = e.mem.u32(word.addr());
                 e.set(this, PackageEventAction::pIdle, idle);
             }
             CHUNK_TNAM => {
-                let topic = e.with_stack(4, |e, word| {
-                    typed_call!(
-                        crate::forms::FAMILY,
-                        0x0047_27f0,
-                        crate::forms::operations::tes_file_get_chunk_data(
-                            e,
-                            crate::word_as(file),
-                            crate::word_as(word)
-                        )
-                    );
-                    e.mem.u32(word.addr())
-                });
+                typed_call!(
+                    crate::forms::FAMILY,
+                    0x0047_27f0,
+                    crate::forms::operations::tes_file_get_chunk_data(
+                        e,
+                        crate::word_as(file),
+                        crate::word_as(word)
+                    )
+                );
+                let topic = e.mem.u32(word.addr());
                 e.set(this, PackageEventAction::pTopic, topic);
                 done = true;
             }
@@ -380,7 +377,7 @@ pub fn package_event_action_load(e: &mut Engine, this: Ptr<PackageEventAction>, 
             0x0047_26f0,
             crate::forms::components::tes_file_next_chunk(e, crate::word_as(file))
         );
-    }
+    });
     let script = e.get(this, PackageEventAction::pResultScript);
     typed_call!(
         crate::forms::FAMILY,

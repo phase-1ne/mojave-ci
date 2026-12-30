@@ -5440,7 +5440,7 @@ pub fn hud_main_menu_update_compass(
         let reference = e.mem.u32(record + 4);
         let marker_position = compass_position(e, reference);
         let distance = compass_distance_squared(e, marker_position, player_position);
-        if distance > landmark_limit_squared as f32 {
+        if f64::from(distance) > f64::from(landmark_limit_squared) {
             continue;
         }
         let map_data = e.mem.u32(record);
@@ -5812,7 +5812,7 @@ pub fn hud_main_menu_update_compass(
             second_limit_squared
         };
         if distance > limit
-            || distance.partial_cmp(&(landmark_limit_squared as f32))
+            || f64::from(distance).partial_cmp(&f64::from(landmark_limit_squared))
                 != Some(std::cmp::Ordering::Less)
         {
             vats = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, vats));
