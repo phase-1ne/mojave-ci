@@ -22,9 +22,9 @@ before the game starts. The program keeps two kinds of files of its own in
 `machine/script-extender` in MCI's folder: what it has worked out about the game's functions, and short-lived
 input for objdump.
 
-objdump is still needed. The program reads by itself how nearly every function takes its values, and asks
-objdump only about code that the two might write down differently, such as instructions with a needless
-prefix: 63 of the game's 70,335 functions and some of the plugins'. Such code can come up at any time in play,
+objdump is still needed. The program reads by itself how nearly every function takes its values, but only
+where the code is made of common instructions that it is known to write down as objdump does. For the rest it
+asks objdump: 117 of the game's 70,335 functions and some of the plugins'. Such code can come up at any time in play,
 and a wrong guess there would corrupt the game, so without objdump the mode does not start.
 
 ## How it differs from nv-viewer

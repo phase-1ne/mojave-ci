@@ -2,8 +2,8 @@
 //! knows. [`read`] makes it for nearly all code, objdump (binutils) for the rest ([`Lister`]).
 
 use iced_x86::{
-    Code, Decoder, DecoderOptions, Encoder, Formatter, Instruction, IntelFormatter, Mnemonic,
-    OpKind, Register,
+    Code, Decoder, DecoderOptions, Encoder, FlowControl, Formatter, Instruction, IntelFormatter,
+    Mnemonic, OpKind, Register,
 };
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -12,7 +12,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 /// The instructions of `code`, which lies at `from`, up to its first `ret`, one a line. They are
 /// written as objdump writes them as far as `x86::Facts` looks: the size of an operand, for one,
-/// may be missing. None where objdump may write one differently, or lists a byte that is no code.
+/// may be missing. None where objdump may write one differently or lists a byte that is no code, and
+/// where no `ret` comes: the last line would be whatever the end of `code` cuts off.
 pub fn read(code: &[u8], from: u32) -> Option<Vec<String>> {
     let mut writer = IntelFormatter::new();
     let o = writer.options_mut();
@@ -23,10 +24,12 @@ pub fn read(code: &[u8], from: u32) -> Option<Vec<String>> {
     o.set_show_branch_size(false);
     o.set_show_zero_displacements(true);
     let mut lines = vec![];
+    let mut at = 0;
     for i in Decoder::with_ip(32, code, from.into(), DecoderOptions::NONE) {
-        if i.is_invalid() || !written_alike(&i) {
+        if !written_alike(&i, &code[at..at + i.len()]) {
             return None;
         }
+        at += i.len();
         let through_a_pointer = i.code() == Code::Jmp_rm32
             && i.op0_kind() == OpKind::Memory
             && i.memory_base() == Register::None
@@ -39,41 +42,107 @@ pub fn read(code: &[u8], from: u32) -> Option<Vec<String>> {
         }
         lines.push(line);
         if i.mnemonic() == Mnemonic::Ret {
-            break;
+            return Some(lines);
         }
     }
-    (!lines.is_empty()).then_some(lines)
+    None
 }
 
-/// Whether objdump writes this instruction as [`read`] does. It writes a prefix without a use as a
-/// word of its own (`ds lea ecx,[ebp-0x18]`) and an index that is none as `eiz*2`.
-fn written_alike(i: &Instruction) -> bool {
-    let prefixed = i.has_rep_prefix() || i.has_repne_prefix() || i.has_lock_prefix();
-    let usual_way_out = matches!(
-        i.code(),
-        Code::Retnd | Code::Retnd_imm16 | Code::Jmp_rel8_32 | Code::Jmp_rel32_32 | Code::Jmp_rm32
-    );
-    match i.mnemonic() {
-        Mnemonic::Nop => return true,
-        Mnemonic::Arpl | Mnemonic::Retf => return false,
-        Mnemonic::Ret | Mnemonic::Jmp if prefixed || !usual_way_out => return false,
-        _ => {}
-    }
-    let memory = i.op_kinds().any(|k| k == OpKind::Memory);
-    if i.has_segment_prefix() {
-        let used = memory && matches!(i.segment_prefix(), Register::FS | Register::GS);
-        if !used || i.mnemonic() == Mnemonic::Jmp {
-            return false;
-        }
-    }
-    // A factor for no index.
-    if memory && i.memory_index() == Register::None && i.memory_index_scale() != 1 {
+/// Whether objdump is known to write this instruction, which stands as `bytes`, as [`read`] does.
+/// Only what a compiler ordinarily makes passes: an instruction of [`KNOWN`], in its plain form or
+/// with one prefix that has a use. All else is objdump's, so a form nobody thought of costs a start
+/// of it and not a wrong answer. `listing_sweep.rs` holds what passes against objdump.
+fn written_alike(i: &Instruction, bytes: &[u8]) -> bool {
+    // What is no code has no name there either.
+    if !KNOWN.contains(&i.mnemonic()) {
         return false;
     }
-    // A shorter form would do: it has a needless prefix or index byte.
-    let shorter = Encoder::new(32).encode(i, i.ip());
-    !shorter.is_ok_and(|n| n < i.len())
+    // Objdump names these by their 32-bit register (`mov ds,ecx`).
+    if i.op_kinds()
+        .enumerate()
+        .any(|(n, k)| k == OpKind::Register && special(i.op_register(n as u32)))
+    {
+        return false;
+    }
+    let is_prefix = |b: &&u8| {
+        matches!(
+            b,
+            0x26 | 0x2e | 0x36 | 0x3e | 0x64..=0x67 | 0xf0 | 0xf2 | 0xf3
+        )
+    };
+    let prefixes = bytes.iter().take_while(is_prefix).count();
+    let plain = i.flow_control() == FlowControl::Next;
+    let has_a_use = match &bytes[..prefixes] {
+        // `lock` where it has no use is no code.
+        [] | [0xf0] => true,
+        // Objdump has names of its own for the 16-bit ones that use the stack (`pushw`).
+        [0x66] => plain && !i.is_stack_instruction(),
+        // Part of the instruction's code, or a repeated string instruction.
+        [0xf2 | 0xf3] => i.is_string_instruction() || !i.has_rep_prefix() && !i.has_repne_prefix(),
+        [0x64 | 0x65] => {
+            plain
+                && !matches!(i.mnemonic(), Mnemonic::Lea | Mnemonic::Nop)
+                && i.op_kinds().any(|k| k == OpKind::Memory)
+        }
+        // The compilers' filler, `cs nop WORD PTR [eax+eax*1+0x0]`.
+        [0x66, 0x2e] => i.code() == Code::Nop_rm16,
+        _ => false,
+    };
+    // An index that is none, times something: objdump writes `eiz*2`.
+    let nothing_times = i.memory_index() == Register::None && i.memory_index_scale() != 1;
+    // A shorter form would do: it has a needless prefix or an index that is none (`eiz*1`).
+    has_a_use
+        && !nothing_times
+        && Encoder::new(32)
+            .encode(i, i.ip())
+            .is_ok_and(|n| n == bytes.len())
 }
+
+/// Neither for numbers nor for addresses.
+fn special(r: Register) -> bool {
+    r.is_segment_register() || r.is_cr() || r.is_dr() || r.is_tr()
+}
+
+/// The instructions that [`read`] lists: those of the original's functions, and what else is usual
+/// in the plugins'. For others (data between code, mostly) objdump runs.
+#[rustfmt::skip]
+pub(super) const KNOWN: &[Mnemonic] = {
+    use Mnemonic::*;
+    &[
+        // Words, bytes and the stack.
+        Mov, Movzx, Movsx, Lea, Xchg, Push, Pop, Pushad, Popad, Pushfd, Popfd, Leave, Bswap,
+        Add, Adc, Sub, Sbb, Inc, Dec, Neg, Cmp, Mul, Imul, Div, Idiv, Cdq, Cwde,
+        And, Or, Xor, Not, Test, Shl, Shr, Sar, Rol, Ror, Rcr, Shld, Shrd, Bt, Bts, Btr, Bsf, Bsr,
+        Xadd, Cmpxchg, Cld, Std, Clc, Stc, Lahf, Sahf, Nop, Int3, Cpuid, Rdtsc,
+        Movsb, Movsw, Stosb, Stosw, Stosd, Scasb, Scasd, Cmpsb, Lodsb, Lodsd,
+        // Jumps and conditions.
+        Call, Ret, Jmp,
+        Jo, Jno, Jb, Jae, Je, Jne, Jbe, Ja, Js, Jns, Jp, Jnp, Jl, Jge, Jle, Jg,
+        Seto, Setno, Setb, Setae, Sete, Setne, Setbe, Seta, Sets, Setns, Setp, Setnp, Setl, Setge,
+        Setle, Setg,
+        Cmovo, Cmovno, Cmovb, Cmovae, Cmove, Cmovne, Cmovbe, Cmova, Cmovs, Cmovns, Cmovp, Cmovnp,
+        Cmovl, Cmovge, Cmovle, Cmovg,
+        // The FPU.
+        Fld, Fst, Fstp, Fild, Fist, Fistp, Fldz, Fld1, Fldpi, Fldl2e, Fldlg2, Fldln2, Fxch,
+        Fadd, Faddp, Fiadd, Fsub, Fsubp, Fisub, Fsubr, Fsubrp, Fisubr, Fmul, Fmulp, Fimul,
+        Fdiv, Fdivp, Fidiv, Fdivr, Fdivrp, Fidivr, Fchs, Fabs, Fsqrt, Fsin, Fcos, Fsincos, Fptan,
+        Fpatan, Fprem, Fprem1, Frndint, Fscale, F2xm1, Fyl2x, Fxam, Ftst,
+        Fcom, Fcomp, Fcompp, Ficom, Ficomp, Fucom, Fucomp, Fucompp, Fcomi, Fcomip, Fucomi, Fucomip,
+        Fnstsw, Fnstcw, Fldcw, Fnclex, Emms,
+        // SSE.
+        Movss, Movsd, Movaps, Movapd, Movups, Movd, Movq, Movdqa, Movdqu, Movlps, Movhps, Movlpd,
+        Movhlps, Movlhps, Movmskps, Prefetchnta, Ldmxcsr, Stmxcsr,
+        Addss, Addsd, Addps, Addpd, Subss, Subsd, Subps, Subpd, Mulss, Mulsd, Mulps, Mulpd,
+        Divss, Divsd, Divps, Minss, Minsd, Minps, Maxss, Maxsd, Maxps, Sqrtss, Sqrtsd,
+        Rsqrtss, Rsqrtps, Rcpss, Rcpps, Andps, Andpd, Andnps, Orps, Orpd, Xorps, Xorpd,
+        Comiss, Comisd, Ucomiss, Ucomisd, Cmpss, Cmpps, Shufps, Shufpd,
+        Unpcklps, Unpckhps, Unpcklpd, Unpckhpd,
+        Cvtsi2ss, Cvtsi2sd, Cvtss2si, Cvtsd2si, Cvttss2si, Cvttsd2si, Cvtss2sd, Cvtsd2ss,
+        Cvtps2pd, Cvtpd2ps, Cvtdq2ps, Cvtdq2pd, Cvtps2dq, Cvttps2dq,
+        Pxor, Por, Pand, Paddd, Paddq, Psubd, Psubq, Pslld, Psllq, Psrld, Psrlq, Psrad, Psrldq,
+        Pshufd, Pshuflw, Punpckldq, Punpcklwd, Punpckhwd, Pextrw, Pinsrw,
+    ]
+};
 
 /// The objdump to use and the folder for its input files.
 #[derive(Clone, Debug)]
@@ -183,21 +252,21 @@ impl Lister {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::x86::{Facts, TEXT};
     use super::*;
     use std::collections::BTreeSet;
 
     const FROM: u32 = 0x0040_1000;
 
-    fn lister() -> Lister {
+    pub fn lister() -> Lister {
         Lister::find(&std::env::temp_dir(), &[]).expect("objdump")
     }
 
     /// Code made here, with each form that [`Facts`] looks for.
     #[test]
     fn both_readers_find_the_same() {
-        let codes: [&[u8]; 23] = [
+        let codes: [&[u8]; 31] = [
             // `push ecx; mov eax,[ebp+8]; ret 8`
             &[0x51, 0x8b, 0x45, 0x08, 0xc2, 0x08, 0x00],
             // `mov eax,[esp+4]; ret 4`, `push ecx; mov eax,[esp+4]; ret`
@@ -228,6 +297,18 @@ mod tests {
             &[0x8a, 0x4c, 0x24, 0x08, 0x32, 0xd2, 0xc2, 0x04, 0x00],
             &[0x0f, 0x94, 0xc1, 0xc3],
             &[0xd3, 0xe0, 0x83, 0xc2, 0x01, 0xc3],
+            // What stands behind the `ret` doesn't count, not even as no code.
+            &[0x8b, 0x41, 0x04, 0xc3, 0x0f, 0xff],
+            // A jump by a register and a number is none through a pointer.
+            &[0xff, 0xa0, 0x78, 0x56, 0x34, 0x12, 0xc3],
+            // Prefixes with a use: `mov eax,fs:0x0`, `mov ecx,gs:[ecx+0x4]`, `push DWORD PTR fs:0x0`,
+            // `mov cx,[ebp+8]`, `rep stos`, `movss xmm0,[esp+4]`, `lock inc [ecx]`
+            &[0x64, 0xa1, 0, 0, 0, 0, 0xc3],
+            &[0x65, 0x8b, 0x49, 0x04, 0xc3],
+            &[0x64, 0xff, 0x35, 0, 0, 0, 0, 0xc3],
+            &[0x66, 0x8b, 0x4d, 0x08, 0xf3, 0xab, 0xc3],
+            &[0xf3, 0x0f, 0x10, 0x44, 0x24, 0x04, 0xc3],
+            &[0xf0, 0xff, 0x01, 0xc3],
         ];
         let lister = lister();
         for code in codes {
@@ -239,21 +320,67 @@ mod tests {
 
     #[test]
     fn what_objdump_writes_its_own_way_is_left_to_it() {
-        let codes: [&[u8]; 11] = [
+        let codes: &[&[u8]] = &[
+            // Nothing, and code that ends without a `ret`, also inside an instruction.
+            &[],
+            &[0x8b, 0x41, 0x04],
+            &[0x8b],
             // A prefix without a use, before a plain instruction, a jump and a `ret`.
             &[0x2e, 0x06, 0xc3],
+            &[0x2e, 0x8b, 0x45, 0x08, 0xc3],
+            &[0x3e, 0x8b, 0x45, 0x08, 0xc3],
+            &[0x64, 0x8b, 0xc1, 0xc3],
             &[0x64, 0xeb, 0x00, 0xc3],
+            &[0x66, 0xeb, 0x00, 0xc3],
             &[0x64, 0xff, 0x25, 0x78, 0x56, 0x34, 0x12, 0xc3],
             &[0xf3, 0xc3],
+            &[0xf2, 0xc3],
+            &[0xf2, 0xe9, 0, 0, 0, 0, 0xc3],
+            // `repz mov ecx,...`, `repz push ecx`, `repz call`, `repnz push edx`
+            &[0xf3, 0x8b, 0x4d, 0x08, 0xc3],
+            &[0xf3, 0x51, 0x8b, 0x44, 0x24, 0x04, 0xc3],
+            &[0xf3, 0xe8, 0, 0, 0, 0, 0x8b, 0x01, 0xc3],
+            &[0xf2, 0x52, 0x8b, 0x01, 0xc3],
+            // Two prefixes, and 16-bit addresses (`mov ecx,[di+0x8]`).
+            &[0x64, 0x66, 0x8b, 0x4d, 0x08, 0xc3],
+            &[0x67, 0x8b, 0x4d, 0x08, 0xc3],
+            // `callw`, `leavew`, `pushw es`, `popw es`, `pushw 0x0`, `pushw 0x1234`, `push cx`,
+            // `pushw fs`, `popw fs`
+            &[0x66, 0xe8, 0, 0, 0x8b, 0x01, 0xc3],
+            &[0x55, 0x66, 0xc9, 0xff, 0x25, 0x78, 0x56, 0x34, 0x12, 0xc3],
+            &[0x66, 0x06, 0xc3],
+            &[0x66, 0x07, 0xc3],
+            &[0x66, 0x6a, 0, 0xc3],
+            &[0x66, 0x68, 0x34, 0x12, 0xc3],
+            &[0x66, 0x51, 0xc3],
+            &[0x66, 0x0f, 0xa0, 0xc3],
+            &[0x66, 0x0f, 0xa1, 0xc3],
+            // `lea ecx,fs:[ecx+0x0]`, `nop DWORD PTR fs:[eax]`
+            &[0x64, 0x8d, 0x49, 0x00, 0x33, 0xc9, 0xc3],
+            &[0x64, 0x0f, 0x1f, 0x00, 0xc3],
+            // `mov ss,ecx`, `lldt ecx`, `ltr ecx`, `verr ecx`, `verw ecx`
+            &[0x8e, 0xd1, 0xc3],
+            &[0x0f, 0x00, 0xd1, 0xc3],
+            &[0x0f, 0x00, 0xd9, 0xc3],
+            &[0x0f, 0x00, 0xe1, 0xc3],
+            &[0x0f, 0x00, 0xe9, 0xc3],
             // `imul esi,[ebp+eiz*2+0x72],...`, `mov eax,[eiz*2+0x0]`, `mov eax,[eax+eiz*1+0x8]`
             &[0x69, 0x74, 0x65, 0x72, 0, 0xcc, 0xcc, 0xcc, 0xc3],
             &[0x8b, 0x04, 0x65, 0, 0, 0, 0, 0xc3],
             &[0x8b, 0x44, 0x20, 0x08, 0xc3],
+            // The same in a `nop`, and the ones that only iced-x86 calls so.
+            &[0x0f, 0x1f, 0x44, 0x25, 0x08, 0xc3],
+            &[0x0f, 0x1f, 0x44, 0x65, 0x08, 0xc3],
+            &[0x0f, 0x1f, 0x44, 0x64, 0x08, 0xc3],
+            &[0x0f, 0x1f, 0x4b, 0xc3, 0xc3],
+            &[0x0f, 0x0d, 0xc1, 0xc3],
+            &[0x0f, 0x1a, 0x56, 0xc3, 0xc3],
             // `arpl`, a far and a 16-bit `ret`, and no code at all.
             &[0x63, 0xd4, 0xc3],
             &[0xcb],
             &[0x66, 0xc3],
             &[0x0f, 0xff],
+            &[0xf0, 0x8b, 0x01, 0xc3],
         ];
         for code in codes {
             assert_eq!(read(code, FROM), None, "{code:02x?}");
@@ -329,12 +456,12 @@ mod tests {
             left.len()
         );
         assert_eq!(same + left.len(), starts.len());
-        assert!(left.len() < 100, "nearly all are read without objdump");
+        assert!(left.len() < 200, "nearly all are read without objdump");
     }
 
     /// Objdump's lines for each piece and where it lay, by one run: for one each it would start
     /// 70,000 times.
-    fn list_all(lister: &Lister, pieces: &[&[u8]]) -> Vec<(u32, Vec<String>)> {
+    pub fn list_all(lister: &Lister, pieces: &[&[u8]]) -> Vec<(u32, Vec<String>)> {
         const MARK: &str = "mov eax,0x5ee7a11e";
         let (mut all, mut places) = (vec![], vec![]);
         for piece in pieces {
