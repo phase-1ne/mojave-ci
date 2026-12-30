@@ -313,6 +313,7 @@ fn the_mods_code_runs_on_several_threads_at_once() {
     let e = &mut e;
     a_speedup_leaves_the_engine_s_function_in_place(e);
     assert_eq!(methods_get_their_words(e), METHODS.len());
+    each_caller_s_count_counts_for_itself(e);
     an_untouched_import_place_leads_to_the_engine(e);
     a_plugin_s_function_in_the_import_place_is_called(e);
     a_search_for_memory_below_the_game_finds_it(e, helper);
@@ -1602,5 +1603,25 @@ fn many_threads_run_a_dll_s_code(e: &mut Engine, imports: &[Import]) {
         let thread = e.call(import("CreateThread"), &[0, 0, start, 0, 0, 0]).eax;
         e.call(import("WaitForSingleObject"), &[thread, 10_000]);
         assert_eq!(CAME_BACK.load(SeqCst), n, "thread {n}");
+    }
+}
+
+/// Guest memory for its code.
+const COUNT_CODE: u32 = 0x3600_0000;
+/// Two copies of `mov eax, [esp+4]; ret 4`, which can be a plain function or a method with one
+/// word: its code never touches ECX, so only the caller's count of words tells. Each caller gets
+/// its own word, whichever called first.
+fn each_caller_s_count_counts_for_itself(e: &mut Engine) {
+    e.mem.map(COUNT_CODE, 0x1_0000);
+    let (plain, method): (&[u32], &[u32]) = (&[7], &[0x1111, 7]);
+    for (at, order) in [
+        (COUNT_CODE, [plain, method]),
+        (COUNT_CODE + 0x100, [method, plain]),
+    ] {
+        e.mem.write(at, &[0x8b, 0x44, 0x24, 4, 0xc2, 4, 0]);
+        x86::register(e, at, x86::entry_any);
+        for words in order {
+            assert_eq!(e.call(at, words).eax, 7, "at {at:08x} with {words:x?}");
+        }
     }
 }
