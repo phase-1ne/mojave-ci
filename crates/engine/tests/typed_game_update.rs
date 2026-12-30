@@ -2815,17 +2815,14 @@ fn game_update_cell_readers() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0054_45d0, frame::cell_exterior_data(u32) -> u32))
-        .ignore_calls(&[0x0042_5fd0])
         .pass(cell_reader_pass)
         .run()
         .assert_same();
     Diff::new(entry!(0x0054_4c30, frame::cell_grid_x(u32) -> i32))
-        .ignore_calls(&[0x0042_5fd0, 0x0054_45d0])
         .pass(cell_reader_pass)
         .run()
         .assert_same();
     Diff::new(entry!(0x0054_4c60, frame::cell_grid_y(u32) -> i32))
-        .ignore_calls(&[0x0042_5fd0, 0x0054_45d0])
         .pass(cell_reader_pass)
         .run()
         .assert_same();

@@ -1616,9 +1616,6 @@ typed_cell_refs	004b6dc0	006815c0	1	set_reference_id_on_scenegraph	same_word	Obs
 typed_cell_refs	004b6dc0	00acbb70	2	set_reference_id_on_scenegraph	zero_of_this	Observed before the first full joint check
 typed_cell_refs	004b6dc0	00e68810	1	set_reference_id_on_scenegraph	this_word	Observed before the first full joint check
 typed_cell_refs	0051d740	00408d60	1	trees_setting	setting_byte	Observed before the first full joint check
-typed_cell_refs	005445d0	00425fd0	1	cell_exterior_data	cell_is_interior	Observed before the first full joint check
-typed_cell_refs	00544c30	005445d0	1	cell_grid_x	cell_exterior_data	Observed before the first full joint check
-typed_cell_refs	00544c60	005445d0	1	cell_grid_y	cell_exterior_data	Observed before the first full joint check
 typed_cell_refs	0054bcf0	00401170	5	references_after_load	byte_at_4	Observed before the first full joint check
 typed_cell_refs	0054bcf0	0042ce10	8	references_after_load	flag_2_of_244	Observed before the first full joint check
 typed_cell_refs	0054bcf0	005d43c0	16	references_after_load	tesscriptfunctions_member_address_at_44	Observed before the first full joint check
@@ -1757,8 +1754,6 @@ typed_distant_terrain	0042f5d0	00401020	1	reallocate	memory_manager	Observed bef
 typed_distant_terrain	00484e60	00460140	1	get_file	at_10	Observed before the first full joint check
 typed_distant_terrain	00485b60	00464df0	1	packed_id	tesdatahandler_member_address_at_3ec	Observed before the first full joint check
 typed_distant_terrain	00a74e10	00a69990	6	frustum_planes_set	plane_through	Observed before the first full joint check
-typed_env	00544c30	005445d0	1	cell_grid_x	cell_exterior_data	Observed per invocation in the first recording
-typed_env	00544c60	005445d0	1	cell_grid_y	cell_exterior_data	Observed per invocation in the first recording
 typed_env	00719b20	009a3830	2	array_find	words_equal	Observed per invocation in the first recording
 typed_explored	00418a80	0040fe80	1	is_ghost	has_extra_type	Observed per invocation in the first recording
 typed_explored	00418ab0	0040fe80	2	worn	has_extra_type	Observed per invocation in the first recording
@@ -1863,8 +1858,6 @@ typed_explored	00501930	005d43c0	2	lock_out	tesscriptfunctions_member_address_at
 typed_explored	00501990	005d43c0	1	is_locked_out	tesscriptfunctions_member_address_at_44	Observed in the initial differential run
 typed_explored	00501ae0	005d43c0	1	is_unlocked	tesscriptfunctions_member_address_at_44	Observed in the initial differential run
 typed_explored	005060f0	00401500	2	save	read_byte_order_flag	Observed in the initial differential run
-typed_explored	00544c30	005445d0	1	cell_grid_x	cell_exterior_data	Observed per invocation in the first recording
-typed_explored	00544c60	005445d0	1	cell_grid_y	cell_exterior_data	Observed per invocation in the first recording
 typed_explored	0055d760	00401170	1	tes_object_refr_init_item	byte_at_4	Observed in the initial differential run
 typed_explored	0055d760	007af430	2	tes_object_refr_init_item	word_at_20	Observed per invocation in the first recording
 typed_explored	0055ec40	00401170	1	tes_object_refr_load_game	byte_at_4	Observed per invocation in the first recording
@@ -3143,9 +3136,6 @@ typed_game_update	0052a670	00559450	3	drb_apply	word_at_0	Observed before the fi
 typed_game_update	0052a920	00529990	1	temp_instance_expired	clock	Observed before the first full joint check
 typed_game_update	00531720	004e3270	1	modifier_set_values	image_space_manager	Observed before the first full joint check
 typed_game_update	00531d20	004e3270	1	modifier_add_values	image_space_manager	Observed before the first full joint check
-typed_game_update	005445d0	00425fd0	1	cell_exterior_data	cell_is_interior	Observed before the first full joint check
-typed_game_update	00544c30	005445d0	1	cell_grid_x	cell_exterior_data	Observed before the first full joint check
-typed_game_update	00544c60	005445d0	1	cell_grid_y	cell_exterior_data	Observed before the first full joint check
 typed_game_update	0054c740	00440da0	2	cell_run_scripts	form_flag_800	Observed before the first full joint check
 typed_game_update	0054c740	006815c0	6	cell_run_scripts	same_word	Observed before the first full joint check
 typed_game_update	0054c740	00726070	5	cell_run_scripts	word_at_4	Observed before the first full joint check
@@ -3318,8 +3308,6 @@ typed_game_update_tes_helpers	00456d00	005f36f0	2	show_kind	word_at_34	Observed 
 typed_game_update_tes_helpers	004baab0	0084e3a0	1	grid_node_updates	word_at_c	Observed before the first full joint check
 typed_game_update_tes_settings	0045cbc0	005f36f0	2	water_height	word_at_34	Observed before the first full joint check
 typed_game_update_tes_settings	0045cda0	0043d4d0	16	visit_loaded_cells	setting_value	Observed before the first full joint check
-typed_game_update_tes_settings	00544c30	005445d0	1	cell_grid_x	cell_exterior_data	Observed before the first full joint check
-typed_game_update_tes_settings	00544c60	005445d0	1	cell_grid_y	cell_exterior_data	Observed before the first full joint check
 typed_gamebryo_animation	0058cb00	00559450	2	rotate_keys	word_at_0	Observed before the first full joint check
 typed_gamebryo_animation	00a26b40	00a2a560	1	gen_interp	linear	Observed before the first full joint check
 typed_gamebryo_animation	00a52550	00a62660	1	value_degree3	degree3_basis	Observed before the first full joint check
@@ -5131,8 +5119,6 @@ typed_process	00976680	00726070	3	reference_destructed	word_at_4	Observed before
 typed_process	00976680	008256d0	3	reference_destructed	both_words_zero	Observed before the first full joint check
 typed_save	0042f5d0	00401020	1	reallocate	memory_manager	Observed before the first full joint check
 typed_save	0042fb60	00ec7230	1	move_words	memmove	Observed before the first full joint check
-typed_save	00544c30	005445d0	1	cell_grid_x	cell_exterior_data	Observed before the first full joint check
-typed_save	00544c60	005445d0	1	cell_grid_y	cell_exterior_data	Observed before the first full joint check
 typed_save	00719b20	009a3830	4	array_find	words_equal	Observed before the first full joint check
 typed_save	00726bf0	006e6da0	1	fn_00726bf0	placement_new	Observed before the first full joint check
 typed_script_lines	005e1550	005e23f0	1	run_line	console_echo	Observed before the first full joint check

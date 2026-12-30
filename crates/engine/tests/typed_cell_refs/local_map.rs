@@ -811,9 +811,6 @@ impl PictureCase for Diff {
     fn picture_families(self) -> Diff {
         self.family_with_doubles(&CELL_REFS)
             .family(&leaf::LEAVES)
-            // The game update family's cell grid reads the cell's exterior data in place where its
-            // translation asks `005445d0`.
-            .ignore_calls(&[0x0054_45d0])
             .family(&dispatch::DISPATCH)
             .family(&animation::ANIMATION)
             .family(&ai::AI)

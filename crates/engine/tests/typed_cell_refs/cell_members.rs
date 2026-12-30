@@ -75,7 +75,6 @@ const PAGES: [u32; 9] = [
     M_CONTROL,
 ];
 
-const CELL_EXTERIOR_DATA: u32 = 0x0054_45d0;
 const REGION_DATA_PRIORITY: u32 = 0x005b_b4d0;
 const REGION_AREA_SCALE: u32 = 0x004f_8560;
 const DATA_HANDLER_GROUPS: u32 = 0x0074_0940;
@@ -278,9 +277,6 @@ impl CellCase for Diff {
         self.family_with_doubles(&CELL_REFS)
             .family(&leaf::LEAVES)
             .family(&game_update::GAME_UPDATE)
-            // The grid's native reads the exterior data in place, where its translation calls
-            // `005445d0`.
-            .ignore_calls(&[CELL_EXTERIOR_DATA])
     }
 
     fn on_cell(self) -> Diff {

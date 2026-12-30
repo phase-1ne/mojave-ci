@@ -888,8 +888,6 @@ fn refresh_levels() {
     Diff::new(entry!(0x0062_f460, water::refresh_levels()))
         .family(&env::ENV)
         .family(&engine_typed::game_update::GAME_UPDATE)
-        // The typed grid readers load exterior data in place.
-        .ignore_calls(&[0x0054_45d0])
         .family(&engine_typed::multibound::MULTIBOUND)
         .family(&engine_core::typed::leaf::LEAVES)
         .family(&engine_typed::scene::SCENE)

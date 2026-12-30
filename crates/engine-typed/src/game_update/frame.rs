@@ -435,26 +435,20 @@ pub fn cell_is_interior(e: &mut Engine, this: u32) -> bool {
     e.mem.u8(this.wrapping_add(CELL_FLAGS)) & 1 != 0
 }
 
-/// The exterior data of a cell, or 0 for an interior one.
-#[inline]
-fn exterior_data(e: &Engine, cell: u32) -> u32 {
-    if e.mem.u8(cell.wrapping_add(CELL_FLAGS)) & 1 != 0 {
-        0
-    } else {
-        e.mem.u32(cell.wrapping_add(CELL_DATA))
-    }
-}
-
 // Typed from 005445d0
 /// A cell's exterior data (+0x48), null for an interior cell.
 pub fn cell_exterior_data(e: &mut Engine, this: u32) -> u32 {
-    exterior_data(e, this)
+    if typed_call!(FAMILY, 0x0042_5fd0, cell_is_interior(e, this)) {
+        0
+    } else {
+        e.mem.u32(this.wrapping_add(CELL_DATA))
+    }
 }
 
 // Typed from 00544c30
 /// `TESObjectCELL::GetDataX` (Xbox PDB): the exterior data's grid x (+0), 0 without it.
 pub fn cell_grid_x(e: &mut Engine, this: u32) -> i32 {
-    match exterior_data(e, this) {
+    match typed_call!(FAMILY, 0x0054_45d0, cell_exterior_data(e, this)) {
         0 => 0,
         data => e.mem.u32(data) as i32,
     }
@@ -463,7 +457,7 @@ pub fn cell_grid_x(e: &mut Engine, this: u32) -> i32 {
 // Typed from 00544c60
 /// `TESObjectCELL::GetDataY` (Xbox PDB): the exterior data's grid y (+4), 0 without it.
 pub fn cell_grid_y(e: &mut Engine, this: u32) -> i32 {
-    match exterior_data(e, this) {
+    match typed_call!(FAMILY, 0x0054_45d0, cell_exterior_data(e, this)) {
         0 => 0,
         data => e.mem.u32(data.wrapping_add(4)) as i32,
     }
