@@ -367,6 +367,7 @@ sh scripts/test-check-format.sh
 bash scripts/test-test-engine.sh
 python3 -I scripts/test-site-data.py
 python3 -I scripts/test-contributions.py
+python3 -I scripts/test-checked.py
 ```
 
 CI does not test the engine crates on a pull request. The
