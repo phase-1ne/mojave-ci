@@ -1987,6 +1987,12 @@ pub fn bgs_scene_info_query_scene_info_counter(e: &mut Engine, this: Ptr, index:
 
 // Typed from 004b1550
 pub fn get_unclamped_z_angle_from_vector(e: &mut Engine, vector: Ptr) -> f32 {
+    unclamped_z_angle(e, vector)
+}
+
+/// The angle of a vector around Z before it is clamped. `004b13c0` has these instructions of its
+/// own and does not call `004b1550`, so a replacement of one leaves the other alone.
+pub(crate) fn unclamped_z_angle(e: &mut Engine, vector: Ptr) -> f32 {
     const Y: u32 = 4;
     const THREE_QUARTER_TURN: u32 = 0x0101_ff34;
     const QUARTER_TURN: u32 = 0x0101_ff38;

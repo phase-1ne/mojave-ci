@@ -1679,8 +1679,8 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                             0x0070_9c40,
                             interface::interface_cpp_p3::interface_set_gun_scope_visible(e, 0)
                         );
-                        let setting = x87_quiet(setting(e, DEATH_RELOAD_TIME));
-                        e.mem.set_f32(DEATH_RELOAD_TIMER, setting);
+                        let reload_time = x87_quiet(setting(e, DEATH_RELOAD_TIME));
+                        e.mem.set_f32(DEATH_RELOAD_TIMER, reload_time);
                     }
                     let value: f32 = e.mem.f32(DEATH_RELOAD_TIMER);
                     let value = value - delta;

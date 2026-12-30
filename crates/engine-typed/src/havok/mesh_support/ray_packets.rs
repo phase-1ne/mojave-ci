@@ -495,55 +495,59 @@ pub fn cast_packed(
 }
 
 #[cfg(test)]
-#[test]
-fn packet_collector_uses_only_the_request_byte() {
-    let mut e = Engine::new_untyped_for_test();
-    e.map(0x011b_3834, 4);
-    e.map(0x0126_ec04, 4);
-    for addr in [0x00e2_baa0, 0x00e2_baf0, 0x00d1_ca00, 0x00d1_bfa0] {
-        e.register(addr, |_, _| Ret::default());
-    }
-    let ray = e.mem.alloc(48);
-    let nodes = e.mem.alloc(32);
-    let collectors = e.mem.alloc(512);
-    let chain = e.mem.alloc(28);
-    let command = e.mem.alloc(64);
-    let limit = e.mem.alloc(4);
-    let index = e.mem.alloc(4);
-    let sizes = e.mem.alloc(8);
-    for split in [split_float, split_packed] {
-        // e2bf0c and e2c6ac test +60 alone. A request installs the callback even with no chain.
-        for (flags, scratch, callback) in [(0x100, chain, 0), (1, 0, 0x00e2_b9b0)] {
-            e.mem.set_u32(command + 60, flags);
-            e.mem.set_u32(collectors + 96, u32::MAX);
-            e.mem.set_u32(chain, 42);
-            e.mem.set_u32(0x0126_ec04, 0);
-            split(
-                &mut e,
-                0,
-                ray,
-                0,
-                nodes,
-                collectors,
-                scratch,
-                command,
-                0,
-                limit,
-                index,
-                1,
-                0,
-                0,
-                0,
-                0,
-                sizes,
-                0,
-                sizes + 4,
-                0,
-                0,
-            );
-            assert_eq!(e.mem.u32(collectors + 96), 0);
-            assert_eq!(e.mem.u32(chain), 42);
-            assert_eq!(e.mem.u32(0x0126_ec04), callback);
+mod tests {
+    use super::*;
+
+    #[test]
+    fn packet_collector_uses_only_the_request_byte() {
+        let mut e = Engine::new_untyped_for_test();
+        e.map(0x011b_3834, 4);
+        e.map(0x0126_ec04, 4);
+        for addr in [0x00e2_baa0, 0x00e2_baf0, 0x00d1_ca00, 0x00d1_bfa0] {
+            e.register(addr, |_, _| Ret::default());
+        }
+        let ray = e.mem.alloc(48);
+        let nodes = e.mem.alloc(32);
+        let collectors = e.mem.alloc(512);
+        let chain = e.mem.alloc(28);
+        let command = e.mem.alloc(64);
+        let limit = e.mem.alloc(4);
+        let index = e.mem.alloc(4);
+        let sizes = e.mem.alloc(8);
+        for split in [split_float, split_packed] {
+            // e2bf0c and e2c6ac test +60 alone. A request installs the callback even with no chain.
+            for (flags, scratch, callback) in [(0x100, chain, 0), (1, 0, 0x00e2_b9b0)] {
+                e.mem.set_u32(command + 60, flags);
+                e.mem.set_u32(collectors + 96, u32::MAX);
+                e.mem.set_u32(chain, 42);
+                e.mem.set_u32(0x0126_ec04, 0);
+                split(
+                    &mut e,
+                    0,
+                    ray,
+                    0,
+                    nodes,
+                    collectors,
+                    scratch,
+                    command,
+                    0,
+                    limit,
+                    index,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    sizes,
+                    0,
+                    sizes + 4,
+                    0,
+                    0,
+                );
+                assert_eq!(e.mem.u32(collectors + 96), 0);
+                assert_eq!(e.mem.u32(chain), 42);
+                assert_eq!(e.mem.u32(0x0126_ec04), callback);
+            }
         }
     }
 }

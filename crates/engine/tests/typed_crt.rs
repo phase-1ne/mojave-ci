@@ -3897,6 +3897,40 @@ fn fprem_adjusted_leaves_the_divisor() {
     }
 }
 
+/// A replaced body is called with the operands in the frame, as `00ed6d14` and `00ed6d9d` do. A zero
+/// divisor takes the `FPREM` at `00ed6da7` instead and does not call it.
+#[test]
+fn a_replaced_partial_remainder_body_is_reached() {
+    let mut e = flawed_engine(true);
+    let calls = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = std::rc::Rc::clone(&calls);
+    e.register_double(0x00ed_6af6, move |_, a| {
+        seen.borrow_mut().push(a.to_vec());
+        fdiv::Remainder {
+            regs: fdiv::Registers(vec![X87Ext::load64(7.0)]),
+            status: 0x4000,
+        }
+        .into_ret()
+    });
+    let normal = X87Ext::load64(2.0);
+    let denormal = X87Ext::from_parts(0, 1);
+    let zero = X87Ext::load64(0.0);
+    for (divisor, edx) in [(normal, Some(0)), (denormal, Some(3)), (zero, None)] {
+        let regs = fdiv::Registers(vec![divisor, X87Ext::load64(9.0)]);
+        let left = fdiv::fprem_adjusted(&mut e, fdiv::Stack(regs));
+        let calls = std::mem::take(&mut *calls.borrow_mut());
+        assert_eq!(
+            calls.iter().map(|a| a[0]).collect::<Vec<_>>(),
+            Vec::from_iter(edx)
+        );
+        assert_eq!(left.regs.0[0], divisor);
+        if edx.is_some() {
+            assert_eq!(left.regs.0[1], X87Ext::load64(7.0));
+            assert_eq!(left.status, 0x4000);
+        }
+    }
+}
+
 /// The body by address: each `EDX` with every divisor, kept divisor and dividend.
 #[test]
 fn fprem_body() {

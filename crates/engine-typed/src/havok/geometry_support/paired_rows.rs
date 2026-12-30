@@ -332,133 +332,144 @@ pub fn solve(e: &mut Engine, factor: u32, settings: u32, state: u32, out: u32) {
     });
 }
 
-#[test]
-fn paired_axles_scale_the_matrix_and_correct_slip() {
-    use engine_core::x87::{control_word, set_control_word};
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    let mut e = Engine::new_untyped_for_test();
-    e.map(0x0100_0000, 0x0030_0000);
-    e.mem.set_u8(0x0126_efb9, 1);
-    e.mem.set_f64(0x010c_9300, f64::from(f32::EPSILON));
-    e.mem.set_f64(0x0102_90b0, 0.25);
-    e.mem.set_f64(0x0103_2980, f64::from(1e-4f32));
-    e.mem.set_f32(0x0101_41cc, 1e-4);
-    e.register(0x00ec_6040, |_, a| {
-        f64::from_bits(u64::from(a[0]) | (u64::from(a[1]) << 32))
-            .sqrt()
-            .into_ret()
-    });
-    let mut first = true;
-    e.register_double(0x00e5_9340, move |e, a| {
-        if first {
-            assert_eq!(get(e, a[1]), [0.25, 0., 0., 0.5]);
-            first = false;
-        }
-        assert_eq!(get(e, a[2]), [1., 0., 0., 1.]);
-        super::matrix_inverse::invert_two_by_two(e, a[0], a[1], a[2], f32::from_bits(a[3]));
-        Ret::default()
-    });
-    let factor = e.mem.alloc(16);
-    let settings = e.mem.alloc(208);
-    let state = e.mem.alloc(512);
-    let out = e.mem.alloc(80);
-    let bodies = [e.mem.alloc(128), e.mem.alloc(128)];
-    put(&mut e, factor, [0.25, 4., 0., 0.]);
-    e.mem.set_f32(settings + 4, 1.);
-    for (i, body) in [0u32, 1].into_iter().zip(bodies) {
-        let p = state + i * 96;
-        e.mem.set_u32(p + 48, body);
-        e.mem.set_u32(p + 52, body);
-        e.mem.set_f32(p + 16 + 4 * i, 1.);
-        e.mem.set_f32(p + 40, 1.);
-        e.mem.set_f32(p + 56, 1.);
-        e.mem.set_f32(settings + 100 * (i + 1), 1.);
-        for k in 0..18 {
-            e.mem.set_f32(settings + 8 + 100 * i + 4 * k, 1.);
-        }
-    }
-    let run = |e: &mut Engine, setup: fn(&mut Engine, u32, u32)| {
-        e.mem.zero(out, 80);
-        e.mem.zero(state + 208, 304);
-        put(e, state + 256, [1., 1., 1., 0.5]);
-        for body in bodies {
-            e.mem.zero(body, 128);
-            put(e, body + 48, [1., 1., 1., 0.5 - f32::EPSILON]);
-        }
-        for body in [state + 208, bodies[0], bodies[1]] {
-            for k in [80, 100, 120] {
-                e.mem.set_f32(body + k, 1.);
+    #[test]
+    fn paired_axles_scale_the_matrix_and_correct_slip() {
+        use engine_core::x87::{control_word, set_control_word};
+
+        let mut e = Engine::new_untyped_for_test();
+        e.map(0x0100_0000, 0x0030_0000);
+        e.mem.set_u8(0x0126_efb9, 1);
+        e.mem.set_f64(0x010c_9300, f64::from(f32::EPSILON));
+        e.mem.set_f64(0x0102_90b0, 0.25);
+        e.mem.set_f64(0x0103_2980, f64::from(1e-4f32));
+        e.mem.set_f32(0x0101_41cc, 1e-4);
+        e.register(0x00ec_6040, |_, a| {
+            f64::from_bits(u64::from(a[0]) | (u64::from(a[1]) << 32))
+                .sqrt()
+                .into_ret()
+        });
+        let mut first = true;
+        e.register_double(0x00e5_9340, move |e, a| {
+            if first {
+                assert_eq!(get(e, a[1]), [0.25, 0., 0., 0.5]);
+                first = false;
+            }
+            assert_eq!(get(e, a[2]), [1., 0., 0., 1.]);
+            crate::havok::geometry_support::matrix_inverse::invert_two_by_two(
+                e,
+                a[0],
+                a[1],
+                a[2],
+                f32::from_bits(a[3]),
+            );
+            Ret::default()
+        });
+        let factor = e.mem.alloc(16);
+        let settings = e.mem.alloc(208);
+        let state = e.mem.alloc(512);
+        let out = e.mem.alloc(80);
+        let bodies = [e.mem.alloc(128), e.mem.alloc(128)];
+        put(&mut e, factor, [0.25, 4., 0., 0.]);
+        e.mem.set_f32(settings + 4, 1.);
+        for (i, body) in [0u32, 1].into_iter().zip(bodies) {
+            let p = state + i * 96;
+            e.mem.set_u32(p + 48, body);
+            e.mem.set_u32(p + 52, body);
+            e.mem.set_f32(p + 16 + 4 * i, 1.);
+            e.mem.set_f32(p + 40, 1.);
+            e.mem.set_f32(p + 56, 1.);
+            e.mem.set_f32(settings + 100 * (i + 1), 1.);
+            for k in 0..18 {
+                e.mem.set_f32(settings + 8 + 100 * i + 4 * k, 1.);
             }
         }
-        e.mem.set_f32(state + 192, 4.);
-        for p in [state, state + 96] {
-            e.mem.set_f32(p + 68, 4. * (1. - f32::EPSILON));
-            e.mem.set_f32(p + 76, 0.);
-        }
-        setup(e, state, out);
-        solve(e, factor, settings, state, out);
-    };
-    let saved = control_word();
-    set_control_word(0x007f);
-    run(&mut e, |e, state, out| {
-        e.mem.set_f32(state + 68, 4.);
-        e.mem.set_f32(state + 164, 4.);
-        e.mem.set_f32(state + 76, 8.);
-        e.mem.set_f32(state + 172, 2.);
-        e.mem.set_f32(out + 20, 0.5);
-    });
-    // T = 2 gives scales 1/4 and 1, so the first force is -4 * (0.5 / 4) / 0.25.
-    assert_eq!(e.mem.f32(out + 12), -2.);
-    run(&mut e, |e, state, out| {
-        e.mem.set_f32(state + 192, 0.);
-        e.mem.set_f32(out + 20, 1.);
-    });
-    assert_eq!(e.mem.f32(out + 20), 0.);
-    e.call_log = Some(vec![]);
-    e.register(0x00e5_9700, |_, _| Ret::default());
-    run(&mut e, |e, _, out| {
-        e.mem.set_f32(out + 20, 8.);
-        e.mem.set_f32(out + 56, 8.);
-    });
-    // Both squared ratios are 4, so slip falls to 2 and the second axle goes first.
-    assert_eq!(e.mem.f32(out + 20), 2.);
-    let tables: Vec<_> = e
-        .call_log
-        .as_ref()
-        .unwrap()
-        .iter()
-        .filter(|(addr, _)| *addr == 0x00e5_9700)
-        .map(|(_, args)| args[0])
-        .collect();
-    assert_eq!(tables, [settings + 108, settings + 8]);
-    run(&mut e, |e, state, out| {
-        put(e, state + 112, [1., 0., 0., 0.]);
-        e.mem.set_f32(out, 2.);
-        e.mem.set_f32(out + 56, 2.);
-    });
-    // Both impulses feed row 1, leaving 0.5 + 0.5 * (-0.5) there.
-    assert_eq!([e.mem.f32(out + 4), e.mem.f32(out + 40)], [0., 0.25]);
-    put(&mut e, state + 112, [0., 1., 0., 0.]);
-    run(&mut e, |e, state, out| {
-        e.mem.set_f32(out + 20, -1.);
-        e.mem.set_f32(e.mem.u32(state + 48) + 32, -0.);
-    });
-    // The reversed subtraction gives a positive zero arm before the transform.
-    assert_eq!(e.mem.u32(bodies[0] + 32), 0);
-    run(&mut e, |e, state, out| {
-        e.mem.set_f32(state + 60, 1.);
-        e.mem.set_f32(state + 64, f32::NAN);
-        e.mem.set_f32(out + 20, 1.);
-        e.mem.set_f32(out + 28, 7.);
-    });
-    assert!(e.mem.f32(out + 28).is_nan());
-    e.mem.set_f32(state + 60, 0.);
-    set_control_word(0x027f);
-    run(&mut e, |e, state, out| {
-        e.mem.set_f32(state + 68, 8.);
-        e.mem.set_f32(out, 1.);
-    });
-    set_control_word(saved);
-    // At 53-bit precision the divisor retains 2 + 2^-23.
-    assert_eq!(e.mem.u32(out + 32), 0x3eff_ffff);
+        let run = |e: &mut Engine, setup: fn(&mut Engine, u32, u32)| {
+            e.mem.zero(out, 80);
+            e.mem.zero(state + 208, 304);
+            put(e, state + 256, [1., 1., 1., 0.5]);
+            for body in bodies {
+                e.mem.zero(body, 128);
+                put(e, body + 48, [1., 1., 1., 0.5 - f32::EPSILON]);
+            }
+            for body in [state + 208, bodies[0], bodies[1]] {
+                for k in [80, 100, 120] {
+                    e.mem.set_f32(body + k, 1.);
+                }
+            }
+            e.mem.set_f32(state + 192, 4.);
+            for p in [state, state + 96] {
+                e.mem.set_f32(p + 68, 4. * (1. - f32::EPSILON));
+                e.mem.set_f32(p + 76, 0.);
+            }
+            setup(e, state, out);
+            solve(e, factor, settings, state, out);
+        };
+        let saved = control_word();
+        set_control_word(0x007f);
+        run(&mut e, |e, state, out| {
+            e.mem.set_f32(state + 68, 4.);
+            e.mem.set_f32(state + 164, 4.);
+            e.mem.set_f32(state + 76, 8.);
+            e.mem.set_f32(state + 172, 2.);
+            e.mem.set_f32(out + 20, 0.5);
+        });
+        // T = 2 gives scales 1/4 and 1, so the first force is -4 * (0.5 / 4) / 0.25.
+        assert_eq!(e.mem.f32(out + 12), -2.);
+        run(&mut e, |e, state, out| {
+            e.mem.set_f32(state + 192, 0.);
+            e.mem.set_f32(out + 20, 1.);
+        });
+        assert_eq!(e.mem.f32(out + 20), 0.);
+        e.call_log = Some(vec![]);
+        e.register(0x00e5_9700, |_, _| Ret::default());
+        run(&mut e, |e, _, out| {
+            e.mem.set_f32(out + 20, 8.);
+            e.mem.set_f32(out + 56, 8.);
+        });
+        // Both squared ratios are 4, so slip falls to 2 and the second axle goes first.
+        assert_eq!(e.mem.f32(out + 20), 2.);
+        let tables: Vec<_> = e
+            .call_log
+            .as_ref()
+            .unwrap()
+            .iter()
+            .filter(|(addr, _)| *addr == 0x00e5_9700)
+            .map(|(_, args)| args[0])
+            .collect();
+        assert_eq!(tables, [settings + 108, settings + 8]);
+        run(&mut e, |e, state, out| {
+            put(e, state + 112, [1., 0., 0., 0.]);
+            e.mem.set_f32(out, 2.);
+            e.mem.set_f32(out + 56, 2.);
+        });
+        // Both impulses feed row 1, leaving 0.5 + 0.5 * (-0.5) there.
+        assert_eq!([e.mem.f32(out + 4), e.mem.f32(out + 40)], [0., 0.25]);
+        put(&mut e, state + 112, [0., 1., 0., 0.]);
+        run(&mut e, |e, state, out| {
+            e.mem.set_f32(out + 20, -1.);
+            e.mem.set_f32(e.mem.u32(state + 48) + 32, -0.);
+        });
+        // The reversed subtraction gives a positive zero arm before the transform.
+        assert_eq!(e.mem.u32(bodies[0] + 32), 0);
+        run(&mut e, |e, state, out| {
+            e.mem.set_f32(state + 60, 1.);
+            e.mem.set_f32(state + 64, f32::NAN);
+            e.mem.set_f32(out + 20, 1.);
+            e.mem.set_f32(out + 28, 7.);
+        });
+        assert!(e.mem.f32(out + 28).is_nan());
+        e.mem.set_f32(state + 60, 0.);
+        set_control_word(0x027f);
+        run(&mut e, |e, state, out| {
+            e.mem.set_f32(state + 68, 8.);
+            e.mem.set_f32(out, 1.);
+        });
+        set_control_word(saved);
+        // At 53-bit precision the divisor retains 2 + 2^-23.
+        assert_eq!(e.mem.u32(out + 32), 0x3eff_ffff);
+    }
 }

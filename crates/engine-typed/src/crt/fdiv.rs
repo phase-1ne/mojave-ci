@@ -1066,6 +1066,27 @@ fn remainder(
     }
 }
 
+/// `CALL 00ed6af6` with the operands in the caller's frame. The uniform form rounds `ST0` to a
+/// double, so the body is called by address only when something replaced it.
+fn call_body(
+    e: &mut Engine,
+    frame: u32,
+    edx: u32,
+    divisor: X87Ext,
+    kept: X87Ext,
+    dividend: X87Ext,
+) -> Remainder {
+    if !e.is_replaced(0x00ed_6af6) {
+        return remainder(e, frame, edx, divisor, kept, dividend);
+    }
+    let mut words = vec![edx];
+    words.extend((0..9).map(|k| e.mem.u32(frame + 4 * k)));
+    let answer = e.call(0x00ed_6af6, &words);
+    let mut left = Remainder::from_ret(answer);
+    left.regs.0.insert(0, kept);
+    left
+}
+
 // Typed from 00ed6cfc
 /// The partial remainder (no Ghidra name; `fmod`'s handler `00ec9144` calls it instead of `FPREM`
 /// with the flaw flag set; `ST0` the dividend, `ST1` the divisor; `EDX` kept): both into a 0x30-byte
@@ -1086,7 +1107,11 @@ pub fn fprem_adjusted(e: &mut Engine, regs: Stack<2>) -> Remainder {
         let frame = frame.addr();
         e.mem.write(frame + 0x18, &dividend.0);
         e.mem.write(frame, &divisor.0);
-        if exponent(divisor) != 0 || divisor.significand() == 0 {
+        if exponent(divisor) != 0 {
+            return call_body(e, frame, 0, divisor, divisor, dividend);
+        }
+        if divisor.significand() == 0 {
+            // 00ed6da7 has an FPREM of its own.
             return remainder(e, frame, 0, divisor, divisor, dividend);
         }
         e.mem.write(frame + 0xc, &divisor.0);
@@ -1102,7 +1127,7 @@ pub fn fprem_adjusted(e: &mut Engine, regs: Stack<2>) -> Remainder {
             let scaled_divisor = x87_fmul(divisor, scale);
             e.mem.write(frame, &scaled_divisor.0);
             set_x87_control_word(e, caller);
-            remainder(e, frame, 3, scaled_divisor, divisor, scaled_dividend)
+            call_body(e, frame, 3, scaled_divisor, divisor, scaled_dividend)
         } else {
             // 00ed6d79 saves the changed word again and leaves it in effect.
             let changed = x87_control_word(e);
@@ -1113,7 +1138,7 @@ pub fn fprem_adjusted(e: &mut Engine, regs: Stack<2>) -> Remainder {
             let scaled_divisor = x87_fmul(divisor, scale);
             e.mem.write(frame, &scaled_divisor.0);
             set_x87_control_word(e, changed);
-            remainder(e, frame, 2, scaled_divisor, divisor, dividend)
+            call_body(e, frame, 2, scaled_divisor, divisor, dividend)
         }
     });
     regs.0.extend(left.regs.0);

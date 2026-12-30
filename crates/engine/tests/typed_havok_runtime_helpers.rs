@@ -594,17 +594,9 @@ mod foot_placement {
         }
     }
 
+    /// Mode 12 keeps the sign of the inverse translation's fourth lane.
     #[test]
     fn foot_placement_place() {
-        check_foot_placement(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
-    }
-
-    #[test]
-    fn foot_placement_keeps_the_inverse_translation_w_sign() {
-        check_foot_placement(&[12]);
-    }
-
-    fn check_foot_placement(modes: &'static [u32]) {
         Diff::new(entry!(
             0x00cd_8d90,
             foot_placement::place(Ptr, Ptr, Ptr, Ptr)
@@ -625,7 +617,9 @@ mod foot_placement {
         .local_at(0x00c6_6320, 1, 16)
         .local_at(0x0056_11c0, 0, 16)
         .ignore_calls(&[0x0056_11e0])
-        .inputs(&[engine_core::typed::diff::Input::Of(modes)])
+        .inputs(&[engine_core::typed::diff::Input::Of(&[
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+        ])])
         .setup(|e, case| {
             let [a, b, c, d, u, v, track, _] = buffers(e);
             let mode = case.word(0);

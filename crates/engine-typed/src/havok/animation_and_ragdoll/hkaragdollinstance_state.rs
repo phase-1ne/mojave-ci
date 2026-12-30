@@ -12,7 +12,7 @@ use engine_core::prelude::*;
 use engine_core::typed_call;
 type Vec4 = [f32; 4];
 
-fn inverse_transform(e: &Engine, transform: u32) -> [Vec4; 3] {
+pub(crate) fn inverse_transform(e: &Engine, transform: u32) -> [Vec4; 3] {
     let rotation = load_vec(e, transform + 0x10);
     let translation = load_vec(e, transform);
     let half = inverse_rotate_half(e, rotation, translation);
