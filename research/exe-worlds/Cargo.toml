@@ -1,0 +1,30 @@
+[package]
+name = "exe-worlds"
+version = "0.1.0"
+edition = "2021"
+# Option::is_none_or (1.82).
+rust-version = "1.82"
+publish = false
+description = "Makes up worlds for the game's functions and writes down what the translation does in them, for run.py to run the original in"
+license = "GPL-3.0-or-later"
+
+# Standalone, so that nothing else builds it.
+[workspace]
+
+[dependencies]
+engine = { path = "../../crates/engine" }
+# The comparison of the hand-written functions with the translation, and the counted runs.
+engine-core = { path = "../../crates/engine-core", features = ["test-support"] }
+engine-typed = { path = "../../crates/engine-typed" }
+
+# The main workspace's [patch] does not reach a workspace of its own: the engine's renderer
+# needs the vendored wgpu-hal, as there.
+[patch.crates-io]
+wgpu-hal = { path = "../../vendor/wgpu-hal" }
+
+# The engine's code is many times quicker to build at opt-level 1 (the main workspace's play
+# profile); overflow panics as in its tests.
+[profile.release]
+opt-level = 1
+overflow-checks = true
+debug-assertions = true
