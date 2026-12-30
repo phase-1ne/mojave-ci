@@ -8,19 +8,18 @@
 
 use super::interface_cpp_p2::tile_set_int;
 use super::interface_ranges::in_place;
+use crate::setting;
 
 /// The addresses this module does in place (their calls are left out of the differential tests).
 pub const IN_PLACE: &[u32] = &[
     0x0040_1170, // a form's type
     0x0040_3df0, // a setting's text
-    0x0040_3e20, // a setting's value address
     0x0040_fbe0, // the release build's empty error report
     0x0044_ddc0, // the word at +8
     0x0045_3a70, // the audio instance
     0x0048_3710, // an empty destructor
     0x004b_7210, // the manager singleton
     0x004b_e180, // an armor's damage threshold
-    0x0055_9450, // the word at +0
     0x0058_6150, // the menus root tile
     0x0063_17a0, // a list node's item address
     0x0068_15c0, // a word's own address
@@ -649,7 +648,7 @@ pub fn repair_services_menu_init_func(e: &mut Engine, tile: u32, item: u32) {
             1u8
         )
     );
-    let index = e.mem.u32(tile.wrapping_add(4));
+    let index = crate::setting::first_word(e, tile.wrapping_add(4));
     let target = list_element_tile(e, tile.wrapping_add(4), index);
     typed_call!(
         crate::dispatch::FAMILY,
@@ -719,7 +718,7 @@ pub fn repair_services_menu_init_func(e: &mut Engine, tile: u32, item: u32) {
             crate::word_as(0u32)
         )
     ) {
-        let index = e.mem.u32(tile.wrapping_add(4));
+        let index = crate::setting::first_word(e, tile.wrapping_add(4));
         let target = list_element_tile(e, tile.wrapping_add(4), index);
         tile_set_int(e, target, 0xfa3, 1);
     }
@@ -773,7 +772,7 @@ pub fn repair_services_menu_filter_func(e: &mut Engine, item: u32) -> bool {
             crate::word_as(1u32)
         )
     ));
-    let value = in_place::setting_value_address(e, VENDOR_SKILL_HIGH_SETTING);
+    let value = setting::float_at(e, VENDOR_SKILL_HIGH_SETTING);
     let ten: f64 = e.global(TEN_DOUBLE);
     let limit = x87_mul(x87_m32(e.mem.u32(value)), ten);
     // `FCOMP double; TEST AH,0x41; JNP`: left out when the limit is at or below the health
@@ -1004,9 +1003,9 @@ fn update_keeping_scroll(e: &mut Engine, this: Ptr) {
 /// The repaired condition the vendor reaches: `0040ebd0((setting 011d0ff0 + (setting 011d018c -
 /// setting 011d0ff0) * iVendorRepairSkill / 100) / 10, 1.0)`, as a `float`.
 fn vendor_fraction(e: &mut Engine, this: Ptr) -> u32 {
-    let low = in_place::setting_value_address(e, VENDOR_SKILL_LOW_SETTING);
-    let high = in_place::setting_value_address(e, VENDOR_SKILL_HIGH_SETTING);
-    let again = in_place::setting_value_address(e, VENDOR_SKILL_LOW_SETTING);
+    let low = setting::float_at(e, VENDOR_SKILL_LOW_SETTING);
+    let high = setting::float_at(e, VENDOR_SKILL_HIGH_SETTING);
+    let again = setting::float_at(e, VENDOR_SKILL_LOW_SETTING);
     let range = x87_sub(x87_m32(e.mem.u32(high)), x87_m32(e.mem.u32(again)));
     let skill = e.mem.u32(this.addr().wrapping_add(VENDOR_REPAIR_SKILL)) as i32;
     let hundred: f64 = e.global(HUNDRED_DOUBLE);
@@ -1068,8 +1067,8 @@ pub fn repair_services_menu_repair_item(e: &mut Engine, this: Ptr, item: u32) {
     let entry = e
         .call(GET_OBJECT_IN_LIST, &args![changes, form, 1u32, 0u32])
         .u32();
-    let old = if e.mem.u32(item) != 0 {
-        let lists = e.mem.u32(item);
+    let old = if crate::setting::first_word(e, item) != 0 {
+        let lists = crate::setting::first_word(e, item);
         services_node_item(e, lists)
     } else {
         0
@@ -1118,7 +1117,7 @@ pub fn repair_services_menu_repair_item(e: &mut Engine, this: Ptr, item: u32) {
             super::set_stack_count(e, old, count - 1);
         }
         let mut stacked = false;
-        let mut node = e.mem.u32(entry);
+        let mut node = crate::setting::first_word(e, entry);
         while node != 0 && services_node_item(e, node) != 0 {
             let form = e.mem.u32(item.wrapping_add(8));
             if in_place::form_type(e, form) == 0x18
@@ -1151,7 +1150,7 @@ pub fn repair_services_menu_repair_item(e: &mut Engine, this: Ptr, item: u32) {
         }
         if !stacked {
             if count > 1 {
-                let lists = e.mem.u32(entry);
+                let lists = crate::setting::first_word(e, entry);
                 crate::forms::unplaced_a_005::prepend(e, lists, new_slot);
             } else {
                 let old = e.mem.u32(old_slot);
@@ -1166,7 +1165,7 @@ pub fn repair_services_menu_repair_item(e: &mut Engine, this: Ptr, item: u32) {
                 );
             }
         } else if count == 1 {
-            let lists = e.mem.u32(entry);
+            let lists = crate::setting::first_word(e, entry);
             engine_core::typed_call!(
                 crate::ai::FAMILY,
                 0x0090_5330,
@@ -1681,11 +1680,8 @@ pub fn repair_services_menu_update(e: &mut Engine, this: Ptr) {
             crate::ai::actor_p3::actor_get_gold_amount(e, crate::word_as(player))
         ))
         .i32();
-        // `0043d4d0` on the constant setting object is its value at +4.
-        let cap = GOLD_CAP_SETTING.wrapping_add(4);
-        if gold > e.mem.u32(cap) as i32 {
-            let cap = GOLD_CAP_SETTING.wrapping_add(4);
-            let cap = e.mem.u32(cap);
+        if gold > setting::integer(e, GOLD_CAP_SETTING).cast_signed() {
+            let cap = setting::integer(e, GOLD_CAP_SETTING);
             let label = in_place::setting_text(e, CAPS_LABEL_SETTING);
             e.call(FORMAT, &args![text, 0x40u32, GOLD_CAP_FORMAT, label, cap]);
         } else {

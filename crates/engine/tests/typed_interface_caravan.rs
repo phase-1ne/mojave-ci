@@ -186,7 +186,6 @@ const IGNORED_IN_PLACE: &[u32] = &[
     0x0070_9ac0, // the camera's unit scale
     0x004d_e0c0, // the renderer's width
     0x004d_e0d0, // the renderer's height
-    0x0040_3e20, // the field-of-view setting's float
     0x00a7_1b70, // NiFrustum's constructor
     0x0057_dd70, // the frustum's tangent: its x87 argument is a register number, kept differently
 ];

@@ -2800,9 +2800,6 @@ const ABD_IN_PLACE: &[u32] = &[
     0x0070_37c0, // the template form's
     0x0071_7e50, // the address +4
     0x005d_43c0, // the address +0x44
-    0x0040_3e20, // a float setting's value pointer
-    0x0043_d4d0, // an integer setting's
-    0x0040_8d60, // a byte setting's
     0x0040_3df0, // a string setting's string
     0x0082_5c00, // the save/load game's buffer position
     0x004f_d3e0, // its current save entry
@@ -4351,7 +4348,6 @@ const AB_IN_PLACE: &[u32] = &[
     0x008c_71b0, // the change flags' word
     0x0042_8110, // a save buffer's change flags
     0x0042_80f0, // their bits
-    0x0040_8d60, // a setting's value
     0x0082_5c00, // the save/load game's buffer position
     0x004f_d3e0, // its current save entry
     0x004f_d3c0, // and load entry
@@ -5632,8 +5628,6 @@ const AI_IN_PLACE: &[u32] = &[
     0x0082_4060, // the training level
     0x0050_0940, // the package list's address
     0x0068_0890, // its constructor
-    0x0040_3e20, // a float setting's value pointer
-    0x0040_8d60, // a byte setting's
     0x0041_81e0, // a reference's base form
     0x0082_56d0, // a list's empty test
     0x0068_15c0, // a node's item slot
@@ -7062,12 +7056,10 @@ impl ObCases for Diff {
     fn ob_caller(self) -> Diff {
         ob_cases(self).ignore_calls(OB_OWN_IN_PLACE)
     }
-    /// The square root's chain: the translation of `004019b0` calls `004019d0` plainly, and the
+    /// The square root's chain: the
     /// pathing family's root does the C runtime's `sqrt` (`00ec6054`) in place.
     fn ob_root(self) -> Diff {
-        ob_cases(self)
-            .translation_calls_plainly(&[0x0040_19d0])
-            .ignore_calls(&[0x00ec_6054])
+        ob_cases(self).ignore_calls(&[0x00ec_6054])
     }
 }
 
@@ -8454,7 +8446,6 @@ const PK_IN_PLACE: &[u32] = &[
     0x008d_8520, // its process
     0x0060_ce80, // the duration's swap
     0x0067_f030, // the loaded object's constructor
-    0x0055_9450, // an event action's idle
     0x0053_7e90, // its setter
     0x0044_ddc0, // its topic
     0x0040_3550, // its setter
@@ -11770,8 +11761,6 @@ const PL_IN_PLACE: &[u32] = &[
     0x0044_0d80, // the form flag 0x20 test
     0x005d_43c0, // the extra data list's address
     0x0040_ebd0, // the smaller float
-    0x0043_d4d0, // the settings' values
-    0x0040_3e20,
     0x0040_3df0,
     0x00ec_7595, // _finite
     0x0045_78c0, // a point's subtract in place
@@ -11780,7 +11769,6 @@ const PL_IN_PLACE: &[u32] = &[
     0x004f_d3c0, // the forms being loaded
     0x004f_d3e0, // and saved
     0x008d_f040, // the version byte
-    0x0040_8d60, // the size logging flag
     0x0042_ce30, // the save buffer's flags
     0x0045_34f0, // the form's empty flag clear
     0x0064_50c0, // the type 0x28 form's two tests
@@ -12350,7 +12338,6 @@ impl PlCases for Diff {
     fn pl(self) -> Diff {
         self.pf_reads(&[0x0041_ca90, 0x0055_b980])
             .family(&PATHING)
-            .translation_calls_plainly(&[0x0040_19d0])
             .ignore_calls(&[0x00ec_6054])
             .family_with_doubles(&CELL_REFS)
             .ignore_calls(PL_IN_PLACE)

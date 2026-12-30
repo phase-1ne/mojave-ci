@@ -313,7 +313,7 @@ pub fn init_item(e: &mut Engine, this: u32, owner: u32) {
                     )
                 );
             }
-            let text = e.mem.u32(name.addr());
+            let text = crate::setting::first_word(e, name.addr());
             e.call(WARNING, &args![TEXT_NO_PACKAGE, id, text]);
             if previous != 0 {
                 e.with_stack(4, |e, slot| {

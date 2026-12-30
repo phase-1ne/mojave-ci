@@ -1090,10 +1090,6 @@ const CIRCLE_TEST_LOCALS: [LocalAt; 9] = [
 /// The callees the translations a test reaches call plainly (a Rust call, not logged), by the
 /// function under test: the typed side's calls to them are left out of its log.
 const PLAIN: &[(u32, &[u32])] = &[
-    (0x0040_19b0, &[0x0040_19d0]),
-    (0x0045_7990, &[0x0040_19d0]),
-    (0x0045_79e0, &[0x0040_19d0]),
-    (0x0058_9850, &[0x0040_19d0]),
     // The POV search's translation reaches the POV array's set-up `006b3eb0` plainly.
     (0x006a_d4c0, &[0x006b_3eb0]),
     // The node scrap array's base constructor `006abf60`: the translation's base calls the
@@ -1138,8 +1134,6 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006b_77e0, &[0x006b_7850]),
     // `check_map`'s translation reaches the info map's lookup by two words plainly.
     (0x006b_6c60, &[0x006b_7850]),
-    (0x006b_9b10, &[0x0040_19d0]),
-    (0x006b_b570, &[0x0040_19d0]),
     (0x006d_6f40, &[0x006b_7850]),
     (0x006d_b4f0, &[0x006d_bbb0]),
     (0x006d_cf20, &[0x0069_0830]),
@@ -1263,7 +1257,7 @@ impl Common for Diff {
     }
 
     fn plain(self, function: u32) -> Diff {
-        let mut callees = vec![0x0040_19d0];
+        let mut callees = Vec::new();
         if let Some((_, more)) = PLAIN.iter().find(|(f, _)| *f == function) {
             callees.extend_from_slice(more);
         }
@@ -2256,7 +2250,6 @@ fn closest_triangle() {
         // translation reaches both by address, so they are logged on both sides now.
         .leaves_only()
         .by(base)
-        .translation_calls_plainly(&[0x0040_19d0])
         .inputs(&inputs(&[&P3, &[Input::Flag]]))
         .float_sweep(FLOAT_SWEEP)
         .setup(|e, case| {
@@ -5089,7 +5082,6 @@ fn location_new_in() {
         ))
         .common()
         .by(base)
-        .translation_calls_plainly(&[0x0040_19d0])
         .inputs(&inputs(&[&P3, &[Input::Flag]]))
         .setup(|e, case| {
             let w = world(e);
@@ -5610,7 +5602,6 @@ fn closest_triangle_by_centre() {
         // As `closest_triangle`: the leaves' family only, the pathing members by address.
         .leaves_only()
         .by(base)
-        .translation_calls_plainly(&[0x0040_19d0])
         .inputs(&FIXED)
         .setup(|e, _| {
             let w = world(e);
@@ -6520,7 +6511,6 @@ fn closest_triangle_game_size() {
         // As `closest_triangle`: the leaves' family only, the pathing members by address.
         .leaves_only()
         .by(base)
-        .translation_calls_plainly(&[0x0040_19d0])
         .inputs(&FIXED)
         .setup(|e, _| {
             let w = world(e);
@@ -23675,7 +23665,7 @@ fn slp_run_c220() {
         // The typed node array's base constructor clears its three words itself, where the
         // translation calls `009a3d00` for them (twice with 0, 0).
         .ignore_calls(&[0x009a_3d00])
-        .translation_calls_plainly(&[0x0040_19d0, 0x006a_6eb0])
+        .translation_calls_plainly(&[0x006a_6eb0])
         .inputs(SLP_RUN_INPUTS)
         .setup(|e, case| slp_request_case(e, case)[..4].to_vec())
         .run()
@@ -23690,7 +23680,7 @@ fn slp_run_word_c340() {
         slpoint::sl_point_run_word(Ptr, u32, u32, u32, u32, u32) -> u32
     ))
     .common()
-    .translation_calls_plainly(&[0x0040_19d0, 0x006a_6eb0])
+    .translation_calls_plainly(&[0x006a_6eb0])
     .inputs(SLP_RUN_INPUTS)
     .setup(|e, case| slp_request_case(e, case).to_vec())
     .run()
@@ -24480,7 +24470,7 @@ fn sol_virtual_path_length() {
         solution::virtual_path_length(Ptr<_>) -> f32
     ))
     .common()
-    .translation_calls_plainly(&[0x006e_78b0, 0x004019d0])
+    .translation_calls_plainly(&[0x006e_78b0])
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         stand_ins(e);
@@ -24505,7 +24495,7 @@ fn sol_current_path_length() {
         solution::current_path_length(Ptr<_>) -> f32
     ))
     .common()
-    .translation_calls_plainly(&[0x006e_7970, 0x006e_8f80, 0x004019d0])
+    .translation_calls_plainly(&[0x006e_7970, 0x006e_8f80])
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         stand_ins(e);
@@ -24613,7 +24603,7 @@ fn sol_distance_to_next() {
         solution::distance_to_next(Ptr<_>, i32) -> f32
     ))
     .common()
-    .translation_calls_plainly(&[0x006e_7970, 0x006e_8f80, 0x004019d0])
+    .translation_calls_plainly(&[0x006e_7970, 0x006e_8f80])
     .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
     .setup(|e, case| {
         stand_ins(e);
@@ -24647,7 +24637,6 @@ fn sol_point_at() {
             0x006e_7cc0,
             0x006e_7d60,
             0x006e_9000,
-            0x004019d0,
         ])
         .inputs(&[Input::Of(&[
             0x0000_0000, // 0.0
@@ -24900,7 +24889,6 @@ fn sol_walk() {
         0x006e_8fc0,
         0x006e_7c40,
         0x006e_9000,
-        0x004019d0,
         0x006e7b60,
     ])
     .inputs(&[
@@ -25004,7 +24992,6 @@ fn sol_length_up_to() {
         0x006e_9af0,
         0x006e_7c40,
         0x006e_9000,
-        0x004019d0,
         0x006e7b60,
     ])
     .inputs(&[Input::Of(&[
@@ -25034,7 +25021,7 @@ fn sol_segment_at_fraction() {
         solution::segment_at_fraction(Ptr<_>, f32, f32, Ptr) -> f32
     ))
     .common()
-    .translation_calls_plainly(&[0x006e_7990, 0x006e_7970, 0x006e_8f80, 0x004019d0])
+    .translation_calls_plainly(&[0x006e_7990, 0x006e_7970, 0x006e_8f80])
     .inputs(&[
         Input::Of(&[
             0x0000_0000, // 0.0
@@ -25080,7 +25067,6 @@ fn sol_point_along() {
         0x006e_9830,
         0x006e_7c40,
         0x006e_9000,
-        0x004019d0,
     ])
     .inputs(&[
         Input::Of(&[
@@ -25826,7 +25812,7 @@ fn sol_find_on_curve() {
         solution::find_on_curve(Ptr<_>, f32, f32, bool, Ptr, Ptr, f32) -> bool
     ))
     .common()
-    .translation_calls_plainly(&[0x006e_7c40, 0x006e_9000, 0x004019d0])
+    .translation_calls_plainly(&[0x006e_7c40, 0x006e_9000])
     .max_calls(20_000)
     .inputs(&[
         Input::Of(&[0x0000_0000, 0x3f00_0000, 0x3f80_0000]), // 0.0, 0.5, 1.0
@@ -25868,7 +25854,7 @@ fn sol_curve_length() {
         solution::curve_length(Ptr<_>, f32, f32, u32) -> f32
     ))
     .common()
-    .translation_calls_plainly(&[0x006e_7c40, 0x006e_9000, 0x004019d0])
+    .translation_calls_plainly(&[0x006e_7c40, 0x006e_9000])
     .max_calls(100_000)
     .inputs(&[
         Input::F32Swept(0x0000_0000),
@@ -36775,7 +36761,6 @@ fn pb26_build_detailed_path() {
     .common()
     // As `plain(0x006c_a0e0)` without its `006a1920` entry: the translation reaches the array
     // reserve by address here, so the call shows on both sides.
-    .translation_calls_plainly(&[0x0040_19d0])
     .inputs(&[Input::Of(&[0, 1, 3])]) // the virtual node index
     .setup(|e, case| {
         let (this, _, solution) = pb26_builder(e, &[0, 0, 0], 0, 2);
@@ -36801,7 +36786,6 @@ fn pb26_split_segments() {
     .common()
     // As `plain(0x006c_a500)` without its `006e8f40` entry: the translation reaches the
     // virtual-node slot by address here, so the call shows on both sides.
-    .translation_calls_plainly(&[0x0040_19d0])
     .inputs(&[Input::Word])
     .setup(|e, _| {
         let (this, _, _) = pb26_builder(e, &[0, 0, 0], 0, 2);
@@ -36825,7 +36809,6 @@ fn pb26_build_segments() {
     .common()
     // As `plain(0x006c_a850)` without its `006a1920` entry: the translation reaches the array
     // reserve by address here, so the call shows on both sides.
-    .translation_calls_plainly(&[0x0040_19d0])
     .inputs(&[Input::Word])
     .setup(|e, _| {
         let (this, _, solution) = pb26_builder(e, &[0, 0, 0], 0, 2);
@@ -52046,9 +52029,6 @@ fn pov29_run() {
         0x006a_1440,
         0x007c_b2e0,
         0x0071_9b20,
-        // `point::length` `typed_call!`s `point::root` (004019b0), which calls `004019d0`;
-        // the translation of `00457990` calls `004019d0` plainly.
-        0x0040_19b0,
     ])
     // `side_povs` reaches the navmesh arrays' constructor and destructor
     // (`0042f800`/`0042f830`) with `typed_call!`s.
@@ -57477,23 +57457,6 @@ fn solver_cover_location_array_add() {
 
 use engine_typed::pathing::navmeshrender::NavMeshRender;
 
-/// The navmeshrender functions the translation reaches as plain Rust functions: the typed side
-/// calls them with `typed_call!`, which the comparison leaves out.
-const NAVMESH_RENDER_PLAIN: &[u32] = &[
-    // The x87 helper the translations reach plainly.
-    0x0040_19d0,
-];
-
-/// The plain-call list without the function under test: its own call by address is the
-/// harness's, and both sides have it.
-fn navmesh_render_plain(tested: u32) -> Vec<u32> {
-    NAVMESH_RENDER_PLAIN
-        .iter()
-        .copied()
-        .filter(|c| *c != tested)
-        .collect()
-}
-
 #[test]
 fn navmeshrender_cover_height() {
     Diff::new(entry!(0x006a_5af0, navmeshrender::cover_height(u32) -> f32))
@@ -57559,7 +57522,6 @@ fn navmeshrender_triangle_style() {
         navmeshrender::triangle_style(Ptr<NavMeshRender>, Ptr) -> u32
     ))
     .common()
-    .translation_calls_plainly(&navmesh_render_plain(0x006a_5da0))
     .inputs(&[
         Input::Of(&[0]),
         Input::Of(&[
@@ -57737,7 +57699,6 @@ fn navmeshrender_nav_mesh_map_scalar_deleting_destructor() {
         navmeshrender::nav_mesh_map_scalar_deleting_dtor(Ptr, u32) -> Ptr
     ))
     .common()
-    .translation_calls_plainly(&navmesh_render_plain(0x006a_6310))
     .inputs(&[Input::Word, Input::Of(&[0, 1, 2])])
     .setup(map_for_deleting_destructor)
     .run()
@@ -57751,7 +57712,6 @@ fn navmeshrender_cell_map_scalar_deleting_destructor() {
         navmeshrender::cell_map_scalar_deleting_dtor(Ptr, u32) -> Ptr
     ))
     .common()
-    .translation_calls_plainly(&navmesh_render_plain(0x006a_6340))
     .inputs(&[Input::Word, Input::Of(&[0, 1, 2])])
     .setup(map_for_deleting_destructor)
     .run()
@@ -57842,7 +57802,6 @@ fn navmeshrender_colour_array_constructor() {
         navmeshrender::colour_array_new(Ptr, u32) -> Ptr
     ))
     .common()
-    .translation_calls_plainly(&navmesh_render_plain(0x006a_6610))
     .inputs(&[Input::Of(&[0, 1, 2, 4])])
     .setup(|e, case| {
         let vt = array_vtable(e);
@@ -57937,7 +57896,6 @@ fn navmeshrender_colour_array_scalar_deleting_destructor() {
         navmeshrender::colour_array_scalar_deleting_dtor(Ptr, u32) -> Ptr
     ))
     .common()
-    .translation_calls_plainly(&navmesh_render_plain(0x006a_6850))
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         e.register(EMPTY_ARRAY_CALLBACK, |_, _| Ret::default());
@@ -57955,7 +57913,6 @@ fn navmeshrender_byte_array_scalar_deleting_destructor() {
         navmeshrender::byte_array_scalar_deleting_dtor(Ptr, u32) -> Ptr
     ))
     .common()
-    .translation_calls_plainly(&navmesh_render_plain(0x006a_6880))
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         e.register(EMPTY_ARRAY_CALLBACK, |_, _| Ret::default());
@@ -58079,7 +58036,6 @@ fn navmeshrender_render_constructor() {
         navmeshrender::nav_mesh_render_new(Ptr<NavMeshRender>) -> Ptr<NavMeshRender>
     ))
     .common()
-    .translation_calls_plainly(&navmesh_render_plain(0x006a_2a20))
     .inputs(&[Input::Flag])
     .setup(|e, case| {
         navmeshrender_doubles(e, case.word(0) == 0);
@@ -58093,7 +58049,6 @@ fn navmeshrender_render_constructor() {
 fn navmeshrender_init_sdm() {
     Diff::new(entry!(0x006a_2920, navmeshrender::init_sdm()))
         .common()
-        .translation_calls_plainly(&navmesh_render_plain(0x006a_2920))
         .inputs(&[Input::Flag])
         .setup(|e, case| {
             navmeshrender_doubles(e, false);
@@ -58117,7 +58072,6 @@ fn navmeshrender_init_sdm() {
 fn navmeshrender_shutdown() {
     Diff::new(entry!(0x006a_29a0, navmeshrender::shutdown()))
         .common()
-        .translation_calls_plainly(&navmesh_render_plain(0x006a_29a0))
         .inputs(&[Input::Flag])
         .setup(|e, case| {
             navmeshrender_doubles(e, false);
@@ -58166,7 +58120,6 @@ fn navmeshrender_render_destructor() {
         navmeshrender::render_dtor(Ptr<NavMeshRender>)
     ))
     .common()
-    .translation_calls_plainly(&navmesh_render_plain(0x006a_3580))
     .inputs(&[Input::Flag])
     .setup(|e, case| {
         navmeshrender_doubles(e, false);
@@ -58185,7 +58138,6 @@ fn navmeshrender_render_scalar_deleting_destructor() {
         navmeshrender::render_scalar_deleting_dtor(Ptr<NavMeshRender>, u32) -> Ptr<NavMeshRender>
     ))
     .common()
-    .translation_calls_plainly(&navmesh_render_plain(0x006a_29f0))
     .inputs(&[Input::Flag, Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         navmeshrender_doubles(e, false);
@@ -58384,7 +58336,6 @@ fn navmeshrender_redraw() {
         navmeshrender::redraw(Ptr<NavMeshRender>)
     ))
     .common()
-    .translation_calls_plainly(&navmesh_render_plain(0x006a_5ca0))
     .inputs(&[Input::Flag, Input::Flag])
     .setup(|e, case| {
         stand_ins(e);
@@ -58421,7 +58372,6 @@ fn navmeshrender_add_draw_only_nav_meshes() {
         navmeshrender::add_draw_only_nav_meshes(Ptr<NavMeshRender>, Ptr, bool)
     ))
     .common()
-    .translation_calls_plainly(&navmesh_render_plain(0x006a_37a0))
     .inputs(&[
         Input::Flag,            // the cell already has a node
         Input::Flag,            // update
@@ -58761,7 +58711,6 @@ fn navmesh_search_static_avoid_array_deleting_dtor_frees_on_bit_0() {
         navmesh_search::static_avoid_array_deleting_dtor(Ptr<_>, u32) -> Ptr<_>
     ))
     .common()
-    .translation_calls_plainly(&[0x0040_19d0])
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         stand_ins(e);
@@ -58800,7 +58749,6 @@ fn navmesh_search_node_array_deleting_dtor_frees_on_bit_0() {
         navmesh_search::node_array_deleting_dtor(Ptr<_>, u32) -> Ptr<_>
     ))
     .common()
-    .translation_calls_plainly(&[0x0040_19d0])
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         stand_ins(e);
@@ -58820,7 +58768,6 @@ fn navmesh_search_scrap_array_dtor_clears_twice() {
         navmesh_search::scrap_array_dtor(Ptr<_>)
     ))
     .common()
-    .translation_calls_plainly(&[0x0040_19d0])
     .inputs(&[Input::Flag])
     .setup(|e, case| {
         stand_ins(e);
@@ -58843,7 +58790,6 @@ fn navmesh_search_scrap_array_deleting_dtor_frees_on_bit_0() {
         navmesh_search::scrap_array_deleting_dtor(Ptr<_>, u32) -> Ptr<_>
     ))
     .common()
-    .translation_calls_plainly(&[0x0040_19d0])
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         stand_ins(e);
@@ -58968,7 +58914,6 @@ fn navmesh_search_node_allocate_makes_and_initialises_a_node() {
         navmesh_search::node_allocate(Ptr) -> Ptr<_>
     ))
     .common()
-    .translation_calls_plainly(&[0x0040_19d0])
     .inputs(&[Input::Flag])
     .setup(|e, case| {
         stand_ins(e);
@@ -59048,7 +58993,6 @@ fn navmesh_search_scrap_array_new_takes_the_thread_heap() {
         navmesh_search::scrap_array_new(Ptr<_>) -> Ptr<_>
     ))
     .common()
-    .translation_calls_plainly(&[0x0040_19d0])
     .setup(|e, _| {
         stand_ins(e);
         e.register(0x0040_1020, |_, _| ret(0x011f_6238));
@@ -59085,7 +59029,6 @@ fn navmesh_search_set_max_fitness_goes_to_the_queue() {
 fn navmesh_search_search_reset_empties_the_map_and_queue() {
     Diff::new(entry!(0x006a_7c40, navmesh_search::search_reset(Ptr<_>)))
         .common()
-        .translation_calls_plainly(&[0x0040_19d0])
         .setup(|e, _| {
             stand_ins(e);
             e.register(0x0099_6800, |_, _| Ret::default());
@@ -59124,7 +59067,6 @@ fn navmesh_search_search_deleting_dtor_frees_on_bit_0() {
         navmesh_search::search_deleting_dtor(Ptr<_>, u32) -> Ptr<_>
     ))
     .common()
-    .translation_calls_plainly(&[0x0040_19d0])
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         stand_ins(e);
@@ -59141,7 +59083,6 @@ fn navmesh_search_search_deleting_dtor_frees_on_bit_0() {
 fn navmesh_search_nav_search_dtor_destroys_the_door_lock_then_the_base() {
     Diff::new(entry!(0x006a_6b00, navmesh_search::nav_search_dtor(Ptr<_>)))
         .common()
-        .translation_calls_plainly(&[0x0040_19d0])
         .setup(|e, _| {
             stand_ins(e);
             e.register(0x0050_1e50, |_, _| Ret::default());
@@ -59160,7 +59101,6 @@ fn navmesh_search_nav_search_deleting_dtor_frees_on_bit_0() {
         navmesh_search::nav_search_deleting_dtor(Ptr<_>, u32) -> Ptr<_>
     ))
     .common()
-    .translation_calls_plainly(&[0x0040_19d0])
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         stand_ins(e);
@@ -59181,7 +59121,6 @@ fn navmesh_search_get_or_create_node_creates_updates_or_leaves() {
         navmesh_search::get_or_create_node(Ptr<_>, u32, f32, Ptr) -> u32
     ))
     .common()
-    .translation_calls_plainly(&[0x0040_19d0])
     .inputs(&[Input::Of(&[0, 5, 7, 9]), Input::F32])
     .setup(|e, case| {
         stand_ins(e);
@@ -59213,7 +59152,6 @@ fn navmesh_search_add_start_node_creates_queues_and_remembers_it() {
         navmesh_search::add_start_node(Ptr<_>, u32, Ptr, f32) -> Ptr<_>
     ))
     .common()
-    .translation_calls_plainly(&[0x0040_19d0])
     .inputs(&[Input::Of(&[0, 5]), Input::F32])
     .setup(|e, case| {
         stand_ins(e);
@@ -59241,7 +59179,6 @@ fn navmesh_search_build_path_fills_backwards() {
         navmesh_search::build_path(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>) -> bool
     ))
     .common()
-    .translation_calls_plainly(&[0x0040_19d0])
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         stand_ins(e);
@@ -59340,7 +59277,7 @@ fn navmesh_search_set_node_data_stores_the_triangle_and_the_scaled_distance() {
     ))
     .common()
     .family(&engine_typed::extra_data::EXTRA_DATA)
-    .translation_calls_plainly(&[0x0040_19d0, 0x006a_6eb0])
+    .translation_calls_plainly(&[0x006a_6eb0])
     .inputs(&[
         Input::F32,
         Input::F32,
@@ -59380,7 +59317,6 @@ fn navmesh_search_search_loop_expands_until_a_goal() {
         navmesh_search::search_loop(Ptr<_>) -> Ptr<_>
     ))
     .common()
-    .translation_calls_plainly(&[0x0040_19d0])
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
     .max_cases(6)
     .setup(|e, case| {
@@ -59462,7 +59398,6 @@ fn navmesh_search_search_returns_the_goal_and_builds_its_path() {
         navmesh_search::search(Ptr<_>, Ptr, Ptr, bool) -> bool
     ))
     .common()
-    .translation_calls_plainly(&[0x0040_19d0])
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         stand_ins(e);
@@ -59513,13 +59448,7 @@ fn navmesh_search_get_node_connections_expands_edges() {
     ))
     .common()
     .family(&engine_typed::extra_data::EXTRA_DATA)
-    .translation_calls_plainly(&[
-        0x0040_19d0,
-        0x006a_78d0,
-        0x006a_6eb0,
-        0x006a_7f50,
-        0x006a_7af0,
-    ])
+    .translation_calls_plainly(&[0x006a_78d0, 0x006a_6eb0, 0x006a_7f50, 0x006a_7af0])
     .inputs(&[Input::Of(&[
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
     ])])
@@ -59786,7 +59715,7 @@ fn navmesh_search_run_search_fills_start_and_goal_and_builds_the_path() {
         navmesh_search::run_search(Ptr<_>, Ptr, Ptr, Ptr, Ptr, Ptr, Ptr) -> bool
     ))
     .common()
-    .translation_calls_plainly(&[0x0040_19d0, 0x006a_6eb0])
+    .translation_calls_plainly(&[0x006a_6eb0])
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| search_run_case(e, case.word(0)).to_vec())
     .run()

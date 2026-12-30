@@ -244,7 +244,7 @@ fn set_pointer_extra(e: &mut Engine, list: u32, kind: u8, construct: u32, value:
     }
 }
 
-/// The object an `ExtraPortal` or `ExtraRoom` points at (`00559450` on +0xc, in place), or 0.
+/// The object an `ExtraPortal` or `ExtraRoom` points at (`00559450` on +0xc), or 0.
 #[inline]
 fn pointer_extra(e: &mut Engine, list: u32, kind: u8) -> u32 {
     match first_of_kind(e, list, kind) {
@@ -1086,10 +1086,11 @@ pub fn collision_extra_new(e: &mut Engine, this: u32) -> u32 {
 
 // Typed from 004210c0
 /// `ExtraCollisionData::Compare` (Xbox PDB): true when they differ; two data differ in the word each
-/// starts with (`00559450` in place).
+/// starts with (`00559450`, `this` first).
 pub fn collision_compare(e: &mut Engine, this: u32, other: u32) -> bool {
     compare_owned(e, this, other, |e, mine, theirs| {
-        e.mem.u32(mine) != e.mem.u32(theirs)
+        let mine = read_word(e, mine);
+        mine != read_word(e, theirs)
     })
 }
 

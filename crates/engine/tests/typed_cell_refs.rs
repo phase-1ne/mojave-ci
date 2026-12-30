@@ -1174,7 +1174,6 @@ fn queue_world(e: &mut Engine, seed: u32, later: u32) -> Vec<u32> {
 const QUEUE_INLINED: &[u32] = &[
     0x0040_1170, // the form type
     0x0052_8cb0, // the task pointer's set-up
-    0x0055_9450, // the task the pointer holds
     0x0043_cc60, // the task's priority
 ];
 
@@ -4484,7 +4483,6 @@ const XD_IN_PLACE: &[u32] = &[
     0x0040_3550,
     0x0068_15c0,
     0x0072_6070,
-    0x0055_9450,
     0x0040_fe80,
     0x0040_ec80,
     0x0048_3710,
@@ -12943,7 +12941,6 @@ const XS_IN_PLACE: &[u32] = &[
     0x008d_f040,
     0x0086_2110,
     0x004f_d3c0,
-    0x0040_8d60,
     0x0046_9860,
     0x006a_7ad0,
     0x008d_6f30,

@@ -7,7 +7,8 @@ use super::layout::{
     MapInterface, MapLock, Marked, NodeSlot,
 };
 use super::store::{
-    alloc, construct_array, free, holder_set, map_get, map_set, map_store, store, tag, MAP_STUB,
+    alloc, construct_array, first_word, free, holder_set, map_get, map_set, map_store, store, tag,
+    MAP_STUB,
 };
 use super::{
     field_ptr, iface, manager, node, FAMILY, OPERATOR_DELETE, SCOPE_BEGIN, SCOPE_CONTEXT,
@@ -411,7 +412,7 @@ pub fn clear(e: &mut Engine, this: Ptr<LockFreeMap>, keep_none: u8) {
         }
         e.call(LOCK_ENTER, &args![lock(this), 0u32]);
         let manager = map_get(e, s, this, LockFreeMap::pInterfaceManager);
-        let threads = s.get(e, manager, InterfaceManager::max_threads);
+        let threads = first_word(e, s, manager.addr());
         let manager = map_get(e, s, this, LockFreeMap::pInterfaceManager);
         if !manager.is_null() {
             let _: Ptr<InterfaceManager> =
@@ -851,7 +852,7 @@ pub fn clear_counted(e: &mut Engine, this: Ptr<LockFreeMap>, keep_none: u8) {
         }
         e.call(LOCK_ENTER, &args![lock(this), 0u32]);
         let manager = map_get(e, s, this, LockFreeMap::pInterfaceManager);
-        let threads = s.get(e, manager, InterfaceManager::max_threads);
+        let threads = first_word(e, s, manager.addr());
         let manager = map_get(e, s, this, LockFreeMap::pInterfaceManager);
         if !manager.is_null() {
             let _: Ptr<InterfaceManager> =

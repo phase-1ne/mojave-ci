@@ -88,10 +88,8 @@ impl SoundDiff for Diff {
     }
 
     fn placement(self) -> Self {
-        // The CRT inlines ordinary roots. The translation reaches the rounded root directly.
-        self.sound()
-            .translation_calls_plainly(&[0x0040_19d0])
-            .ignore_calls(&[0x00ed_27c5, 0x00ec_605d])
+        // The CRT inlines ordinary roots.
+        self.sound().ignore_calls(&[0x00ed_27c5, 0x00ec_605d])
     }
 }
 

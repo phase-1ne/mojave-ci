@@ -31,6 +31,7 @@ use super::interface_cpp_p2::form_type;
 use super::menu_manager_p2::{first_node, fn_007242c0, fn_007242f0, set_flag, static_trait};
 use crate::dispatch;
 use crate::image;
+use crate::setting::{self, first_word};
 use engine_core::prelude::*;
 use engine_core::typed_call;
 use engine_core::x87::{
@@ -164,12 +165,6 @@ fn next_node(e: &Engine, node: u32) -> u32 {
     e.mem.u32(node.wrapping_add(4))
 }
 
-/// The word at +0 (`00559450`).
-#[inline(always)]
-fn word_at_0(e: &Engine, at: u32) -> u32 {
-    e.mem.u32(at)
-}
-
 /// The object of an item (`0044ddc0`: the word at +8).
 #[inline(always)]
 fn item_object(e: &Engine, item: u32) -> u32 {
@@ -290,18 +285,6 @@ fn list_count(e: &Engine, at: u32) -> u32 {
         node = e.mem.u32(node.wrapping_add(4));
     }
     count
-}
-
-/// A setting object's value address (`0043d4d0`): its +4, or the zeroed scratch word.
-#[inline(always)]
-fn setting_value_address(e: &mut Engine, at: u32) -> u32 {
-    const SCRATCH_SETTING: u32 = 0x0120_2800;
-    if at == 0 {
-        e.mem.set_u32(SCRATCH_SETTING, 0);
-        SCRATCH_SETTING
-    } else {
-        at.wrapping_add(4)
-    }
 }
 
 // Typed from 00730810
@@ -897,10 +880,10 @@ fn walk_item(e: &mut Engine, node: u32) -> u32 {
 /// The extra data list's first item (`[006815c0(00559450(object))]`), or 0 when the
 /// object's first word is null.
 fn first_extra(e: &mut Engine, object: u32) -> u32 {
-    let list = word_at_0(e, object);
-    if list == 0 {
+    if first_word(e, object) == 0 {
         return 0;
     }
+    let list = first_word(e, object);
     node_item(e, list)
 }
 
@@ -908,11 +891,11 @@ fn first_extra(e: &mut Engine, object: u32) -> u32 {
 /// time, as the code does.
 fn node_first_extra(e: &mut Engine, node: u32) -> u32 {
     let item = node_item(e, node);
-    if word_at_0(e, item) == 0 {
+    if first_word(e, item) == 0 {
         return 0;
     }
     let item = node_item(e, node);
-    let list = word_at_0(e, item);
+    let list = first_word(e, item);
     node_item(e, list)
 }
 
@@ -1520,7 +1503,7 @@ pub fn barter_menu_do_click(e: &mut Engine, this: Ptr<BarterMenu>, id: i32, tile
                 let extra = first_extra(e, item);
                 let reference = if extra != 0 {
                     let item = e.global::<u32>(BARTER_CURRENT_ITEM);
-                    let list = word_at_0(e, item);
+                    let list = first_word(e, item);
                     let first = node_item(e, list);
                     typed_call!(
                         crate::extra_data::FAMILY,
@@ -1538,7 +1521,7 @@ pub fn barter_menu_do_click(e: &mut Engine, this: Ptr<BarterMenu>, id: i32, tile
                     e.call(CONSOLE_PRINT, &args![NO_ORIGINAL_REFERENCE_TEXT]);
                 }
             } else {
-                let limit = setting_value_address(e, 0x011d_2418);
+                let limit = setting::integer_at(e, 0x011d_2418);
                 if remaining > e.mem.i32(limit) {
                     let list = e.get(this, BarterMenu::plbCurrListbox);
                     typed_call!(
@@ -1769,7 +1752,7 @@ fn readd_transaction_items(
             e.with_stack(4, |e, local| {
                 e.mem.set_u32(local.addr(), extra);
                 if extra != 0 {
-                    let list = word_at_0(e, change);
+                    let list = first_word(e, change);
                     crate::forms::unplaced_a_005::prepend(e, list, local);
                 }
             });
@@ -2371,7 +2354,7 @@ pub fn barter_menu_remove_stolen_items(e: &mut Engine, _unused_1: u32, item: u32
         let entry_local = frame.addr() + 8;
         let reference = frame.addr() + 0xc;
         super::menu_manager::empty_list(e, list);
-        let mut node = word_at_0(e, item);
+        let mut node = first_word(e, item);
         while walk_item(e, node) != 0 {
             let entry = node_item(e, node);
             e.mem.set_u32(entry_local, entry);
@@ -2479,7 +2462,7 @@ pub fn barter_menu_remove_stolen_items(e: &mut Engine, _unused_1: u32, item: u32
                 super::bits(count.wrapping_sub(removed)),
             );
             let slot = node;
-            let extras = word_at_0(e, item);
+            let extras = first_word(e, item);
             engine_core::typed_call!(
                 crate::ai::FAMILY,
                 0x0090_5330,
@@ -3271,7 +3254,7 @@ pub fn barter_menu_add_transact_item(e: &mut Engine, this: Ptr<BarterMenu>, coun
         e.mem.set_u32(entry_local, change);
         if e.mem.u32(extra_local) != 0 {
             let change = e.mem.u32(entry_local);
-            let extras = word_at_0(e, change);
+            let extras = first_word(e, change);
             crate::forms::unplaced_a_005::prepend(e, extras, extra_local);
         }
         engine_core::typed_call!(

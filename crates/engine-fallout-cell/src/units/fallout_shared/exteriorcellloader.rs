@@ -661,52 +661,47 @@ pub fn fn_005289e0(
 /// Inserts a key/value pair into the task map. On contention it retries the
 /// map operation, and marks the map as dirty after insertion.
 pub fn fn_00528ce0(e: &mut Engine, this: Ptr, item: u32, key: u32) -> bool {
-    loop {
+    // The three copies at EBP-0x10, -0xC and -8, in one frame for every attempt.
+    e.with_stack(12, |e, temporaries| loop {
         if !e.call(0x0052_9030, &args![this, item, key]).bool() {
             e.call(0x0052_9000, &args![this]);
             return false;
         }
-        let inserted = e.with_stack(12, |e, temporaries| {
-            let lock0 = e.call(0x0044_dec0, &args![this.addr() + 0x18]).u32();
-            e.call(0x006e_cba0, &args![temporaries, 0u32, lock0]);
-            let lock1 = e.call(0x0044_dec0, &args![this.addr() + 0x18]).u32();
-            e.call(
-                0x006e_cba0,
-                &args![Ptr::<()>::new(temporaries.addr() + 4), 1u32, lock1],
-            );
-            let first = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, temporaries));
-            let second = typed_call!(
-                leaf::FAMILY,
-                0x0055_9450,
-                leaf::word_at_0(e, Ptr::<()>::new(temporaries.addr() + 4))
-            );
-            let bucket = e.call(0x0044_df00, &args![this.addr() + 0x14]).u32();
-            if !e
-                .call(0x0044_91c0, &args![bucket + 8, second, first])
-                .bool()
-            {
-                return None;
-            }
-            let lock2 = e.call(0x0044_dec0, &args![this.addr() + 0x14]).u32();
-            e.call(
-                0x006e_cba0,
-                &args![Ptr::<()>::new(temporaries.addr() + 8), 0u32, lock2],
-            );
-            let third = typed_call!(
-                leaf::FAMILY,
-                0x0055_9450,
-                leaf::word_at_0(e, Ptr::<()>::new(temporaries.addr() + 8))
-            );
-            let fourth = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, temporaries));
-            let map_item_size = e.mem.u32(this.addr() + 0x10);
-            Some(
-                e.call(0x0044_91c0, &args![map_item_size, fourth, third])
-                    .bool(),
-            )
-        });
-        let Some(inserted) = inserted else {
+        let lock0 = e.call(0x0044_dec0, &args![this.addr() + 0x18]).u32();
+        e.call(0x006e_cba0, &args![temporaries, 0u32, lock0]);
+        let lock1 = e.call(0x0044_dec0, &args![this.addr() + 0x18]).u32();
+        e.call(
+            0x006e_cba0,
+            &args![Ptr::<()>::new(temporaries.addr() + 4), 1u32, lock1],
+        );
+        let first = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, temporaries));
+        let second = typed_call!(
+            leaf::FAMILY,
+            0x0055_9450,
+            leaf::word_at_0(e, Ptr::<()>::new(temporaries.addr() + 4))
+        );
+        let bucket = e.call(0x0044_df00, &args![this.addr() + 0x14]).u32();
+        if !e
+            .call(0x0044_91c0, &args![bucket + 8, second, first])
+            .bool()
+        {
             continue;
-        };
+        }
+        let lock2 = e.call(0x0044_dec0, &args![this.addr() + 0x14]).u32();
+        e.call(
+            0x006e_cba0,
+            &args![Ptr::<()>::new(temporaries.addr() + 8), 0u32, lock2],
+        );
+        let third = typed_call!(
+            leaf::FAMILY,
+            0x0055_9450,
+            leaf::word_at_0(e, Ptr::<()>::new(temporaries.addr() + 8))
+        );
+        let fourth = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, temporaries));
+        let map_item_size = e.mem.u32(this.addr() + 0x10);
+        let inserted = e
+            .call(0x0044_91c0, &args![map_item_size, fourth, third])
+            .bool();
         if inserted {
             let lock = e.call(0x0044_dec0, &args![this.addr() + 0x14]).u32();
             e.call(0x0052_92a0, &args![this, lock]);
@@ -716,7 +711,7 @@ pub fn fn_00528ce0(e: &mut Engine, this: Ptr, item: u32, key: u32) -> bool {
         e.vcall(e.mem.u32(this.addr()), 0x40, &args![]);
         e.call(0x0052_9000, &args![this]);
         return true;
-    }
+    })
 }
 
 /// This unit's translated functions, by exe address.

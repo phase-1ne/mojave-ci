@@ -10,11 +10,10 @@
 //! exe makes stays a call by address, in the exe's order.
 
 use super::conversation::node_next;
-use super::conversation::setting_byte_address;
 use super::dialogue_item::cast_form;
-use super::dialogue_item::word_at_0;
 use super::dialogue_item::word_at_28;
 use super::dialogue_response::zero_bytes;
+use crate::setting::{self, first_word};
 use engine_core::prelude::*;
 use engine_core::typed_call;
 
@@ -71,7 +70,7 @@ const NO_GREETING_FORMAT: u32 = 0x0107_dce4;
 const PLAYER: u32 = 0x011d_ea3c;
 const CAST_SOURCE_TYPE: u32 = 0x0118_41cc;
 const CAST_TARGET_TYPE: u32 = 0x0118_46d4;
-/// The setting `011d0dc8` (its value's address through `0043d4d0`, done in place): the limit
+/// The setting `011d0dc8` (its value's address through `0043d4d0`): the limit
 /// the player's kind value is compared with.
 const DIALOGUE_SETTING: u32 = 0x011d_0dc8;
 /// The `MenuTopicManager` singleton (`011ddde4`).
@@ -83,7 +82,7 @@ const SPEAKER_IS_ACTOR_SLOT: u32 = 0x100;
 const SPEAKER_VALUE_SLOT: u32 = 0x344;
 const SPEAKER_FLAG_SLOT: u32 = 0xfc;
 const SPEAKER_SET_SLOT: u32 = 0x460;
-/// The setting `011d0a24` (its value's address through `00403e20`, done in place).
+/// The setting `011d0a24` (its value's address through `00403e20`).
 const CHALLENGE_DIFFICULTY_SETTING: u32 = 0x011d_0a24;
 /// `0061f2b0` (the challenge's word), `0066ef50` (the player's clamped actor value) and
 /// `00648ea0` (the success chance).
@@ -95,7 +94,7 @@ const NO_FAILURE_INFO_MESSAGE: u32 = 0x0107_dd28;
 /// (`00825c00`), the loading form (`004fd3c0`), the version byte (`008df040`) and the memset
 /// wrapper (`00403d30`) are done in place, as this family does them.
 const SAVE_LOAD_GAME: u32 = 0x011d_e45c;
-/// The setting at `011de4e8` (its value's address through `00408d60`, done in place).
+/// The setting at `011de4e8` (its value's address through `00408d60`).
 const REPORT_SIZE_SETTING: u32 = 0x011d_e4e8;
 /// The source file (`0107dd88`) and the messages: the save size, the save, the block size, the
 /// block header and the overrun and underrun.
@@ -166,29 +165,6 @@ fn topic_list_construct(e: &mut Engine, block: u32) -> u32 {
     block
 }
 
-/// The scratch word a null setting object uses (`01202800`).
-const SCRATCH_SETTING: u32 = 0x0120_2800;
-
-/// A setting object's value address (`0043d4d0`): its +4, or the zeroed scratch word.
-fn setting_value_address(e: &mut Engine, at: u32) -> u32 {
-    if at == 0 {
-        e.mem.set_u32(SCRATCH_SETTING, 0);
-        SCRATCH_SETTING
-    } else {
-        at.wrapping_add(4)
-    }
-}
-
-/// A float setting's value address (`00403e20`): its +4, or the zeroed scratch float.
-fn setting_float_address(e: &mut Engine, at: u32) -> u32 {
-    if at == 0 {
-        e.mem.set_f32(SCRATCH_SETTING, 0.0);
-        SCRATCH_SETTING
-    } else {
-        at.wrapping_add(4)
-    }
-}
-
 /// The save position (`00825c00`: the timer's word at +0x14), the form being loaded
 /// (`004fd3c0`: +0x84) and the save version byte (`008df040`: +0x80).
 fn save_position(e: &mut Engine, saver: u32) -> u32 {
@@ -230,8 +206,7 @@ fn save_load(e: &Engine) -> u32 {
 
 /// Whether the setting at `011de4e8` is set (the byte at the address `00408d60` gives).
 fn reporting_sizes(e: &mut Engine) -> bool {
-    let value = setting_byte_address(e, REPORT_SIZE_SETTING);
-    e.mem.u8(value) != 0
+    setting::byte(e, REPORT_SIZE_SETTING) != 0
 }
 
 /// The size reports of [`fn_0083f280`] and [`fn_0083f3e0`]: with the form being saved
@@ -903,7 +878,7 @@ pub fn menu_topic_manager_fill_topic_list(
             let kind = typed_call!(super::FAMILY, 0x0083_f0d0, fn_0083f0d0(e, Ptr::new(topic)));
             let player = e.mem.u32(PLAYER);
             let value = e.vcall(player.wrapping_add(0xa4), 8, &args![9u32]).i32();
-            let limit = setting_value_address(e, DIALOGUE_SETTING);
+            let limit = setting::integer_at(e, DIALOGUE_SETTING);
             if value > e.mem.i32(limit) {
                 if kind == 1 {
                     continue;
@@ -1157,7 +1132,7 @@ pub fn menu_topic_manager_do_speech_challenge_check(
             .i32();
         x87_store32(f64::from(value))
     } else {
-        let value = setting_float_address(e, CHALLENGE_DIFFICULTY_SETTING);
+        let value = setting::float_at(e, CHALLENGE_DIFFICULTY_SETTING);
         x87_quiet_bits(e.mem.u32(value))
     };
     let info = word_at_18(e, topic);
@@ -1393,7 +1368,7 @@ pub fn fn_0083f280(e: &mut Engine, this: Ptr<MenuTopic>) -> u16 {
     {
         size = size.wrapping_add(4).wrapping_add(2);
     }
-    let text = word_at_0(e, this.addr());
+    let text = first_word(e, this.addr());
     size = size.wrapping_add(1);
     let length = typed_call!(
         crate::forms::FAMILY,
@@ -1468,7 +1443,7 @@ pub fn fn_0083f3e0(e: &mut Engine, this: Ptr<MenuTopic>) {
                 )
             );
         }
-        let text = word_at_0(e, base);
+        let text = first_word(e, base);
         let length = low_u8(typed_call!(
             crate::forms::FAMILY,
             0x0044_a670,
@@ -1766,7 +1741,7 @@ pub fn menu_topic_load_game(e: &mut Engine, this: Ptr<MenuTopic>, _unused_1: u32
 /// then the form ids of `+0x14`, `+0x28`, `+0x1c` and `pInfo`.
 pub fn menu_topic_save_game(e: &mut Engine, this: Ptr<MenuTopic>, buffer: u32) {
     let base = this.addr();
-    let text = word_at_0(e, base);
+    let text = first_word(e, base);
     typed_call!(
         crate::save::FAMILY,
         0x0086_5e70,

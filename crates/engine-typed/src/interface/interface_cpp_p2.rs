@@ -9,6 +9,7 @@
 use super::interface_cpp::in_place::{self, manager, ready_manager};
 use super::interface_cpp::{fn_007027b0, fn_00703960, fn_00703fe0, fn_007058c0};
 use crate::game_update;
+use crate::setting;
 use crate::{crt, dispatch, multibound};
 use engine_core::prelude::*;
 use engine_core::typed_call;
@@ -23,7 +24,6 @@ pub const IN_PLACE: &[u32] = &[
     0x0098_2bc0, // +0x15
     0x004a_8f20, // the smaller of two integers
     0x0070_b8d0, // does nothing (its one store is to its own argument)
-    0x0040_8d60, // a setting's byte (the rendered-menus flag on its constant setting)
     0x008d_f040, // the save object's byte at +0x80
     0x0078_24b0, // the inventory's byte (the object at 011d9ea4, +0x84)
     0x0097_ae90, // the manager's +0xbc
@@ -400,9 +400,9 @@ fn enter_rendered_menu(e: &mut Engine, menu: u32) {
     );
 }
 
-/// Whether rendered menus are in use (`00408d60` on the setting at `011db620`: its byte at `+4`).
+/// Whether rendered menus are in use (the setting at `011db620`).
 fn rendered_menus_in_use(e: &mut Engine) -> bool {
-    e.mem.u8(RENDERED_MENUS_FLAG_OWNER.wrapping_add(4)) != 0
+    setting::byte(e, RENDERED_MENUS_FLAG_OWNER) != 0
 }
 
 // Typed from 00705ec0
@@ -552,7 +552,7 @@ pub fn interface_close_all_support_menus(e: &mut Engine, _unused_0: u32) {
     e.mem.set_u8(CLOSING_SUPPORT_MENUS, 1);
     let current = manager(e);
     let list = in_place::menus_root(e, current).wrapping_add(4);
-    let first = e.mem.u32(list);
+    let first = crate::setting::first_word(e, list);
     e.with_stack(8, |e, slots| {
         let tile_slot = slots.addr();
         let cursor = Ptr::new(tile_slot + 4);
@@ -1832,9 +1832,6 @@ pub fn fn_007073d0(e: &mut Engine, name: u32, dest: u32) -> bool {
         if setting == 0 {
             return false;
         }
-        // A found setting is never null, so its value (`0043d4d0`, `00403e20`, `00408d60`) is
-        // at its `+4`.
-        let value_at = setting.wrapping_add(4);
         match e.mem.u8(buffer) {
             b's' | b'S' => {
                 let text = in_place::setting_text(e, setting);
@@ -1849,7 +1846,7 @@ pub fn fn_007073d0(e: &mut Engine, name: u32, dest: u32) -> bool {
                 );
             }
             b'i' | b'I' => {
-                let value = e.mem.u32(value_at);
+                let value = crate::setting::integer(e, setting);
                 e.call(0x00ec_623a, &args![buffer, INTEGER_FORMAT, value]);
                 typed_call!(
                     crate::dispatch::FAMILY,
@@ -1862,7 +1859,7 @@ pub fn fn_007073d0(e: &mut Engine, name: u32, dest: u32) -> bool {
                 );
             }
             b'f' | b'F' => {
-                let value = f64::from(e.mem.f32(value_at));
+                let value = f64::from(crate::setting::float(e, setting));
                 e.call(0x00ec_623a, &args![buffer, INTEGER_FORMAT, value]);
                 typed_call!(
                     crate::dispatch::FAMILY,
@@ -1875,7 +1872,7 @@ pub fn fn_007073d0(e: &mut Engine, name: u32, dest: u32) -> bool {
                 );
             }
             b'b' | b'B' => {
-                let text = if e.mem.u8(value_at) == 1 {
+                let text = if crate::setting::byte(e, setting) == 1 {
                     TRUE_TEXT
                 } else {
                     FALSE_TEXT
@@ -2529,9 +2526,9 @@ pub fn initialize_tabline(
                 )
             )
             .addr();
-            let characters = e.mem.u32(string);
+            let characters = crate::setting::first_word(e, string);
             tile_set_text(e, button, 0xfc4, characters);
-            let characters = e.mem.u32(string);
+            let characters = crate::setting::first_word(e, string);
             typed_call!(
                 super::FAMILY,
                 0x0070_7e10,
@@ -2597,7 +2594,7 @@ pub fn initialize_tabline(
             crate::magic::methods::effectitem_query_offset(e, crate::word_as(string))
         ) != 0
         {
-            let characters = e.mem.u32(string);
+            let characters = crate::setting::first_word(e, string);
             // `Tile::GetChildByName` (`00a03da0`, the dispatch family's).
             let child = typed_call!(
                 dispatch::FAMILY,
@@ -2743,12 +2740,6 @@ pub(super) fn name_characters(e: &Engine, name: u32) -> u32 {
         0 => 0x0101_1584,
         characters => characters,
     }
-}
-
-/// The float setting's value (`00403e20` on a constant setting object: its `+4`).
-#[inline(always)]
-fn float_setting(e: &Engine, setting: u32) -> f32 {
-    e.mem.f32(setting.wrapping_add(4))
 }
 
 /// `00406d00(dest, size, format, word)`.
@@ -3342,10 +3333,11 @@ fn populate_item_stats(e: &mut Engine, frame: u32, item: u32, display: u32) {
     e.mem.set_f32(entry_out, 0.0);
     let player = e.global::<u32>(PLAYER);
     e.call(HANDLE_ENTRY_POINT, &args![0x37u32, player, entry_out]);
-    if e.mem.f32(entry_out) > 0.0 && weight <= float_setting(e, WEIGHT_LIMIT_SETTING) {
+    if e.mem.f32(entry_out) > 0.0 && weight <= crate::setting::float(e, WEIGHT_LIMIT_SETTING) {
         weight = super::narrow(
-            (x87_step(f64::from(weight)) * f64::from(float_setting(e, WEIGHT_FACTOR_SETTING)))
-                .value(),
+            (x87_step(f64::from(weight))
+                * f64::from(crate::setting::float(e, WEIGHT_FACTOR_SETTING)))
+            .value(),
         );
     }
     if weight <= 0.0 || weight.is_nan() {

@@ -46,6 +46,7 @@
 //! hands on, which is passed raw (it is never a NaN).
 
 use super::{frame, node_is_end, readers, FAMILY};
+use crate::setting;
 use crate::{ai, animation, collision, crt, dispatch, draw, extra_data, forms, pathing};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -115,13 +116,13 @@ const CAMERA_1ST: u32 = 0x011e_07d0;
 const CAMERA_POSITION_COPY: u32 = 0x011e_0808;
 const CAMERA_SWITCH_A: u32 = 0x011f_21d0;
 const CAMERA_SWITCH_B: u32 = 0x011f_21d1;
-/// The values of the settings read in place: the border regions' switch (`011e08e0`), the restored
+/// The settings: the border regions' switch (`011e08e0`), the restored
 /// camera distance (`011cd614`), the turn animation's minimum time (`fPCTurnAnimMinTime`,
 /// `011cdf28`), the movement mode (`011c3ea4`).
-const BORDER_SWITCH_VALUE: u32 = 0x011e_08e4;
-const RESTORED_DISTANCE_VALUE: u32 = 0x011c_d618;
-const TURN_MIN_TIME_VALUE: u32 = 0x011c_df2c;
-const MOVEMENT_MODE_VALUE: u32 = 0x011c_3ea8;
+const BORDER_SWITCH: u32 = 0x011e_08e0;
+const RESTORED_DISTANCE: u32 = 0x011c_d614;
+const TURN_MIN_TIME: u32 = 0x011c_df28;
+const MOVEMENT_MODE: u32 = 0x011c_3ea4;
 /// The constants: 0.0, the greeting's timeout (5.0), -1.0.
 const ZERO_DOUBLE: u32 = 0x0101_2060;
 const GREET_TIMEOUT: u32 = 0x0102_0998;
@@ -220,9 +221,9 @@ pub fn animation(e: &mut Engine, this: u32, first_person: u8) -> u32 {
 /// The player's 3D (its slot 0x1d0): the first-person model (the NiPointer at +0x694) in the first
 /// person when there is one, else `TESObjectREFR::Get3D` (`0043fcd0`).
 pub fn player_3d(e: &mut Engine, this: u32) -> u32 {
-    let model = e.mem.u32(this.wrapping_add(F_FIRST_PERSON_3D));
-    if e.mem.u8(this.wrapping_add(F_THIRD_PERSON)) == 0 && model != 0 {
-        return model;
+    let at = this.wrapping_add(F_FIRST_PERSON_3D);
+    if e.mem.u8(this.wrapping_add(F_THIRD_PERSON)) == 0 && crate::setting::first_word(e, at) != 0 {
+        return crate::setting::first_word(e, at);
     }
     typed_call!(
         dispatch::FAMILY,
@@ -510,7 +511,7 @@ pub fn set_flag_400000(e: &mut Engine, this: u32, set: u8) {
 /// player is inside unless the world space (`00575d70`) has a border (`00586260`). Inside records
 /// the position (`00947c90`), outside returns to the last good one (`0094dbe0`).
 pub fn check_border_region(e: &mut Engine, this: u32) {
-    if e.mem.u8(BORDER_SWITCH_VALUE) == 0 {
+    if setting::byte(e, BORDER_SWITCH) == 0 {
         return;
     }
     let tes = e.mem.u32(TES_SINGLETON);
@@ -826,12 +827,16 @@ pub fn set_first_person(e: &mut Engine, this: u32, first_person: u8) -> bool {
     let want_third = u8::from(first_person == 0);
     e.mem.set_u8(want_at, want_third);
     if want_third != 0 && e.vcall(this, 0x22c, &args![0u32]).bool() {
-        let value = x87_quiet(e.mem.f32(RESTORED_DISTANCE_VALUE));
+        let value = x87_quiet(setting::float(e, RESTORED_DISTANCE));
         e.mem.set_f32(VANITY_RESTORED_VALUE, value);
     }
-    let model = e.mem.u32(this.wrapping_add(F_FIRST_PERSON_3D));
+    let model_at = this.wrapping_add(F_FIRST_PERSON_3D);
     let mut applied = false;
-    if e.mem.u8(VANITY_ACTIVE) == 0 && model != 0 && e.mem.u8(want_at) != 0 && changed {
+    if e.mem.u8(VANITY_ACTIVE) == 0
+        && crate::setting::first_word(e, model_at) != 0
+        && e.mem.u8(want_at) != 0
+        && changed
+    {
         let camera = e.mem.u32(CAMERA_1ST);
         let at = typed_call!(
             draw::FAMILY,
@@ -854,15 +859,13 @@ pub fn set_first_person(e: &mut Engine, this: u32, first_person: u8) -> bool {
         );
         applied = true;
     }
-    if !applied && e.mem.u8(VANITY_ACTIVE) == 0 {
-        let model = e.mem.u32(this.wrapping_add(F_FIRST_PERSON_3D));
-        if model != 0
-            && typed_call!(
-                forms::FAMILY,
-                0x0045_6610,
-                forms::unplaced_members::flag_bit_0(e, model)
-            )
-            && e.mem.u8(want_at) == 0
+    if !applied && e.mem.u8(VANITY_ACTIVE) == 0 && crate::setting::first_word(e, model_at) != 0 {
+        let model = crate::setting::first_word(e, model_at);
+        if typed_call!(
+            forms::FAMILY,
+            0x0045_6610,
+            forms::unplaced_members::flag_bit_0(e, model)
+        ) && e.mem.u8(want_at) == 0
         {
             e.mem.set_u8(this.wrapping_add(F_THIRD_PERSON), 1);
         }
@@ -1079,7 +1082,7 @@ pub fn force_move_mode(e: &mut Engine, this: u32, mode: u32) {
     let mode_at = this.wrapping_add(M_MODE);
     let changed = e.mem.u32(mode_at) & 0x400 != mode & 0x400;
     if mode & 0x30 != 0 {
-        let time = x87_quiet(e.mem.f32(TURN_MIN_TIME_VALUE));
+        let time = x87_quiet(setting::float(e, TURN_MIN_TIME));
         e.mem.set_f32(this.wrapping_add(M_MIN_TURN_TIME), time);
         e.mem.set_u32(this.wrapping_add(M_LAST_TURN), mode & 0x30);
     }
@@ -1167,8 +1170,7 @@ fn animation_movement(e: &mut Engine, this: u32, anim: u32, player: u32) {
     let is_player = this == player;
     let free_player =
         is_player && typed_call!(FAMILY, 0x004e_af60, readers::third_person(e, player)) == 0;
-    // The movement mode setting (`0043d4d0`: its value, read in place) at each test the exe makes.
-    if is_player || e.mem.u32(MOVEMENT_MODE_VALUE) == 1 {
+    if is_player || setting::integer(e, MOVEMENT_MODE) == 1 {
         typed_call!(
             crate::animation::FAMILY,
             0x0049_39d0,
@@ -1199,7 +1201,7 @@ fn animation_movement(e: &mut Engine, this: u32, anim: u32, player: u32) {
         e.vcall(this, 0x4cc, &args![step]);
         e.vcall(this, 0x494, &args![]);
     }
-    if is_player || e.mem.u32(MOVEMENT_MODE_VALUE) == 1 {
+    if is_player || setting::integer(e, MOVEMENT_MODE) == 1 {
         let saved = typed_call!(
             crate::ai::FAMILY,
             0x0088_8960,

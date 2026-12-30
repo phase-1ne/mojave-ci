@@ -1574,7 +1574,6 @@ fn ni_point3_unitize_get_length_scales_a_vector() {
     ))
     .family_with_doubles(&CELL_REFS)
     .family(&engine_typed::pathing::PATHING)
-    .translation_calls_plainly(&[0x0040_19d0])
     .control_words(&ROUNDING_BY_THREAD)
     .inputs(&[Input::Of(FLOAT_WORDS)])
     .setup(|e, case| {

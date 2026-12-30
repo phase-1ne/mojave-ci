@@ -16,6 +16,7 @@
 //! dispatch and C runtime families'.
 
 use crate::scene;
+use crate::setting;
 use crate::{crt, dispatch};
 use engine_core::args;
 use engine_core::prelude::*;
@@ -204,7 +205,6 @@ pub mod in_place {
         0x0059_bb30, // a menu's state
         0x0070_37c0, // a menu's state stored
         0x0056_c7f0, // a tile's node
-        0x0055_9450, // the word at +0 (a list's head, a string's characters)
         0x0072_6070, // the word at +4 (a menu's tile)
         0x0084_e3a0, // the word at +0xc (a form's id)
         0x0057_cbe0, // the list walks' step
@@ -214,8 +214,6 @@ pub mod in_place {
         0x005b_6f70, // the console's accepts-text byte
         0x0097_4d90, // the Pip-Boy's query
         0x0040_3df0, // a setting's text
-        0x0043_d4d0, // a setting's value (constant objects)
-        0x0040_3e20, // a float setting's value (constant objects)
         0x0040_37b0, // BSString's constructor
         0x0040_3970, // (its body)
         0x0040_39c0, // (its length)
@@ -750,7 +748,7 @@ pub fn fn_00702990(e: &mut Engine, tile: u32, flag_a: u8, flag_b: u8, flag_c: u8
     let is_112 = role == e.global::<f64>(DOUBLE_112);
     let visible = i32::from(!((flag_b != 0 && !is_112) || (flag_b == 0 && is_112)));
     set_tile_visible(e, tile, visible);
-    let first = e.mem.u32(tile.wrapping_add(4));
+    let first = crate::setting::first_word(e, tile.wrapping_add(4));
     for_each_list_item(e, first, menus_root.wrapping_add(4), |e, child| {
         let role = tile_value(e, child, TRAIT_ROLE);
         let tile_110 = if role == e.global::<f64>(DOUBLE_110) {
@@ -821,7 +819,7 @@ pub fn interface_isolate_menu_elements(e: &mut Engine, a: u8, b: u8) {
         );
     }
     let menus_root = in_place::menus_root(e, manager);
-    let first = e.mem.u32(menus_root.wrapping_add(4));
+    let first = crate::setting::first_word(e, menus_root.wrapping_add(4));
     for_each_list_item(e, first, menus_root.wrapping_add(4), |e, menu| {
         typed_call!(super::FAMILY, 0x0070_2990, fn_00702990(e, menu, a, b, 1));
     });
@@ -843,7 +841,7 @@ pub fn interface_restore_menu_elements(e: &mut Engine) {
         return;
     };
     let menus_root = in_place::menus_root(e, manager);
-    let first = e.mem.u32(menus_root.wrapping_add(4));
+    let first = crate::setting::first_word(e, menus_root.wrapping_add(4));
     for_each_list_item(e, first, menus_root.wrapping_add(4), |e, menu| {
         let child_6e = engine_core::typed_call!(
             crate::dispatch::FAMILY,
@@ -988,8 +986,9 @@ pub fn fn_007031c0(e: &mut Engine, this: u32) -> u32 {
     e.mem.u32(this.wrapping_add(in_place::PICK_REF))
 }
 
-/// The setting whose integer is the debug text's line (`0043d4d0` on `011debac`: its `+4`).
-const DEBUG_TEXT_Y: u32 = 0x011d_ebb0;
+/// The setting whose integer is the debug text's line, and the one the unused line number asks for.
+const DEBUG_TEXT_Y: u32 = 0x011d_ebac;
+const DEBUG_TEXT_FONT: u32 = 0x011f_33c8;
 
 // Typed from 007031e0
 /// When the manager is ready: for a non-null reference prints
@@ -998,9 +997,10 @@ const DEBUG_TEXT_Y: u32 = 0x011d_ebb0;
 /// goes at x = 640.0 (`0103a1c4`), y = the integer the setting at `011debac`
 /// holds, with the arguments `2, -1, -1.0, 0, 0`.
 ///
-/// The exe also computes a line number from a chain of getters (`0043d4d0`,
-/// `005bd5b0`, `005bd5c0`, `005bd580`, `_ftol2`) that it never uses: reads and
-/// a conversion with no effect, left out here.
+/// The exe also computes a line number that it never uses from a setting and a
+/// chain of getters (`005bd5b0`, `005bd5c0`, `005bd580`, `_ftol2`). The setting
+/// is asked for; the getters' reads and the conversion have no effect and are
+/// left out here.
 pub fn fn_007031e0(e: &mut Engine, reference: u32) {
     if ready_manager(e).is_none() {
         return;
@@ -1011,8 +1011,9 @@ pub fn fn_007031e0(e: &mut Engine, reference: u32) {
             let form_id = e.mem.u32(reference.wrapping_add(0xc));
             let name = engine_core::typed_call!(crate::cell_refs::FAMILY, 0x0055_d520, crate::cell_refs::object_refr::fn_0055d520(e, crate::word_as(reference)));
             engine_core::typed_call!(crate::magic::FAMILY, 0x0040_6f60, crate::magic::methods::format_string(e, &args![text, 0x0103_a1c8u32, name, form_id]); words text, 0x0103_a1c8u32, name, form_id);
-            let y = e.mem.i32(DEBUG_TEXT_Y);
-            let characters = e.mem.u32(text.addr());
+            setting::integer_at(e, DEBUG_TEXT_FONT);
+            let y = setting::integer(e, DEBUG_TEXT_Y).cast_signed();
+            let characters = crate::setting::first_word(e, text.addr());
             let x: f32 = e.global(0x0103_a1c4);
             let minus_one: f32 = e.global(0x0101_2054);
             let debug_text = typed_call!(
@@ -1548,7 +1549,7 @@ pub fn interface_get_control_push_text_for(
                     crate::word_as(0x0106_ebd8u32)
                 )
             ) != 0;
-        let characters = e.mem.u32(string.addr());
+        let characters = crate::setting::first_word(e, string.addr());
         let label = in_place::setting_text(
             e,
             if is_trigger {
@@ -1651,6 +1652,7 @@ pub fn print_line(e: &mut Engine, text_pointer: u32, text_length: u32, va: &[u32
         e.mem.set_u32(text.addr().wrapping_add(4), text_length);
         if ready_manager(e).is_some() && console_takes_text(e) {
             with_va_list(e, va, |e, list| {
+                let characters = crate::setting::first_word(e, text.addr());
                 let console = typed_call!(
                     crate::interface::FAMILY,
                     0x0071_b160,
@@ -1663,7 +1665,7 @@ pub fn print_line(e: &mut Engine, text_pointer: u32, text_length: u32, va: &[u32
                     crate::interface::menu_console::fn_0071d0a0(
                         e,
                         crate::word_as(console),
-                        crate::word_as(text_pointer),
+                        crate::word_as(characters),
                         crate::word_as(list)
                     )
                 );
@@ -2528,7 +2530,7 @@ const PENDING_MENU_ARGUMENT: u32 = 0x011d_8960;
 /// The pending menu kind of the race/sex menu.
 const PENDING_RACE_SEX: u32 = 5;
 /// The counter `0043d4d0` finds on `011c3ea4`: its `+4`.
-const MENU_COUNTER: u32 = 0x011c_3ea8;
+const MENU_COUNTER: u32 = 0x011c_3ea4;
 
 /// The menu of class `menu_id` cast to `target_type`: `GetMenuByClass`,
 /// `Tile::GetMenu` and `__RTDynamicCast`. 0 when there is no such menu or
@@ -2974,9 +2976,10 @@ pub fn fn_00705420(e: &mut Engine, region: u32, text_a: u32, text_b: u32, flag: 
                 e.mem.set_u8(request.addr().wrapping_add(0x108), flag);
                 e.mem.set_u32(request.addr(), region);
                 let buffer = request.addr().wrapping_add(4);
-                if text_a == 0 {
+                if crate::setting::first_word(e, text.addr()) == 0 {
                     e.mem.set_u8(buffer, 0);
                 } else {
+                    let characters = crate::setting::first_word(e, text.addr());
                     typed_call!(
                         crate::crt::FAMILY,
                         0x0040_6d30,
@@ -2984,7 +2987,7 @@ pub fn fn_00705420(e: &mut Engine, region: u32, text_a: u32, text_b: u32, flag: 
                             e,
                             Ptr::new(buffer),
                             0x104u32,
-                            Ptr::new(text_a)
+                            Ptr::new(characters)
                         )
                     );
                 }
@@ -3149,7 +3152,7 @@ pub fn fn_00705830(e: &mut Engine, first: u32, second: u32, flag: u8) {
 // Typed from 00705870
 /// `Interface::CreateRaceSexMenu` (Xbox PDB), `cdecl(argument)`: when the
 /// dialog flag ([`fn_00705100`]) is set, `DialogMenu::ServiceStart` runs
-/// first. Then, if the counter (`0043d4d0` on `011c3ea4`: its `+4`) is above
+/// first. Then, if the counter (the setting `011c3ea4`) is above
 /// 1 (signed) and no menu is pending (`011d8950` is 0), the creation is
 /// deferred: `011d8950` becomes 5 and `011d8960` the argument. Otherwise
 /// `RaceSexMenu::Create(argument)` runs now.
@@ -3161,7 +3164,9 @@ pub fn interface_create_race_sex_menu(e: &mut Engine, argument: u32) {
             crate::interface::operations::dialog_menu_service_start(e)
         );
     }
-    if e.mem.i32(MENU_COUNTER) > 1 && e.global::<u32>(PENDING_MENU_KIND) == 0 {
+    if setting::integer(e, MENU_COUNTER).cast_signed() > 1
+        && e.global::<u32>(PENDING_MENU_KIND) == 0
+    {
         e.set_global::<u32>(PENDING_MENU_KIND, PENDING_RACE_SEX);
         e.set_global::<u32>(PENDING_MENU_ARGUMENT, argument);
     } else {

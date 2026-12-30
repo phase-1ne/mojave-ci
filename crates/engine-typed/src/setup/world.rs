@@ -12,6 +12,7 @@
 
 use super::FAMILY;
 use super::{frame, overlay, pass, shadows, stage_release, stage_wait};
+use crate::setting;
 use crate::{culling, scene, shader};
 use engine_core::ptr::Ptr;
 use engine_core::stage_time::{self, Column};
@@ -35,12 +36,6 @@ const SCENE_NODE_TABLE: u32 = 0x011f_91c8;
 /// byte (+0x9c).
 pub(super) const MAIN_WORLD_ACCUM: u32 = 0x88;
 const MAIN_RENDERING_MENU: u32 = 0x9c;
-/// The value of a byte setting (`00408d60` on a setting that is never null).
-#[inline(always)]
-fn setting_byte(e: &Engine, setting: u32) -> u8 {
-    e.mem.u8(setting.wrapping_add(4))
-}
-
 /// Flag 1 of a node's flags (`00456610`) and its set (`00450f90`).
 #[inline(always)]
 pub(super) fn flag(e: &Engine, node: u32) -> u8 {
@@ -189,7 +184,7 @@ pub fn camera_setup(e: &mut Engine, this: Ptr) -> u32 {
     }
     let root_pointer = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, ROOT));
     let accumulator = child(e, root_pointer);
-    if setting_byte(e, 0x011d_ed80) != 0 {
+    if setting::byte(e, 0x011d_ed80) != 0 {
         let guard = e.global::<u32>(0x011d_efb4);
         if guard & 1 == 0 {
             e.set_global(0x011d_efb4, guard | 1);
@@ -230,9 +225,9 @@ pub fn camera_setup(e: &mut Engine, this: Ptr) -> u32 {
         e.set_global(0x011f_9fc0, 0u8);
         e.set_global(0x011f_9fc1, 1u8);
     }
-    let first = setting_byte(e, 0x011d_ecd8);
+    let first = setting::byte(e, 0x011d_ecd8);
     typed_call!(FAMILY, 0x0087_2dd0, pass::set_fc3_fc4(e, first, 1));
-    let second = setting_byte(e, 0x011d_eb60);
+    let second = setting::byte(e, 0x011d_eb60);
     typed_call!(FAMILY, 0x0087_2df0, pass::set_fc5(e, second));
     e.set_global(0x011f_94a5, 0u8);
 
@@ -357,7 +352,7 @@ pub fn world_frame(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
             0x004d_ee70,
             scene::frame::renderer_height(e, Ptr::new(renderer))
         );
-        let aspect_setting = 0x011d_ea8cu32.wrapping_add(4);
+        let aspect_setting = setting::float_at(e, 0x011d_ea8c);
         let aspect = e.call(0x0070_6e70, &args![]).f32();
         let scale: f64 = e.global(0x0101_1588);
         #[allow(clippy::cast_possible_truncation)] // the exe's float stores
@@ -419,7 +414,7 @@ pub fn world_frame(e: &mut Engine, this: Ptr, target: u32, skip_world: u8) {
         0x00b8_b390,
         crate::shader::image_space::effect_status(e, Ptr::new(image_space), 9u32)
     ) != 0;
-    let reference_marker = bit_nine && world_word(e) == 0 && setting_byte(e, 0x011d_eadc) != 0;
+    let reference_marker = bit_nine && world_word(e) == 0 && setting::byte(e, 0x011d_eadc) != 0;
 
     let mut water_drawn = false;
     if water_active && draw_world {
@@ -707,7 +702,7 @@ fn screen_position_of_reference(e: &mut Engine) {
 /// object drawn into the scene node with its flag forced) or its state reset; then the stages after
 /// the water object's first word, up to 0x10, on both threads.
 pub fn water_stages(e: &mut Engine, _this: Ptr) {
-    if setting_byte(e, 0x011c_7adc) != 0 {
+    if setting::byte(e, 0x011c_7adc) != 0 {
         let saved = e.global::<u32>(0x011a_9608);
         e.set_global(0x011a_9608, 1u32);
         let blocked = engine_core::typed_call!(crate::cell_refs::FAMILY, 0x005468f0, crate::cell_refs::cell_state::cell_static_flag(e, crate::word_as(0xbu32)); registers 0xbu32).bool();

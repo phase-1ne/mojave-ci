@@ -833,7 +833,6 @@ impl ReferenceDiff for Diff {
         self.family(&REFR_3D)
             .family(&leaf::LEAVES)
             .family(&engine_typed::pathing::PATHING)
-            .translation_calls_plainly(&[0x0040_19d0])
     }
 }
 

@@ -331,7 +331,7 @@ const LOW_IN_PLACE: &[u32] = &[
 ];
 
 /// The callees the translations call and the typed code does in place (their bodies are one load,
-/// store or compare): 0041fd00, 0049bb50, 00825c00, 004fd3c0, 008df040, 00408d60, 00862110,
+/// store or compare): 0041fd00, 0049bb50, 00825c00, 004fd3c0, 008df040, 00862110,
 /// 0041a250, 0047c850 (false), 00674d40, 009611e0, 0096a820, 00857bd0 and 00469860.
 const IN_PLACE: &[u32] = &[
     0x007d_f1f0, // the low level copy's hour, read and stored, and its date
@@ -342,7 +342,6 @@ const IN_PLACE: &[u32] = &[
     0x0082_5c00,
     0x004f_d3c0,
     0x008d_f040,
-    0x0040_8d60,
     0x0086_2110,
     0x0041_a250,
     0x0047_c850,

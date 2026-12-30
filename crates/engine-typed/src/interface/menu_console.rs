@@ -10,6 +10,7 @@
 //! **Floats.** The main thread's precision: the font height is a float truncated by `_ftol2`.
 
 use super::interface_cpp::in_place;
+use crate::setting;
 use engine_core::prelude::*;
 
 /// `iConsoleVisibleLines:Menu`.
@@ -62,13 +63,9 @@ const INPUTS_LIST: u32 = 0x10;
 /// The `Font` array (`[0x011f33f8]`, `005bd5b0`).
 const FONT_ARRAY: u32 = 0x011f_33f8;
 
-/// Value of an integer `Setting` (`0043d4d0` in place: its value at +4, 0 without a setting).
-fn setting_int(e: &Engine, setting: u32) -> i32 {
-    if setting == 0 {
-        0
-    } else {
-        e.mem.i32(setting.wrapping_add(4))
-    }
+/// Value of an integer `Setting`.
+fn setting_int(e: &mut Engine, setting: u32) -> i32 {
+    setting::integer(e, setting).cast_signed()
 }
 
 /// The console's position as the two floats `Print` takes.
@@ -228,9 +225,8 @@ pub fn fn_0071d380(e: &mut Engine, this: Ptr<MenuConsole>, delta: i32) {
     if target > count {
         target = count;
     }
-    let visible = setting_int(e, CONSOLE_VISIBLE_LINES);
-    if target - visible <= 0 {
-        target = visible;
+    if target - setting_int(e, CONSOLE_VISIBLE_LINES) <= 0 {
+        target = setting_int(e, CONSOLE_VISIBLE_LINES);
     }
     if target > count {
         target = count;
@@ -379,8 +375,7 @@ pub fn menu_console_dump_textures(e: &mut Engine, this: Ptr<MenuConsole>) {
                 let texture = node;
                 let size = word_at_24(e, texture);
                 if size != 0 {
-                    // `00408d60` (in place): the setting's byte at +4.
-                    let include_menu_textures = e.mem.u8(DUMP_MENU_TEXTURES.wrapping_add(4)) != 0;
+                    let include_menu_textures = setting::byte(e, DUMP_MENU_TEXTURES) != 0;
                     if include_menu_textures || !engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::main_unit::FAMILY, 0x0071_dca0, crate::main_unit::debug_text_texture::debug_text_texture_is_menu_texture(e, crate::word_as(this), crate::word_as(texture)))).bool()
                     {
                         let mut position = -1i32;
@@ -670,7 +665,7 @@ pub fn fn_0071d0a0(e: &mut Engine, this: Ptr<MenuConsole>, format: u32, argument
                 crate::word_as(arguments)
             )
         );
-        let c_text = e.mem.u32(text);
+        let c_text = crate::setting::first_word(e, text);
         typed_call!(
             super::FAMILY,
             0x0071_dd90,
@@ -703,7 +698,7 @@ pub fn fn_0071d0a0(e: &mut Engine, this: Ptr<MenuConsole>, format: u32, argument
         );
         let buffer = frame.addr() + 0x30;
         for i in 0..=length {
-            let c_text = e.mem.u32(text);
+            let c_text = crate::setting::first_word(e, text);
             let byte = e.mem.u8(c_text.wrapping_add(i));
             e.mem.set_u8(buffer.wrapping_add(i), byte);
         }
@@ -794,8 +789,7 @@ pub fn fn_0071d0a0(e: &mut Engine, this: Ptr<MenuConsole>, format: u32, argument
 // Typed from 0071d410
 pub fn menu_console_refresh_lines(e: &mut Engine, this: Ptr<MenuConsole>) {
     let strings = this.addr() + STRINGS_LIST;
-    // `00559450` (in place): the strings list's first node.
-    let mut node = e.mem.u32(strings);
+    let mut node = crate::setting::first_word(e, strings);
     let visible = setting_int(e, CONSOLE_VISIBLE_LINES);
     let spacing = e.get(this, MenuConsole::iConsoleLineSpacing);
     let mut y = e.get(this, MenuConsole::iConsoleYPos) - visible * spacing;
@@ -817,8 +811,7 @@ pub fn menu_console_refresh_lines(e: &mut Engine, this: Ptr<MenuConsole>) {
         let font = setting_int(e, CONSOLE_FONT);
         // `006317a0` (in place): the address of a node's item, its +8.
         let data = node.wrapping_add(8);
-        // `00559450` (in place): the string's characters.
-        let line = e.mem.u32(data);
+        let line = crate::setting::first_word(e, data);
         let (x, _) = console_position(e, this);
         debug_text_print(e, line, x, y as f32, font as u32);
         node = e.mem.u32(node);

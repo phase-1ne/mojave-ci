@@ -1484,12 +1484,15 @@ pub fn fn_0047e1c0(e: &mut Engine, this: Ptr<TESActorBaseData>, karma: f32) {
     e.set(this, TESActorBaseData::fKarma, crate::x87::x87_quiet(karma));
     let upper = setting_float(e, KARMA_MAX_SETTING);
     let current = e.get(this, TESActorBaseData::fKarma);
+    // The setting that clamps is asked for again (`0047e1f0`, `0047e21f`).
     if upper < current {
+        let upper = setting_float(e, KARMA_MAX_SETTING);
         e.set(this, TESActorBaseData::fKarma, upper);
     } else {
         let lower = setting_float(e, KARMA_MIN_SETTING);
         let current = e.get(this, TESActorBaseData::fKarma);
         if lower > current {
+            let lower = setting_float(e, KARMA_MIN_SETTING);
             e.set(this, TESActorBaseData::fKarma, lower);
         }
     }

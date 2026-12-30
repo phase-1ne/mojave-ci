@@ -18,12 +18,6 @@ use engine_typed::{
     multibound::MULTIBOUND, pathing::PATHING,
 };
 
-/// The translation of the vector length calls the float root directly.
-const ROOT: u32 = 0x0040_19d0;
-/// The game update family reads `TESObjectCELL::spExteriorWorld` in place where its translations
-/// call `00559450`.
-const EXTERIOR_WORLD_READ: u32 = 0x0055_9450;
-
 /// The vtables' stand-in slots (`VT_FN + slot`) and where each vtable keeps its answers.
 const VT_FN: u32 = 0x00ff_4000;
 const VT_SLOTS: u32 = 0x800;
@@ -304,7 +298,7 @@ fn actor_p2_hit_impact_sounds_reload_replaced_target() {
         .family(&GAME_UPDATE)
         .family(&DISPATCH)
         .family(&LEAVES)
-        .translation_calls_plainly(&[ROOT, 0x00ed_4563])
+        .translation_calls_plainly(&[0x00ed_4563])
         .inputs(&[Input::Of(&[5, 6])])
         .max_cases(2)
         .control_words(&[0x007f, 0x027f, 0x047f, 0x087f, 0x0c7f])
@@ -322,7 +316,7 @@ fn actor_p2_hit_impact_sounds_match_the_translation() {
         .family(&GAME_UPDATE)
         .family(&DISPATCH)
         .family(&LEAVES)
-        .translation_calls_plainly(&[ROOT, 0x00ed_4563])
+        .translation_calls_plainly(&[0x00ed_4563])
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .max_cases(5)
         .control_words(&[0x007f, 0x027f, 0x047f, 0x087f, 0x0c7f])
@@ -579,8 +573,8 @@ fn actor_p2_hit_hit_effects_match_the_translation() {
     .family(&MULTIBOUND)
     .family(&AI_QUERIES)
     .family(&CRT)
-    .translation_calls_plainly(&[ROOT, 0x00ed_4563])
-    .ignore_calls(&[0x00ed_27c5, 0x00ec_605d, EXTERIOR_WORLD_READ])
+    .translation_calls_plainly(&[0x00ed_4563])
+    .ignore_calls(&[0x00ed_27c5, 0x00ec_605d])
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
     .max_cases(8)
     .stack_bytes(0x80)

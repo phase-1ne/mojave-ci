@@ -14,6 +14,7 @@ use super::{
     packages, setters, take_lock, word_at, zero_bytes, EXTRA_PAYLOAD, FAMILY,
 };
 use crate::crt::{low_byte, low_half};
+use crate::setting;
 use crate::{cell_refs, forms, multibound};
 use engine_core::typed::leaf;
 use engine_core::x87::x87_quiet_bits;
@@ -26,7 +27,7 @@ const POSITION: u32 = 0x14;
 const VERSION: u32 = 0x80;
 const LOADING_RECORD: u32 = 0x84;
 /// The debug switches setting, whose value byte (+4) turns the size messages on.
-const DEBUG_SWITCH: u32 = 0x011d_e4e8 + 4;
+const DEBUG_SWITCH: u32 = 0x011d_e4e8;
 /// The save block's tag (`KOLB` as the stream holds it).
 const BLOCK_TAG: u32 = 0x424c_4f4b;
 /// `__RTDynamicCast(object, 0, from, to, 0)` and the type descriptors it is given.
@@ -104,10 +105,10 @@ fn uses_blocks(e: &Engine) -> bool {
     (0x1f..0x5a).contains(&version(e))
 }
 
-/// Whether the debug switch is set, in place (`00408d60` answers the value byte's address).
+/// Whether the debug switch is set.
 #[inline]
-fn debug_switch(e: &Engine) -> bool {
-    e.mem.u8(DEBUG_SWITCH) != 0
+fn debug_switch(e: &mut Engine) -> bool {
+    setting::byte(e, DEBUG_SWITCH) != 0
 }
 
 /// A form's id, in place (`0084e3a0`).

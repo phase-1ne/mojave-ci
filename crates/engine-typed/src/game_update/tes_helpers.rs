@@ -15,6 +15,7 @@
 use super::{
     cell_frame, cells, grid_slot, readers, tes_buffers, FAMILY, TES_GRID, TES_INTERIOR_CELL,
 };
+use crate::setting;
 use crate::{crt, dispatch, draw, multibound, scene};
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet;
@@ -26,8 +27,6 @@ const SCALED_FRAME_SECONDS: u32 = 0x011d_ea30;
 /// critical section it enters or leaves.
 const LOCK_SKIP_SETTING: u32 = 0x011c_3ea4;
 const LOCK: u32 = 0x011c_3d84;
-/// An integer setting's value: the word at +4 (`0043d4d0`).
-const SETTING_VALUE: u32 = 4;
 /// `EnterCriticalSection`'s import slot and the leave function (`0082f1f0`).
 const ENTER_CRITICAL_SECTION: u32 = 0x00fd_f05c;
 /// `TESDataHandler`'s instance pointer.
@@ -43,11 +42,9 @@ const DUMP_WORD: u32 = 0x011f_4500;
 /// `FileFinder`'s instance and its `Exist` (`thiscall`, `RET 0x10`).
 const FILE_FINDER: u32 = 0x011f_81dc;
 const FILE_FINDER_EXIST: u32 = 0x00af_e0d0;
-/// The byte settings `00456aa0` toggles and `00456c90` stores; a byte setting's value is at +4
-/// (`00408d60`).
+/// The byte settings `00456aa0` toggles and `00456c90` stores.
 const TOGGLE_SETTING: u32 = 0x011c_a2dc;
 const STORE_SETTING: u32 = 0x0126_7c24;
-const BYTE_SETTING_VALUE: u32 = 4;
 /// `TES`'s instance, and the exterior world's word (`00451010`).
 const TES: u32 = 0x011d_ea10;
 const EXTERIOR_WORLD: u32 = 0x011c_a0d8;
@@ -72,10 +69,6 @@ const GRIDS_TO_LOAD: u32 = 0x011c_63cc;
 pub(super) const TES_CELLS_38: u32 = 0x38;
 pub(super) const TES_CELLS_3C: u32 = 0x3c;
 
-fn setting(e: &Engine, setting: u32) -> u32 {
-    e.mem.u32(setting.wrapping_add(SETTING_VALUE))
-}
-
 fn interior_cell(e: &Engine, tes: u32) -> u32 {
     e.mem.u32(tes.wrapping_add(TES_INTERIOR_CELL))
 }
@@ -94,7 +87,7 @@ pub fn scaled_frame_seconds(e: &mut Engine) -> f32 {
 /// (`thiscall`, `RET 4`, `this` unused.) Enters (`enter` set) or leaves the lock at `011c3d84`,
 /// unless the setting `011c3ea4` is 1.
 pub fn lock_step(e: &mut Engine, _this: Ptr, enter: u8) {
-    if setting(e, LOCK_SKIP_SETTING) == 1 {
+    if setting::integer(e, LOCK_SKIP_SETTING) == 1 {
         return;
     }
     if enter != 0 {
@@ -161,7 +154,7 @@ pub fn grid_reset(e: &mut Engine, this: Ptr) {
 // Typed from 00453980
 /// (`thiscall`, `this` unused.) The setting `011c3c90`'s value.
 pub fn loaded_cells_count(e: &mut Engine, _this: Ptr) -> u32 {
-    setting(e, LOADED_CELLS_SETTING)
+    setting::integer(e, LOADED_CELLS_SETTING)
 }
 
 // Typed from 004539a0
@@ -276,8 +269,8 @@ pub fn cell_or_grid_query(e: &mut Engine, this: Ptr) -> u32 {
 /// or the grid's `004bae20` without one.
 pub fn toggle_cell_setting(e: &mut Engine, this: Ptr) -> u32 {
     let cell = interior_cell(e, this.addr());
-    let value_at = TOGGLE_SETTING + BYTE_SETTING_VALUE;
-    let flipped = u8::from(e.mem.u8(value_at) == 0);
+    let value_at = setting::byte_at(e, TOGGLE_SETTING);
+    let flipped = u8::from(setting::byte(e, TOGGLE_SETTING) == 0);
     e.mem.set_u8(value_at, flipped);
     let value = u32::from(e.mem.u8(value_at));
     if cell != 0 {
@@ -360,7 +353,8 @@ pub fn set_world_flag(e: &mut Engine, value: u8) {
 // Typed from 00456c90
 /// (`cdecl`.) Stores the byte setting `01267c24`.
 pub fn set_ragdoll_byte(e: &mut Engine, value: u8) {
-    e.mem.set_u8(STORE_SETTING + BYTE_SETTING_VALUE, value);
+    let value_at = setting::byte_at(e, STORE_SETTING);
+    e.mem.set_u8(value_at, value);
 }
 
 // Typed from 00456cb0
@@ -441,7 +435,7 @@ pub fn show_kind(e: &mut Engine, this: Ptr, kind: i32, on: u8, everything: u8) {
     let count = if everything != 0 {
         0
     } else {
-        e.mem.i32(LISTED_CELLS_SETTING + SETTING_VALUE)
+        setting::integer(e, LISTED_CELLS_SETTING).cast_signed()
     };
     let mut index: i32 = -1;
     while index < count {
@@ -469,7 +463,7 @@ pub fn show_kind(e: &mut Engine, this: Ptr, kind: i32, on: u8, everything: u8) {
     }
     if everything == 0 {
         let mut index: i32 = 0;
-        while index < e.mem.i32(LOADED_CELLS_SETTING + SETTING_VALUE) {
+        while index < setting::integer(e, LOADED_CELLS_SETTING).cast_signed() {
             let cells = e.mem.u32(base.wrapping_add(TES_CELLS_3C));
             let cell = e
                 .mem
@@ -481,9 +475,9 @@ pub fn show_kind(e: &mut Engine, this: Ptr, kind: i32, on: u8, everything: u8) {
         }
     } else {
         let mut x = 0;
-        while x < setting(e, GRIDS_TO_LOAD) {
+        while x < setting::integer(e, GRIDS_TO_LOAD) {
             let mut y = 0;
-            while y < setting(e, GRIDS_TO_LOAD) {
+            while y < setting::integer(e, GRIDS_TO_LOAD) {
                 let tes = e.global::<u32>(TES);
                 let slot = typed_call!(FAMILY, 0x0045_7050, grid_cell(e, Ptr::new(tes), x, y));
                 let cell = e.mem.u32(slot);

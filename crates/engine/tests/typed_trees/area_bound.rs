@@ -22,8 +22,8 @@ const SIGN_MASK: u32 = 0x0101_7d10;
 /// `spExteriorWorld` and `BaseExtraList::iDirty`.
 const EXTERIOR_WORLD: u32 = 0x011c_a0d8;
 const EXTRA_DIRTY: u32 = 0x011c_38e4;
-/// What the natives do in place: `NiPointer`'s getter and the function that answers its word.
-const IN_PLACE: &[u32] = &[0x0055_9450, 0x0068_15c0];
+/// What the natives do in place: the function that answers a pointer's word.
+const IN_PLACE: &[u32] = &[0x0068_15c0];
 /// What `hkpRigidBody::setLinearVelocity`'s native does in place: the empty lock and the comparison
 /// with the body's velocity.
 const VELOCITY_IN_PLACE: &[u32] = &[
@@ -445,6 +445,7 @@ fn wall_stand_ins(e: &mut Engine) {
 /// Locals of the walls' construction, by the callee that gets them.
 fn wall_locals(diff: Diff) -> Diff {
     diff.local_at(INFO_CONSTRUCT, 0, 0x40)
+        .local_at(0x0055_9450, 0, 4)
         .local_at(0x0056_e180, 0, 0x18)
         .local_at(0x0056_e1e0, 0, 0x18)
         .local_at(0x0054_07b0, 0, 1)

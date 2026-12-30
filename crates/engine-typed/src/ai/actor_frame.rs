@@ -21,7 +21,7 @@
 //! (`00acbb70` only, see [`flash_of`]), 0x3e4 (`008da230`, `00acb7e0`) and 0x454 (`00915d40`) are
 //! answered in place. Any other target goes through the slot. The one-load callees are done in
 //! place (the process at +0x68, its level at +0x28, the base form at +0x20, the parent cell at
-//! +0x40, the extra data list at +0x44, a setting's value at +4, the frame time at the timer's
+//! +0x40, the extra data list at +0x44, the frame time at the timer's
 //! +0xc, the VATS state's +8, the empty profiling call `00483710`).
 //!
 //! **Threads and floats.** `00886360` runs on main (the middle-high level) and on AI thread 1 (the
@@ -39,6 +39,7 @@ use super::{
     actor_core_values, actor_dialogue, actor_mover, actor_p3, actor_packages, movement, word_as,
     FAMILY,
 };
+use crate::setting;
 use crate::{animation, cell_refs, dispatch, extra_data, forms, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -98,12 +99,6 @@ const MOVE_MODE: u32 = 0x009d_db70;
 /// The process's creature lip-sync animation (+0x1a0) and its start time (+0x1a4).
 const LIP_SYNCH_ANIM: u32 = 0x1a0;
 const LIP_SYNCH_START: u32 = 0x1a4;
-
-/// A setting's value (`0043d4d0`, `00403e20`, `00408d60`: the word after the setting's own; the
-/// settings here are the exe's, never null).
-fn setting(setting: u32) -> u32 {
-    setting.wrapping_add(4)
-}
 
 /// The process of an actor (`008d8520`, its word at +0x68).
 pub(super) fn process_of(e: &Engine, actor: u32) -> u32 {
@@ -236,14 +231,14 @@ fn player_sleeping(e: &mut Engine, player: u32) -> bool {
 /// The run-once package's first word (`thiscall(process)`: `00559450` of the package embedded at
 /// +0xe4, its word 0).
 pub fn run_once_package(e: &mut Engine, this: Ptr) -> u32 {
-    e.mem.u32(this.addr().wrapping_add(0xe4))
+    crate::setting::first_word(e, this.addr().wrapping_add(0xe4))
 }
 
 // Typed from 008d8480
 /// `MiddleHighProcess::GetCharController` (Xbox PDB): the controller the pointer at +0x138 holds
-/// (`00559450`, in place).
+/// (`00559450`).
 pub fn process_char_controller(e: &mut Engine, this: Ptr) -> u32 {
-    e.mem.u32(this.addr().wrapping_add(0x138))
+    crate::setting::first_word(e, this.addr().wrapping_add(0x138))
 }
 
 // Typed from 008d8540
@@ -870,7 +865,7 @@ pub fn update(e: &mut Engine, this: Ptr, time: f32) {
     }
     // Mode 1 at level 0: the magic again unless `0047c850` holds of the object at `011de45c`; it is
     // `XOR AL, AL` (a direct call, not a slot), so never.
-    if e.mem.u32(setting(0x011c_3ea4)) == 1 {
+    if setting::integer(e, 0x011c_3ea4) == 1 {
         let process = process_of(e, actor);
         if level_of(e, process) == 0 {
             typed_call!(
@@ -899,7 +894,7 @@ fn reset_merchant_container(e: &mut Engine, actor: u32) {
         crate::dispatch::misc_018::fn_00867ef0(e, crate::word_as(CALENDAR))
     );
     let matches =
-        month == e.mem.u32(setting(0x011d_058c)) || month == e.mem.u32(setting(0x011d_0c3c));
+        month == setting::integer(e, 0x011d_058c) || month == setting::integer(e, 0x011d_0c3c);
     if !matches {
         return;
     }
@@ -955,7 +950,7 @@ fn dead_body_step(e: &mut Engine, actor: u32, player: u32, step: f32) {
             e.mem.set_u32(actor.wrapping_add(DEAD_BODY_ALARM), reset);
         }
     } else {
-        let essential_setting = e.mem.u8(setting(0x011e_0888)) != 0;
+        let essential_setting = setting::byte(e, 0x011e_0888) != 0;
         if essential_setting
             && typed_call!(
                 FAMILY,
@@ -1000,7 +995,11 @@ fn dead_body_step(e: &mut Engine, actor: u32, player: u32, step: f32) {
     }
     let process = process_of(e, actor);
     let death_time = e.vcall(process, 0x69c, &[]).f64();
-    let reset_time = e.mem.u32(setting(0x011c_a160));
+    let reset_time = typed_call!(
+        crate::forms::FAMILY,
+        0x0052_6100,
+        crate::forms::bgs_encounter_zone::reset_time_setting(e)
+    );
     // `FILD qword`, `FADD double` at the thread's precision (one rounding), `FSTP double`.
     let due = x87_add(f64::from(reset_time), death_time);
     let now = typed_call!(
@@ -1027,7 +1026,7 @@ fn dead_body_step(e: &mut Engine, actor: u32, player: u32, step: f32) {
 /// (no time or the player) or slot 0xc with the time. Last the extra data list's day
 /// (`0041d7b0` with the calendar's day).
 fn package_step(e: &mut Engine, actor: u32, player: u32, time: f32) {
-    if e.mem.u8(setting(0x011d_f6b0)) != 0 {
+    if setting::byte(e, 0x011d_f6b0) != 0 {
         let process = process_of(e, actor);
         let running = if slot_target(e, process, 0x35c) == IS_RUNNING_RUN_ONCE {
             typed_call!(
@@ -1228,7 +1227,7 @@ fn animation_body(e: &mut Engine, actor: u32, time: f32) {
         (true, true) => 0x011f_2b10,
         (true, false) => 0x011f_2c10,
     };
-    let speed = x87_quiet_bits(e.mem.u32(setting(speed_setting)));
+    let speed = x87_quiet_bits(setting::float_bits(e, speed_setting));
     typed_call!(
         FAMILY,
         0x0089_5110,
@@ -1290,7 +1289,7 @@ fn lip_synch_start_of(e: &mut Engine, process: u32) -> u32 {
 /// lip-sync animation, its fraction at the count of 33 ms steps the animation's time is past the
 /// start time goes to `0049bdc0`; a count past the animation's end clears it (slot 0x744 with 0)
 /// and the start time (slot 0x74c with 0, [`set_lip_synch_start_time`] in place). The lip-sync
-/// animation's end (`00559450` of it, in place) is read only once it is tested non-zero.
+/// animation's end (`00559450` of it) is read only once it is tested non-zero.
 fn lip_synch_step(e: &mut Engine, actor: u32, animation: u32) {
     let process = process_of(e, actor);
     if lip_synch_of(e, process) == 0 {
@@ -1324,7 +1323,7 @@ fn lip_synch_step(e: &mut Engine, actor: u32, animation: u32) {
     if lip_synch_of(e, process) != 0 {
         let process = process_of(e, actor);
         let lip_synch = lip_synch_of(e, process);
-        if count > e.mem.u32(lip_synch) {
+        if count > crate::setting::first_word(e, lip_synch) {
             let process = process_of(e, actor);
             e.vcall(process, 0x744, &args![0u32]);
             let process = process_of(e, actor);

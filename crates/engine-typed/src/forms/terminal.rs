@@ -24,6 +24,7 @@ use crate::forms::actor_base_data::node_next;
 use crate::forms::entry_point_function::operator_new;
 use crate::forms::perk::component;
 use crate::forms::perk::form_id;
+use crate::setting;
 use crate::{cell_refs, crt, dispatch, extra_data, game_update, interface, magic, scripts};
 use engine_core::typed::leaf;
 use engine_core::x87::{
@@ -229,11 +230,6 @@ pub(crate) fn cast(e: &mut Engine, form: u32, target: u32) -> u32 {
 /// `00484ab0` (form flag 8 set or cleared).
 fn set_flag_8(e: &mut Engine, form: u32, on: bool) {
     typed_call!(FAMILY, 0x0048_4ab0, tesform::set_flag_8(e, form, on));
-}
-
-/// A float setting's value's address (`00403e20`, in place: the setting's +4).
-fn setting_value(setting: u32) -> u32 {
-    setting.wrapping_add(4)
 }
 
 /// `_ftol2_sse`'s low word.
@@ -1402,7 +1398,7 @@ pub fn hack_lock_level(e: &mut Engine, this: u32, reference: u32) -> u32 {
             .u16(),
         )
     };
-    let multiplier_at = setting_value(HACK_LEVEL_MULT);
+    let multiplier_at = setting::float_at(e, HACK_LEVEL_MULT);
     let multiplier = x87_load32(e.mem.u32(multiplier_at));
     let product = x87_mul(multiplier, f64::from(actor_level));
     let whole = x87_fistp64_chop(X87Ext::from(product));
@@ -1628,7 +1624,7 @@ pub fn activate(
             }
         }
         if reward {
-            let value_at = setting_value(KARMA_SETTING);
+            let value_at = setting::float_at(e, KARMA_SETTING);
             let value = x87_load32(e.mem.u32(value_at));
             let amount = truncate(e, value);
             let player = e.mem.u32(PLAYER);
@@ -1719,7 +1715,7 @@ pub fn min_skill_to_hack(e: &mut Engine, this: u32, reference: u32) -> f64 {
     let level = typed_call!(FAMILY, 0x0050_11a0, hack_lock_level(e, this, reference));
     match HACKING_MIN_SKILL.get(level as usize) {
         Some(&setting) => {
-            let value_at = setting_value(setting);
+            let value_at = setting::float_at(e, setting);
             x87_load32(e.mem.u32(value_at))
         }
         None => x87_load32(e.mem.u32(UNHACKABLE_MIN_SKILL)),

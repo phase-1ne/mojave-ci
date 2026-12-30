@@ -3515,6 +3515,7 @@ pub fn fn_0086fc60(e: &mut Engine, this: Ptr) {
     e.with_stack(12, |e, buffer| {
         e.call(0x0043_d410, &args![buffer, scaled, 1u32, 0u32]);
         // The game tests the processor count again here, but both arms run the same two calls.
+        processor_count(e);
         // 0086fd43: `0045a190` takes no word (plain RET, no stack read); the pushed buffer
         // is the word of `00c50610` (RET 4).
         let holder = e.call(0x0045_a190, &args![]).u32();

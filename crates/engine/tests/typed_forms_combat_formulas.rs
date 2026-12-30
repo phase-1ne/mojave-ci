@@ -293,8 +293,6 @@ const FLOAT_QUARTER: u32 = 0x0101_622c;
 
 /// The one-line bodies the natives do in place, which the translations call.
 const IN_PLACE: &[u32] = &[
-    0x0040_3e20, // a float setting's value
-    0x0043_d4d0, // an integer setting's value
     0x0040_1170, // the form type
     0x00ec_75b1, // `_isnan`, which the animation group's time getter (`005f3780`) tests in place
 ];

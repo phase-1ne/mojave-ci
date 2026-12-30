@@ -147,10 +147,9 @@ pub(super) fn global_f64(e: &Engine, at: u32) -> f64 {
     e.mem.f64(at)
 }
 
-/// An integer game setting's value (`0043d4d0` and the read at the address it answers; the
-/// settings named here are never null).
-pub(super) fn setting(e: &Engine, at: u32) -> i32 {
-    e.mem.i32(at + 4)
+/// An integer game setting's value.
+pub(super) fn setting(e: &mut Engine, at: u32) -> i32 {
+    crate::setting::integer(e, at).cast_signed()
 }
 
 /// A float setting's value through `00403e20`.
@@ -390,10 +389,11 @@ pub fn compass_angle(e: &mut Engine, x1: f32, y1: f32, z1: f32, x2: f32, y2: f32
 }
 
 /// `BlinkTile`'s timing or delay at `period`: from the breakpoint's setting towards the shortest's
-/// below the breakpoint, from the longest's towards the breakpoint's above it.
+/// below the breakpoint, from the longest's towards the breakpoint's above it. The exe asks for the
+/// target first.
 #[allow(clippy::too_many_arguments)]
 fn blink_curve(
-    e: &Engine,
+    e: &mut Engine,
     below: bool,
     at_longest: u32,
     at_breakpoint: u32,
@@ -404,12 +404,12 @@ fn blink_curve(
     period: f32,
 ) -> f32 {
     if below {
-        let a = as_float(setting(e, at_breakpoint));
         let b = as_float(setting(e, at_shortest));
+        let a = as_float(setting(e, at_breakpoint));
         interpolate(a, b, as_float(breakpoint), as_float(shortest), period)
     } else {
-        let a = as_float(setting(e, at_longest));
         let b = as_float(setting(e, at_breakpoint));
+        let a = as_float(setting(e, at_longest));
         interpolate(a, b, as_float(longest), as_float(breakpoint), period)
     }
 }
@@ -520,7 +520,7 @@ fn tick_process(e: &mut Engine, me: u32) -> u32 {
 }
 
 /// The squared range `setting * setting` as the exe's `IMUL` makes it.
-fn squared_setting(e: &Engine, at: u32) -> i32 {
+fn squared_setting(e: &mut Engine, at: u32) -> i32 {
     let value = setting(e, at);
     value.wrapping_mul(value)
 }

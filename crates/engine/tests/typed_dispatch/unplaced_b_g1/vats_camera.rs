@@ -814,7 +814,6 @@ impl BeamDiff for Diff {
             .family(&engine_typed::draw_f::DRAW_F)
             // Point length and loaded 3D use plain Rust helpers in their translations.
             .translation_calls_plainly(&[
-                0x0040_19d0,
                 0x0043_b560,
                 0x0043_b540,
                 0x0043_b5b0,

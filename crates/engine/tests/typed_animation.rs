@@ -1059,7 +1059,6 @@ trait KeyGetter {
 impl KeyGetter for Diff {
     fn key_getter(self, word: u16) -> Diff {
         self.fresh()
-            .ignore_calls(&[0x0055_9450])
             .control_words(&[word])
             .inputs(&[Input::Of(&[1, 0])])
             .setup(|e, case| {

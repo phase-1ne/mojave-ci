@@ -26,6 +26,7 @@ use super::interface_cpp_p2::tile_set_int as set_int;
 use super::interface_cpp_p2::tile_set_text as set_string;
 use super::menu_manager_p2::ftol2;
 use crate::dispatch;
+use crate::setting;
 use engine_core::prelude::*;
 use engine_core::typed_call;
 use engine_core::x87::{
@@ -1493,8 +1494,7 @@ fn display_subtitle_at(e: &mut Engine, this: Ptr<CompanionWheelMenu>, block: u32
         crate::magic::methods::effectitem_query_offset(e, crate::word_as(text))
     ) != 0
         && {
-            // A setting's byte (`00408d60` in place): its +4.
-            e.mem.u8(SUBTITLES_SETTING.wrapping_add(4)) != 0 || {
+            setting::byte(e, SUBTITLES_SETTING) != 0 || {
                 let companion = e.mem.u32(base + 0x68);
                 companion != 0
                     && typed_call!(
@@ -1506,7 +1506,7 @@ fn display_subtitle_at(e: &mut Engine, this: Ptr<CompanionWheelMenu>, block: u32
         };
     if shown {
         if e.mem.u32(base + 0x58) != 0 {
-            let chars = e.mem.u32(text);
+            let chars = crate::setting::first_word(e, text);
             let tile = e.mem.u32(base + 0x58);
             set_string(e, tile, 0xfc4, chars);
         }
@@ -1514,7 +1514,7 @@ fn display_subtitle_at(e: &mut Engine, this: Ptr<CompanionWheelMenu>, block: u32
         time = x87_store32(f64::from(duration));
         let zero: f64 = e.global(ZERO_DOUBLE);
         if x87_load32(time) == zero {
-            let chars = e.mem.u32(text);
+            let chars = crate::setting::first_word(e, text);
             let length = typed_call!(
                 crate::crt::FAMILY,
                 0x00ec_6130,
@@ -1522,10 +1522,9 @@ fn display_subtitle_at(e: &mut Engine, this: Ptr<CompanionWheelMenu>, block: u32
             );
             // FILD qword of the length (high word 0), FSTP double.
             let length = f64::from(length);
-            // A setting object's value address (`00403e20` on a constant setting): its +4.
-            let per_character = SUBTITLE_SECONDS_SETTING + 4;
+            let per_character = setting::float_bits(e, SUBTITLE_SECONDS_SETTING);
             let scale: f64 = e.global(SUBTITLE_SCALE_DOUBLE);
-            let value = x87_mul(x87_load32(e.mem.u32(per_character)), length);
+            let value = x87_mul(x87_load32(per_character), length);
             time = x87_store32(x87_mul(value, scale));
         }
         let now = typed_call!(

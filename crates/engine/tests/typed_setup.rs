@@ -65,8 +65,6 @@ const READ_IN_PLACE: &[u32] = &[
     0x0045_0b80,
     0x0043_c4b0,
     0x004a_0ea0,
-    0x0043_d4d0,
-    0x0040_8d60,
     0x005f_36f0,
     0x0095_0090,
     0x004e_af60,
@@ -1078,7 +1076,6 @@ fn setup_world_frame() {
         .common()
         .ignore_calls(&[
             0x004e_3270,
-            0x0040_3e20,
             0x0043_c490,
             0x0070_5100,
             0x0070_9cb0,

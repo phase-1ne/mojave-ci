@@ -22,6 +22,7 @@
 
 use super::{readers, FAMILY};
 use crate::forms;
+use crate::setting;
 use crate::{ai, dispatch, draw, pathing};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -85,11 +86,6 @@ impl Frame {
     fn at(self, offset: u32) -> u32 {
         self.ebp.wrapping_add(offset)
     }
-}
-
-/// A float setting's value (`00403e20`: its address +4, read in place).
-fn setting(e: &Engine, at: u32) -> f32 {
-    e.mem.f32(at.wrapping_add(4))
 }
 
 fn copy_words(e: &mut Engine, from: u32, to: u32, words: u32) {
@@ -358,16 +354,16 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
         return;
     }
     let mut best = 0u32;
-    let mut range = setting(e, RANGE);
+    let mut range = setting::float(e, RANGE);
     let holder = e.mem.u32(WORLD_ROOT);
     let camera = e.mem.u32(holder.wrapping_add(0xac));
     // `FLD` the setting (`FCHS` for the low corner), `FMUL` the double: at the thread's precision.
-    let half_bits = setting(e, BOX_HALF).to_bits();
+    let half_bits = setting::float_bits(e, BOX_HALF);
     let half = f32::from_bits(x87_store32(x87_mul(
         x87_load32(half_bits),
         e.mem.f64(BOX_SCALE),
     )));
-    let half_bits = setting(e, BOX_HALF).to_bits();
+    let half_bits = setting::float_bits(e, BOX_HALF);
     let negative = f32::from_bits(x87_store32(x87_mul(
         -x87_load32(half_bits),
         e.mem.f64(BOX_SCALE),
@@ -429,7 +425,7 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
     }
     let position = e.vcall(this, 0x1f4, &args![]).u32();
     copy_words(e, position, f.at(0xffff_fe14), 3);
-    let reach = setting(e, RANGE);
+    let reach = setting::float(e, RANGE);
     typed_call!(
         leaf::FAMILY,
         0x0041_6870,
@@ -636,7 +632,7 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
     };
     if interface_mode(e) != 2 && picked_reference != 0 && picked_reference == best {
         let best_node = e.vcall(best, 0x1d0, &args![]).u32();
-        let reach = setting(e, RANGE);
+        let reach = setting::float(e, RANGE);
         e.mem.set_f32(f.at(0xffff_fcc4), reach);
         window_ray(e, f.at(0xffff_fcb8), f.at(0xffff_fcac));
         let hit = cast(

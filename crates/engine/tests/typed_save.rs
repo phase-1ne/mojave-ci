@@ -952,15 +952,9 @@ mod references_map_tests {
         map
     }
 
-    /// What the natives below these functions do in place: the memory manager's getter, a cell's
-    /// exterior data, the placement `new`, `memmove` and the word compare.
-    const IN_PLACE: [u32; 5] = [
-        0x0040_1020,
-        0x0054_45d0,
-        0x006e_6da0,
-        0x00ec_7230,
-        0x009a_3830,
-    ];
+    /// What the natives below these functions do in place: the memory manager's getter, the
+    /// placement `new`, `memmove` and the word compare.
+    const IN_PLACE: [u32; 4] = [0x0040_1020, 0x006e_6da0, 0x00ec_7230, 0x009a_3830];
 
     trait MapFamilies {
         fn map_families(self) -> Diff;

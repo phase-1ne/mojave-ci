@@ -40,6 +40,7 @@ use super::menu_manager_p2::{
     ADD_USER_TRAIT, CONTAINER, FREE, ITEM_DELETE, TEMPLATE_NAME, VALUE_ADD_ACTION, VALUE_CALCULATE,
 };
 use crate::scene;
+use crate::setting;
 use crate::{crt, dispatch, draw_f, forms, pathing};
 use engine_core::args;
 use engine_core::prelude::*;
@@ -166,7 +167,7 @@ const VALUE_14_SETTING: u32 = 0x011d_0ad8;
 const MAX_LEVEL_SETTING: u32 = 0x011d_472c;
 const BURST_SETTING_A: u32 = 0x011d_b37c;
 const BURST_SETTING_B: u32 = 0x011d_b458;
-const LEVEL_CAP: u32 = 0x011d_0c64;
+const LEVEL_CAP: u32 = 0x011d_0c60;
 /// `UpdateHealingMode`'s function-local statics: the guard word, the `"_xbox_button"` (bit 1) and
 /// `"_enabled"` (bit 2) ids.
 const HEALING_GUARD: u32 = 0x011d_ad80;
@@ -259,10 +260,11 @@ fn load_float(e: &Engine, at: u32) -> f32 {
     x87_quiet(e.mem.f32(at))
 }
 
-/// `00403e20` on a constant setting object: its value (`+4`), loaded as a float.
+/// A float setting's value, loaded.
 #[inline(always)]
-fn float_setting(e: &Engine, setting: u32) -> f32 {
-    load_float(e, setting.wrapping_add(4))
+fn float_setting(e: &mut Engine, setting: u32) -> f32 {
+    let at = setting::float_at(e, setting);
+    load_float(e, at)
 }
 
 /// `00403c80`: bit `flag` of the archetype flag table's entry `archetype` (16 bytes each).
@@ -327,7 +329,7 @@ fn get_text(e: &mut Engine, tile: u32, id: i32) -> u32 {
 
 /// The string's text on the menu tile at the trait `007dfdf0` gives for `value`.
 fn show_on_menu_tile(e: &mut Engine, this: Ptr, text: u32, value: u32) {
-    let string = e.mem.u32(text);
+    let string = crate::setting::first_word(e, text);
     let id = typed_call!(super::FAMILY, 0x007d_fdf0, fn_007dfdf0(e, this, value));
     let root = field(e, this.addr(), MENU_TILE);
     set_text(e, root, id as i32, string);
@@ -671,7 +673,7 @@ pub fn stats_menu_update_actor_value(e: &mut Engine, this: Ptr, value: u32) {
             0x10 => {
                 let face = typed_call!(super::FAMILY, 0x007d_fe40, fn_007dfe40(e, this));
                 engine_core::typed_call!(crate::magic::FAMILY, 0x0040_6f60, crate::magic::methods::format_string(e, &args![text, FACE_FORMAT, face]); words text, FACE_FORMAT, face);
-                let string = e.mem.u32(text);
+                let string = crate::setting::first_word(e, text);
                 set_text(e, field(e, at, FACE_TILE), TRAIT_IMAGE, string);
                 show_value_pair(e, this, text, values, 0x10);
                 typed_call!(
@@ -688,7 +690,7 @@ pub fn stats_menu_update_actor_value(e: &mut Engine, this: Ptr, value: u32) {
                     crate::ai::actor_core_values::base_calculated_level(e, crate::word_as(player))
                 ))
                 .u16();
-                if i32::from(level) < e.mem.i32(LEVEL_CAP) {
+                if i32::from(level) < setting::integer(e, LEVEL_CAP).cast_signed() {
                     let level = engine_core::abi::RetVal::into_ret(typed_call!(
                         crate::ai::FAMILY,
                         0x0087_f9f0,
@@ -737,7 +739,7 @@ pub fn stats_menu_update_actor_value(e: &mut Engine, this: Ptr, value: u32) {
                 // `004a8f20`, in place: the smaller (signed).
                 let shown = whole.min(clamped);
                 engine_core::typed_call!(crate::magic::FAMILY, 0x0040_6f60, crate::magic::methods::format_string(e, &args![text, VALUE_14_FORMAT, shown]); words text, VALUE_14_FORMAT, shown);
-                let string = e.mem.u32(text);
+                let string = crate::setting::first_word(e, text);
                 set_text(e, field(e, at, 0x128), TRAIT_STRING, string);
                 typed_call!(
                     super::FAMILY,
@@ -777,7 +779,7 @@ pub fn stats_menu_update_actor_value(e: &mut Engine, this: Ptr, value: u32) {
                 };
                 let name = e.mem.u32(BODY_PART_NAMES.wrapping_add(4 * value));
                 engine_core::typed_call!(crate::magic::FAMILY, 0x0040_6f60, crate::magic::methods::format_string(e, &args![text, format, name]); words text, format, name);
-                let string = e.mem.u32(text);
+                let string = crate::setting::first_word(e, text);
                 set_text(e, field(e, at, TILES + 4 * image), TRAIT_IMAGE, string);
                 let value_trait = e.call(ADD_USER_TRAIT, &args![VALUE_TEXT, u32::MAX]).i32();
                 tile_set_float(
@@ -866,7 +868,7 @@ pub fn stats_menu_update_perks(e: &mut Engine) {
                 } else {
                     engine_core::typed_call!(crate::magic::FAMILY, 0x0040_6f60, crate::magic::methods::format_string(e, &args![text, ONE_STRING_FORMAT, name]); words text, ONE_STRING_FORMAT, name);
                 }
-                let string = e.mem.u32(text);
+                let string = crate::setting::first_word(e, text);
                 let list = Ptr::new(open_menu(e).wrapping_add(PERK_LIST));
                 typed_call!(
                     super::FAMILY,
@@ -1057,7 +1059,7 @@ pub fn stats_menu_update_healing_options(e: &mut Engine, this: Ptr, which: u32) 
                     )
                 );
             }
-            let string = e.mem.u32(text);
+            let string = crate::setting::first_word(e, text);
             set_text(e, tile, TRAIT_STRING, string);
             typed_call!(
                 crate::magic::FAMILY,
@@ -1119,7 +1121,7 @@ pub fn stats_menu_update_player_name(e: &mut Engine) {
         let label = in_place::setting_text(e, LEVEL_SETTING);
         let name = engine_core::typed_call!(crate::cell_refs::FAMILY, 0x0055_d520, crate::cell_refs::object_refr::fn_0055d520(e, crate::word_as(player)));
         engine_core::typed_call!(crate::magic::FAMILY, 0x0040_6f60, crate::magic::methods::format_string(e, &args![text, NAME_FORMAT, name, label, u32::from(level)]); words text, NAME_FORMAT, name, label, u32::from(level));
-        let string = e.mem.u32(text);
+        let string = crate::setting::first_word(e, text);
         set_text(e, field(e, menu, 0xfc), TRAIT_STRING, string);
         let level = engine_core::abi::RetVal::into_ret(typed_call!(
             crate::ai::FAMILY,
@@ -2509,7 +2511,7 @@ pub fn fn_007e0540(e: &mut Engine, first: u32, second: u32) -> i32 {
             )
         )
         .addr();
-        let second_chars = e.mem.u32(made);
+        let second_chars = crate::setting::first_word(e, made);
         e.with_stack(8, |e, first_text| {
             let made = typed_call!(
                 crate::magic::FAMILY,
@@ -2521,7 +2523,7 @@ pub fn fn_007e0540(e: &mut Engine, first: u32, second: u32) -> i32 {
                 )
             )
             .addr();
-            let first_chars = e.mem.u32(made);
+            let first_chars = crate::setting::first_word(e, made);
             let result = e
                 .call(COMPARE_NAMES, &args![first_chars, second_chars])
                 .i32();
@@ -2549,7 +2551,7 @@ pub fn fn_007e06b0(e: &mut Engine) -> u32 {
         return u32::MAX;
     }
     let fade = typed_call!(super::FAMILY, 0x007d_b1c0, fn_007db1c0(e));
-    let group = e.mem.u32(fade);
+    let group = crate::setting::first_word(e, fade);
     typed_call!(super::FAMILY, 0x007d_f9c0, fn_007df9c0(e, group))
 }
 
@@ -2726,10 +2728,10 @@ fn string_length(e: &mut Engine, string: u32) -> u32 {
 /// (`BSStringT::Set`). `this`.
 pub fn bs_string_operator_add_assign_ov2(e: &mut Engine, this: Ptr, source: u32) -> Ptr {
     let at = this.addr();
-    if e.mem.u32(source) == 0 {
+    if crate::setting::first_word(e, source) == 0 {
         return this;
     }
-    if e.mem.u32(at) == 0 {
+    if crate::setting::first_word(e, at) == 0 {
         typed_call!(
             crate::extra_data::FAMILY,
             0x0043_8470,
@@ -2745,7 +2747,7 @@ pub fn bs_string_operator_add_assign_ov2(e: &mut Engine, this: Ptr, source: u32)
     let added = string_length(e, source);
     let length = own.wrapping_add(added);
     if length > u32::from(e.mem.u16(at.wrapping_add(6))) {
-        let characters = e.mem.u32(at);
+        let characters = crate::setting::first_word(e, at);
         engine_core::typed_call!(
             crate::magic::FAMILY,
             0x0040_37f0,
@@ -2762,7 +2764,7 @@ pub fn bs_string_operator_add_assign_ov2(e: &mut Engine, this: Ptr, source: u32)
         0x004f_4280,
         crate::forms::region::string_size_with_nul(e, Ptr::new(source))
     );
-    let from = e.mem.u32(source);
+    let from = crate::setting::first_word(e, source);
     let to = string_length(e, at).wrapping_add(e.mem.u32(at));
     typed_call!(
         crt::FAMILY,
@@ -3175,7 +3177,7 @@ fn create_body(e: &mut Engine, tile: u32, text: u32, index: u32) {
             .vcall(actor_values(player(e)), AV_VALUE, &args![value])
             .u32();
         engine_core::typed_call!(crate::magic::FAMILY, 0x0040_6f60, crate::magic::methods::format_string(e, &args![text, VALUE_PAIR_FORMAT, current, base]); words text, VALUE_PAIR_FORMAT, current, base);
-        let string = e.mem.u32(text);
+        let string = crate::setting::first_word(e, text);
         set_text(e, tile, trait_id, string);
     }
     let level = engine_core::abi::RetVal::into_ret(typed_call!(
@@ -3184,7 +3186,7 @@ fn create_body(e: &mut Engine, tile: u32, text: u32, index: u32) {
         crate::ai::actor_core_values::base_calculated_level(e, crate::word_as(player(e)))
     ))
     .u16();
-    if i32::from(level) < e.mem.i32(LEVEL_CAP) {
+    if i32::from(level) < setting::integer(e, LEVEL_CAP).cast_signed() {
         let level = engine_core::abi::RetVal::into_ret(typed_call!(
             crate::ai::FAMILY,
             0x0087_f9f0,
@@ -3202,7 +3204,7 @@ fn create_body(e: &mut Engine, tile: u32, text: u32, index: u32) {
         let label = in_place::setting_text(e, MAX_LEVEL_SETTING);
         engine_core::typed_call!(crate::magic::FAMILY, 0x0040_6f60, crate::magic::methods::format_string(e, &args![text, ONE_STRING_FORMAT, label]); words text, ONE_STRING_FORMAT, label);
     }
-    let string = e.mem.u32(text);
+    let string = crate::setting::first_word(e, text);
     set_text(e, tile, 0x100b, string);
     let level = engine_core::abi::RetVal::into_ret(typed_call!(
         crate::ai::FAMILY,
@@ -3221,7 +3223,7 @@ fn create_body(e: &mut Engine, tile: u32, text: u32, index: u32) {
         )
     );
     for (section, list, container) in [(0u32, SPECIAL_LIST, 0xa8), (2, SKILL_LIST, 0xac)] {
-        let template = e.mem.u32(text);
+        let template = crate::setting::first_word(e, text);
         let menu = open_menu(e);
         typed_call!(
             crate::interface::FAMILY,
@@ -3296,7 +3298,7 @@ fn create_body(e: &mut Engine, tile: u32, text: u32, index: u32) {
         0x20,
         &args![0x007d_a270u32],
     );
-    let template = e.mem.u32(text);
+    let template = crate::setting::first_word(e, text);
     let menu = open_menu(e);
     typed_call!(
         crate::interface::FAMILY,
@@ -3310,7 +3312,7 @@ fn create_body(e: &mut Engine, tile: u32, text: u32, index: u32) {
     );
     typed_call!(super::FAMILY, 0x007d_d710, stats_menu_update_perks(e));
     for (list, container) in [(REPUTATION_LIST, 0x148u32), (GENERAL_LIST, 0xb0)] {
-        let template = e.mem.u32(text);
+        let template = crate::setting::first_word(e, text);
         let menu = open_menu(e);
         typed_call!(
             crate::interface::FAMILY,
@@ -3447,7 +3449,7 @@ fn create_body(e: &mut Engine, tile: u32, text: u32, index: u32) {
             0x007b_52a0,
             crate::dispatch::unplaced_a_011::bs_string_to_upper(e, Ptr::new(text))
         );
-        let string = e.mem.u32(text);
+        let string = crate::setting::first_word(e, text);
         let id = e.call(ADD_USER_TRAIT, &args![name, u32::MAX]).i32();
         set_text(e, tile, id, string);
     }
@@ -3541,8 +3543,12 @@ pub fn stats_menu_do_click(e: &mut Engine, this: Ptr, id: i32, tile: u32) {
             continue;
         }
         let entry = field(e, record, 8);
-        let lists = e.mem.u32(entry);
-        let extra_list = if lists != 0 { item(e, lists) } else { 0 };
+        let extra_list = if crate::setting::first_word(e, entry) != 0 {
+            let lists = crate::setting::first_word(e, entry);
+            item(e, lists)
+        } else {
+            0
+        };
         let count = field(e, entry, 4);
         let form = field(e, entry, 8);
         typed_call!(
@@ -3627,7 +3633,7 @@ pub fn stats_menu_do_gamepad(e: &mut Engine, this: Ptr, key: u32, value: f32) ->
     if limb_mode(e, at) != 0 && (1..=4).contains(&key) {
         let group = [0u32, 1, 3, 2][(key - 1) as usize];
         let fade = typed_call!(super::FAMILY, 0x007d_b1c0, fn_007db1c0(e));
-        let current = e.mem.u32(fade);
+        let current = crate::setting::first_word(e, fade);
         let fade = Ptr::new(typed_call!(super::FAMILY, 0x007d_b1c0, fn_007db1c0(e)));
         let picked = typed_call!(
             super::FAMILY,
@@ -4073,7 +4079,7 @@ pub fn fn_007dd8c0(e: &mut Engine, this: Ptr) {
                 in_place::empty_string(e, text);
                 let name = name_characters(e, reputation.wrapping_add(0x18));
                 engine_core::typed_call!(crate::magic::FAMILY, 0x0040_6f60, crate::magic::methods::format_string(e, &args![text, ONE_STRING_FORMAT, name]); words text, ONE_STRING_FORMAT, name);
-                let characters = e.mem.u32(text);
+                let characters = crate::setting::first_word(e, text);
                 let list = Ptr::new(open_menu(e).wrapping_add(REPUTATION_LIST));
                 typed_call!(
                     super::FAMILY,
@@ -4354,7 +4360,7 @@ fn stage_lines(e: &mut Engine, this: Ptr, text: u32, slot: u32, tile_offset: u32
         );
         let value = e.mem.u32(item(e, node));
         engine_core::typed_call!(crate::magic::FAMILY, 0x0040_6f60, crate::magic::methods::format_string(e, &args![text, SIGNED_FORMAT, value]); words text, SIGNED_FORMAT, value);
-        let string = e.mem.u32(text);
+        let string = crate::setting::first_word(e, text);
         set_text(e, line, TRAIT_STRING, string);
         let key = field(e, item(e, node), 0x10);
         let abbreviation = typed_call!(

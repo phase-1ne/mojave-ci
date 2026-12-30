@@ -164,7 +164,6 @@ fn manager_loads_settings_and_creates_only_the_missing_roots() {
     .family(&dispatch::DISPATCH)
     .family(&facegen::FACEGEN)
     .family(&scene::SCENE)
-    .translation_calls_plainly(&[0x0040_19d0])
     .ignore_calls(&[0x00ec_6054])
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4]), Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {

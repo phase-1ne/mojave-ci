@@ -1059,10 +1059,10 @@ fn word_at(e: &Engine, extra: u32, offset: u32) -> u32 {
     e.mem.u32(extra.wrapping_add(offset))
 }
 
-/// The word a handle points at, in place (`00559450`).
+/// The word a handle points at (`00559450`).
 #[inline]
-fn read_word(e: &Engine, at: u32) -> u32 {
-    e.mem.u32(at)
+fn read_word(e: &mut Engine, at: u32) -> u32 {
+    crate::setting::first_word(e, at)
 }
 
 /// A list node's next, in place (`00726070`'s `MOV EAX,[ECX+4]`).

@@ -2210,8 +2210,6 @@ mod scene_light {
         .family(&engine_typed::pathing::PATHING)
         .local_at(0x004a_0c10, 0, 12)
         .local_at(0x0045_7990, 0, 12)
-        // Point length goes through the translated root wrapper, as in typed_pathing.
-        .translation_calls_plainly(&[0x0040_19d0])
         .family_with_doubles(&engine_typed::draw_f::DRAW_F)
         .ignore_calls(&[0x00ec_6040])
         .control_words(&BOTH)

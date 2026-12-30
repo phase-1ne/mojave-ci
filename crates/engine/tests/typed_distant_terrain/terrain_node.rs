@@ -689,7 +689,7 @@ fn constructor_builds_quarters_and_compares_morph_distances() {
         ) -> Ptr<BGSTerrainNode>
     ))
     .with_node_cases(&[0, 1, 2, 3, 4, 5, 6, 7], constructor_seed)
-    .ignore_calls(&[0x0040_19d0, 0x00ec_6054])
+    .ignore_calls(&[0x00ec_6054])
     .run()
     .assert_same();
     for control in controls() {

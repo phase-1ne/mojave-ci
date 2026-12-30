@@ -13,8 +13,8 @@
 //!   the effect holder (+0x88), the object at +0x8c, the list +0x94 holds (its slot 8), the life
 //!   state (+0x108, `004f8960`), the modifier list (+0xd0), the two saved lists (+0xf4: a spell
 //!   and a word per entry; +0xfc: a word and an actor) and the bytes and words the format saves.
-//! - The save/load game's version, buffer position, record being loaded and the save log
-//!   setting's byte are read in place (`008df040`, `00825c00`, `004fd3c0`, `00408d60`; `00862110`
+//! - The save/load game's version, buffer position and record being loaded
+//!   are read in place (`008df040`, `00825c00`, `004fd3c0`; `00862110`
 //!   is the version from 0x1f to 0x59), as are the extra data list's address (`005d43c0`) and the
 //!   load buffer's change flags (`00428110`, `004280f0`); the size, save and load reports are
 //!   [`base_process`]'s and [`middle_low_process`]'s, with this unit's source file and lines.
@@ -411,7 +411,10 @@ pub fn save_game_old(e: &mut Engine, this: Ptr, flags: u32) {
         let id_at = tag_at.wrapping_add(0x10);
         let second_count_at = tag_at.wrapping_add(0x14);
         let mut placeholder = 0u32;
-        let start = buffer_position(e);
+        let mut start = buffer_position(e);
+        if save_log_enabled(e) {
+            start = buffer_position(e);
+        }
         if use_save_game_blocks(e) {
             e.mem.set_u32(tag_at, base_process::BLOCK_TAG);
             let save_load = save_load_game(e);

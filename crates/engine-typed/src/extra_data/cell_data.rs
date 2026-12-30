@@ -3,7 +3,7 @@
 //! swap and canopy shadow mask, a terminal's state and lock override with their extra data's
 //! constructor, the editor id with its constructor and destructors, and the reference pointer.
 //!
-//! The smart pointers (`NiPointer`) the cell's extra data hold are read in place (`00559450`) and
+//! The smart pointers (`NiPointer`) the cell's extra data hold are read through `00559450` and
 //! assigned by address (`0066b0d0`, which counts the references); their compare with a pointer
 //! (`00822510`) is done in place, and so is a getter's temporary made from null when the list has
 //! no such extra data (`00633c90`, its read and `0045cec0`: 0).
@@ -50,11 +50,14 @@ const TERMINAL_LOCK_OVERRIDE: u32 = 0x0d;
 
 // ---- What the setters share ------------------------------------------------------------------
 
-/// The pointer the `NiPointer` at `offset` of the first extra data of `kind` holds, or 0 (the exe's
-/// temporary made from null, read and released, in place).
-fn held_pointer(e: &mut Engine, list: u32, kind: u8, offset: u32) -> u32 {
-    match first_of_kind(e, list, kind) {
-        0 => 0,
+/// The pointer the `NiPointer` at `offset` of the first type 0x1 extra data holds, or what the exe's
+/// temporary made from null gives (made and released in place, read through `00559450`).
+fn havok_pointer(e: &mut Engine, list: u32, offset: u32) -> u32 {
+    match first_of_kind(e, list, KIND_HAVOK) {
+        0 => e.with_stack(4, |e, none| {
+            e.mem.set_u32(none.addr(), 0);
+            read_word(e, none.addr())
+        }),
         extra => read_word(e, extra.wrapping_add(offset)),
     }
 }
@@ -140,7 +143,7 @@ pub fn set_havok_world(e: &mut Engine, this: u32, world: u32) {
 // Typed from 0041b9a0
 /// The cell's Havok world (+0xc of the type 0x1 extra data), or 0.
 pub fn havok_world(e: &mut Engine, this: u32) -> u32 {
-    held_pointer(e, this, KIND_HAVOK, EXTRA_PAYLOAD)
+    havok_pointer(e, this, EXTRA_PAYLOAD)
 }
 
 // Typed from 0041ba60
@@ -158,7 +161,7 @@ pub fn set_cell_mopp(e: &mut Engine, this: u32, mopp: u32) {
 // Typed from 0041bb10
 /// The cell's MOPP (+0x10 of the type 0x1 extra data), or 0.
 pub fn cell_mopp(e: &mut Engine, this: u32) -> u32 {
-    held_pointer(e, this, KIND_HAVOK, 0x10)
+    havok_pointer(e, this, 0x10)
 }
 
 // Typed from 0041bbd0
@@ -469,10 +472,12 @@ pub fn set_editor_id(e: &mut Engine, this: u32, editor_id: u32) {
 }
 
 // Typed from 0041c7c0
-/// The editor id's text (the first word of the string at +0xc of the type 0x6 extra data, read in
-/// place), or 0.
+/// The editor id's text (the first word of the string at +0xc of the type 0x6 extra data), or 0.
 pub fn editor_id_text(e: &mut Engine, this: u32) -> u32 {
-    held_pointer(e, this, KIND_EDITOR_ID, EXTRA_PAYLOAD)
+    match first_of_kind(e, this, KIND_EDITOR_ID) {
+        0 => 0,
+        extra => read_word(e, extra.wrapping_add(EXTRA_PAYLOAD)),
+    }
 }
 
 // Typed from 0041c7f0

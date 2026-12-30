@@ -76,10 +76,10 @@ const SQRT: u32 = 0x00ec_6054;
 
 // Translated from 004019b0 (PC disassembly, FalloutNV.exe 1.4.0.525)
 /// `cdecl` (one float): passes the float through the x87 stack to
-/// [`fn_004019d0`] and returns its result in `ST0`.
+/// `004019d0` ([`fn_004019d0`]) and returns its result in `ST0`.
 pub fn fn_004019b0(e: &mut Engine, value: u32) -> f64 {
     let passed = (x87_load32(value) as f32).to_bits();
-    fn_004019d0(e, passed)
+    e.call(0x0040_19d0, &args![passed]).f64()
 }
 
 // Translated from 004019d0 (PC disassembly, FalloutNV.exe 1.4.0.525)
@@ -821,9 +821,20 @@ mod tests {
         let r = e.call(0x004019b0, &[2.0f32.to_bits()]).f64();
         assert_eq!(r, f64::from(2.0f64.sqrt() as f32));
         let log = e.call_log.take().unwrap();
-        assert_eq!(log[1].0, SQRT);
-        assert_eq!(log[1].1, args![2.0f64]);
+        assert_eq!(log[1], (0x0040_19d0, vec![2.0f32.to_bits()]));
+        assert_eq!(log[2], (SQRT, args![2.0f64].to_vec()));
     }
+
+    /// `004019b0` calls `004019d0` by address: a replaced one is reached, with the same float.
+    #[test]
+    fn a_replaced_rounded_root_is_reached() {
+        let mut e = Engine::new();
+        e.register(0x0040_19d0, |_, a| {
+            (f64::from(f32::from_bits(a[0])) + 100.0).into_ret()
+        });
+        assert_eq!(e.call(0x0040_19b0, &args![2.0f32]).f64(), 102.0);
+    }
+
     #[test]
     fn at_00401a90_runs_destructor_body_then_deletes_on_flag_one() {
         use crate::prelude::*;

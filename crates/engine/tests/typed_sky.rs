@@ -5571,7 +5571,6 @@ fn fog_native_camera_rescales_near_plane() {
     Diff::new(entry!(0x0063_bce0, fog::update(u32)))
         .lighting_families()
         .family(&engine_typed::game_update::GAME_UPDATE)
-        .ignore_calls(&[0x0055_9450])
         .inputs(&[
             Input::Of(&[0, 1, 2]),
             Input::Of(&[0, 0x42c8_0000, 0x4420_0000, 0x7fc0_0001]),

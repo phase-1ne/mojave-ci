@@ -218,7 +218,6 @@ fn play_sounds() {
         })
         .family(&animation::ANIMATION)
         .family(&engine_typed::interface::INTERFACE)
-        .ignore_calls(&[0x0055_9450])
         .run()
         .assert_same();
 }
