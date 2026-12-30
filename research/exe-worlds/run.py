@@ -465,9 +465,13 @@ class World:
 
 def read_worlds(path):
     with (gzip.open if path.endswith(".gz") else open)(path, "rt") as file:
-        for line in file:
-            if line.endswith("\n"):  # a run that was ended may leave part of a line
-                yield World(line.rstrip("\n").split("\t"))
+        for number, line in enumerate(file, 1):
+            if not line.endswith("\n"):
+                raise Unusable(f"{path}:{number}: only part of a line; its run was cut off")
+            fields = line[:-1].split("\t")
+            if len(fields) != 12:
+                raise Unusable(f"{path}:{number}: {len(fields)} fields instead of 12")
+            yield World(fields)
 
 
 # ---- The emulator --------------------------------------------------------------------------------
@@ -1043,23 +1047,23 @@ def compare_function(job):
     return result.line
 
 
-class Repeated(Exception):
-    """A function has worlds in two places, so that one of them would not be compared."""
+class Unusable(Exception):
+    """A worlds file is cut off or damaged, or has a function's worlds in two places."""
 
 
-def check_once(paths):
+def check_worlds(paths):
+    """Reads the worlds files to their end, so that a bad one stops the run before it compares."""
     seen = set()
     for path in paths:
         for function, _ in itertools.groupby(read_worlds(path), key=lambda w: w.function):
             if function in seen:
-                raise Repeated(f"{path}: {function:08x} has worlds in two places; keep one of them")
+                raise Unusable(f"{path}: {function:08x} has worlds in two places; keep one of them")
             seen.add(function)
 
 
 def jobs(paths, only, most, done, room):
     """The functions of the worlds files with their worlds, but those of `done`. Each waits for
     `room`: the pool would otherwise read the files to their end at once."""
-    check_once(paths)
     for path in paths:
         for function, worlds in itertools.groupby(read_worlds(path), key=lambda w: w.function):
             if function not in done and (not only or function in only):
@@ -1098,6 +1102,10 @@ def main():
     PROGRAM = Program(options.exe)
     ANSWERS_FLOAT = functions_that_answer_floats()
     only = {int(at, 16) for at in options.only.split(",") if at}
+    try:
+        check_worlds(options.worlds)
+    except (Unusable, EOFError) as why:  # EOFError: a .gz file that was cut off
+        sys.exit(str(why))
     done = finished(options.out) if options.resume else set()
     verdicts = collections.Counter()
     # Each process inherits the program; a new one every 20 functions gives back
@@ -1106,13 +1114,10 @@ def main():
     with open(options.out, "a" if done else "w", encoding="utf-8") as out, pool:
         room = threading.Semaphore(4 * options.jobs)
         todo = jobs(options.worlds, only, options.most, done, room)
-        try:
-            for line in pool.imap_unordered(compare_function, todo):
-                room.release()
-                print(line, file=out, flush=True)
-                verdicts[line.split("\t")[1]] += 1
-        except Repeated as why:
-            sys.exit(str(why))
+        for line in pool.imap_unordered(compare_function, todo):
+            room.release()
+            print(line, file=out, flush=True)
+            verdicts[line.split("\t")[1]] += 1
     print(", ".join(f"{n} {verdict}" for verdict, n in verdicts.most_common()) or "nothing to run")
 
 

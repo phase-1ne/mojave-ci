@@ -60,6 +60,9 @@ target/release/exe-worlds ~/exe-worlds/scripts --families scripts
 searches for less time. Without `--families` or `--only` it lists the families. Started again with
 the same folder, it goes on where it was, and starts the functions that were under way afresh.
 
+Let step 1 finish first. `run.py` refuses a worlds file that ends in part of a line, but one cut off
+between two lines looks whole. Starting step 1 again with the same folder repairs both.
+
 Step 2 needs Python 3.10 or later and an unpacked `FalloutNV.exe` 1.4.0.525, as `nv-pure` does:
 
 ```sh
