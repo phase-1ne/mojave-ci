@@ -191,10 +191,10 @@ impl Run {
     }
     fn set(&mut self, r: Register, w: Word) -> Option<()> {
         if r == Register::ESP {
-            // What lies below ESP is lost: a signal or the next call may write there.
-            if let Some(top) = self.own(&w) {
-                self.frame.retain(|&o, _| o >= top);
-            }
+            // What lies below ESP is lost: a signal or the next call may write there. Above the
+            // return address, elsewhere or nobody knows where, that would be the caller's too.
+            let top = self.own(&w).filter(|top| (-FRAME..=0).contains(top))?;
+            self.frame.retain(|&o, _| o >= top);
         }
         r.is_gpr32().then(|| {
             self.registers.insert(r, w);
@@ -549,6 +549,25 @@ mod tests {
             let mut b = [&[0x81, 0xec][..], &n, &[0x89, 0x0c, 0x24]].concat();
             b.extend([&[0x8b, 0x04, 0x24, 0x81, 0xc4][..], &n, &[0xc3]].concat());
             assert_eq!(classify(&itself, &b), is, "{size:x}");
+        }
+    }
+
+    /// While ESP is elsewhere, what was pushed can be overwritten, and so can the return address
+    /// and the words above it.
+    #[test]
+    fn a_word_does_not_outlive_a_stack_pointer_that_went_elsewhere() {
+        let itself = method(ITSELF);
+        for patch in [
+            // `push ecx; sub esp, eax; add esp, eax; pop eax; ret`
+            &[0x51, 0x29, 0xc4, 0x01, 0xc4, 0x58, 0xc3][..],
+            // `push ecx; mov edx, esp; xor esp, esp; mov eax, [edx]; lea esp, [edx+4]; ret`
+            &[
+                0x51, 0x89, 0xe2, 0x31, 0xe4, 0x8b, 0x02, 0x8d, 0x62, 4, 0xc3,
+            ],
+            // `mov eax, ecx; add esp, 4; sub esp, 4; ret`
+            &[0x89, 0xc8, 0x83, 0xc4, 4, 0x83, 0xec, 4, 0xc3],
+        ] {
+            assert_eq!(classify(&itself, patch), Hook, "{patch:02x?}");
         }
     }
 
