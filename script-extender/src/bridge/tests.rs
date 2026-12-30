@@ -313,6 +313,7 @@ fn the_mods_code_runs_on_several_threads_at_once() {
     let e = &mut e;
     a_speedup_leaves_the_engine_s_function_in_place(e);
     assert_eq!(methods_get_their_words(e), METHODS.len());
+    a_hook_taken_back_meanwhile_leaves_the_engine_s_function(e);
     each_caller_s_count_counts_for_itself(e);
     an_untouched_import_place_leads_to_the_engine(e);
     a_plugin_s_function_in_the_import_place_is_called(e);
@@ -630,6 +631,55 @@ fn methods_get_their_words(e: &mut Engine) -> usize {
     }
     assert!(wrong.is_empty(), "wrong words:\n{}", wrong.join("\n"));
     crossed
+}
+
+/// Takes the change in the first of [`METHODS`] back while its x86 code waits for this call.
+fn take_back(e: &mut Engine, _: &[u32]) -> Ret {
+    e.mem.write(METHODS[0].0 + 4, &METHOD_KEEPS_THIS);
+    x86::take_patches(e);
+    Ret::default()
+}
+/// `mov [ebp-4], ecx`, the second instruction after the frame in [`made_code`].
+const METHOD_KEEPS_THIS: [u8; 3] = [0x89, 0x4d, 0xfc];
+/// After [`methods_get_their_words`], whose callers it uses. A thread goes back into the middle of
+/// a function whose change is gone by then: it ends there, and the next call from x86 code reaches
+/// the engine's function. Where the original code is wanted anyway, asking for it while the change
+/// stands counts afterwards too.
+fn a_hook_taken_back_meanwhile_leaves_the_engine_s_function(e: &mut Engine) {
+    let caller = |n: u32| METHOD_CODE + 0x100 + 0x80 * n;
+    let words = [0x1111, 0x2222];
+    let given = |e: &mut Engine, n: u32| {
+        GIVEN.lock().unwrap().clear();
+        run(e, caller(n), &words);
+        assert_eq!(e.mem.u32(METHOD_WORDS), e.mem.u32(METHOD_WORDS + 4));
+        GIVEN.lock().unwrap().clone()
+    };
+    let change = |e: &mut Engine, at: u32| {
+        assert_eq!([4, 5, 6].map(|i| e.mem.u8(at + i)), METHOD_KEEPS_THIS);
+        e.mem.write(at + 4, &[0x90; 3]);
+        x86::take_patches(e);
+    };
+    // What the first one calls: `push 0; call METHODS[2]; ret`.
+    let (at, taker) = (METHODS[0].0, METHODS[2].0);
+    assert_eq!(given(e, 0), words);
+    let mut b = vec![0x6a, 0, 0xe8];
+    b.extend(taker.wrapping_sub(METHOD_CODE + 7).to_le_bytes());
+    b.push(0xc3);
+    e.mem.write(METHOD_CODE, &b);
+    x86::register(e, taker, take_back);
+    change(e, at);
+    assert_eq!(given(e, 0), [], "the changed code runs");
+    assert_eq!(e.mem.u8(at + 4), METHOD_KEEPS_THIS[0], "taken back");
+    assert_eq!(given(e, 0), words, "after the change");
+    e.mem.write(METHOD_CODE, &[0xc3]);
+
+    let at = METHODS[3].0;
+    assert_eq!(given(e, 3), words);
+    change(e, at);
+    x86::original(at);
+    e.mem.write(at + 4, &METHOD_KEEPS_THIS);
+    x86::take_patches(e);
+    assert_eq!(given(e, 3), [], "the original code, as asked for");
 }
 
 /// `006815c0` answers `this`, as the game's compiler wrote it.
