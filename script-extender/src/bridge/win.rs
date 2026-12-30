@@ -170,6 +170,31 @@ fn set_text(e: &mut Engine, to: u32, room: u32, t: &str) -> u32 {
     e.mem.set_u8(to + n - 1, 0);
     n - 1
 }
+/// Writes as much of a text as there is room for, and its end. Without room for all of it the answer
+/// is the room, with an error.
+fn set_cut(e: &mut Engine, to: u32, room: u32, t: &str, wide: bool) -> u32 {
+    const INSUFFICIENT_BUFFER: u32 = 122;
+    let n = if wide {
+        set_wide(e, to, room, t)
+    } else {
+        set_text(e, to, room, t)
+    };
+    if n < room {
+        return n;
+    }
+    if room != 0 {
+        let (mut b, unit): (Vec<u8>, usize) = if wide {
+            (t.encode_utf16().flat_map(u16::to_le_bytes).collect(), 2)
+        } else {
+            (t.into(), 1)
+        };
+        b.truncate((room as usize - 1) * unit);
+        b.resize(room as usize * unit, 0);
+        e.mem.write(to, &b);
+    }
+    error(e, INSUFFICIENT_BUFFER);
+    room
+}
 /// A call of one of the engine's own Windows functions.
 fn eng(e: &mut Engine, name: &str, words: &[u32]) -> u32 {
     let f = engine_table()
@@ -710,11 +735,7 @@ fn handler(name: &str) -> Option<HostFn> {
                 Some(x) => format!("C:\\Windows\\SysWOW64\\{}", x.name),
                 None => format!("{}\\FalloutNV.exe", folder(e)),
             };
-            if c.name.ends_with('W') {
-                set_wide(e, to, room, &t)
-            } else {
-                set_text(e, to, room, &t)
-            }
+            set_cut(e, to, room, &t, c.name.ends_with('W'))
         },
         "GetSystemDirectoryA" | "GetWindowsDirectoryA" => |e, c| {
             let (to, n) = (c.arg(e, 0), c.arg(e, 1));

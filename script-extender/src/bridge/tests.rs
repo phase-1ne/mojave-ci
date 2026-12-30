@@ -354,6 +354,7 @@ fn the_mods_code_runs_on_several_threads_at_once() {
     // Both are tried before one of them ends the test.
     let numbers = catch_unwind(AssertUnwindSafe(|| numbers_reach_the_x86_code(e)));
     an_address_names_its_module(e);
+    a_long_name_is_cut(e);
     let files = catch_unwind(AssertUnwindSafe(|| a_dll_sees_the_files_of_this_run(e)));
     assert!(numbers.is_ok() && files.is_ok(), "see above");
     a_leaf_taken_back_on_the_way_answers_whole(e);
@@ -1785,6 +1786,30 @@ fn an_address_names_its_module(e: &mut Engine) {
             assert_eq!(windows(e, name, &[FROM_ADDRESS, at, to]), 0, "{at:08x}");
             assert_eq!(e.mem.u32(to), 0, "{at:08x}");
             assert_eq!(run(e, nt("GetLastError"), &[]), 126);
+        }
+    }
+}
+
+/// `GetModuleFileName` gives as much of a name as there is room for, and says that it is cut.
+fn a_long_name_is_cut(e: &mut Engine) {
+    let to = x86::put(e, &[0; 1024]);
+    for (name, unit) in [("GetModuleFileNameA", 1), ("GetModuleFileNameW", 2)] {
+        let full = windows(e, name, &[0, to, 500]);
+        let text = e.mem.bytes(to, full * unit);
+        let file: Vec<u8> = text.iter().copied().filter(|&b| b != 0).collect();
+        assert!(file.ends_with(b"\\FalloutNV.exe"), "{name}");
+        for room in [full + 1, full, 5, 1, 0] {
+            e.mem.write(to, &[b'#'; 1024]);
+            win::error(e, 7);
+            let n = windows(e, name, &[0, to, room]);
+            let cut = room <= full;
+            assert_eq!(n, if cut { room } else { full }, "{name} {room} of {full}");
+            let error = run(e, nt("GetLastError"), &[]);
+            assert_eq!(error, if cut { 122 } else { 7 }, "{name} {room} of {full}");
+            let mut want = text[..(room.max(1) - 1) as usize * unit as usize].to_vec();
+            want.resize((room * unit) as usize, 0);
+            want.resize(1024, b'#');
+            assert_eq!(e.mem.bytes(to, 1024), want, "{name} {room} of {full}");
         }
     }
 }
