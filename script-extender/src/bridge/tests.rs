@@ -351,6 +351,7 @@ fn the_mods_code_runs_on_several_threads_at_once() {
     a_path_that_is_full_comes_back(e);
     a_call_that_is_not_provided_fails_as_documented(e, helper);
     a_thread_ends_itself(e, &imports);
+    a_wait_ends_by_a_wake_or_its_time(e, &imports);
     // Both are tried before one of them ends the test.
     let numbers = catch_unwind(AssertUnwindSafe(|| numbers_reach_the_x86_code(e)));
     an_address_names_its_module(e);
@@ -1331,6 +1332,265 @@ fn one_time_set_up_answers_as_documented(e: &mut Engine) {
     assert_eq!(execute(e, odd, word), (0, none));
     assert_eq!(run(e, nt("GetLastError"), &[]), wrong);
     assert_eq!(begin(e, 0), Ok((1, none)));
+}
+
+/// Guest memory for the waits: the threads' function, then a lock, a condition variable, a critical
+/// section, a word that is waited for, and 0.
+const SLEEPERS: u32 = 0x3c00_0000;
+const WAIT_LOCK: u32 = SLEEPERS + 0x100;
+const WAIT_AT: u32 = SLEEPERS + 0x104;
+const WAIT_SECTION: u32 = SLEEPERS + 0x120;
+const WAIT_WORD: u32 = SLEEPERS + 0x140;
+const WAIT_ZERO: u32 = SLEEPERS + 0x148;
+/// What the three threads do now, how often one of them came back from a wait, and how many are
+/// done with it.
+static PART: AtomicU32 = AtomicU32::new(0);
+static CAME_UP: AtomicU32 = AtomicU32::new(0);
+static UP: AtomicU32 = AtomicU32::new(0);
+/// The parts: the main thread holds both locks; three ways to wait; wakes without end.
+const HELD: u32 = 1;
+const BY_LOCK: u32 = 2;
+const BY_SECTION: u32 = 3;
+const AT_WORD: u32 = 4;
+const WAKES: u32 = 5;
+const STOP: u32 = 6;
+
+/// A thread's number is not given out again, so the same three threads do all the parts.
+fn sleeper(e: &mut Engine, _: &[u32]) -> Ret {
+    let forever = u32::MAX;
+    let begun = |part: u32| {
+        while PART.load(SeqCst) < part {
+            std::thread::yield_now();
+        }
+    };
+    begun(HELD);
+    for (lock, at) in [
+        ("TryAcquireSRWLockExclusive", WAIT_LOCK),
+        ("TryEnterCriticalSection", WAIT_SECTION),
+    ] {
+        CAME_UP.fetch_add(run(e, nt(lock), &[at]), SeqCst);
+    }
+    UP.fetch_add(1, SeqCst);
+
+    // Waits with a lock until it takes a ticket. The tickets lie in `WAIT_WORD`.
+    for (part, take, give, lock, sleep, words) in [
+        (
+            BY_LOCK,
+            "AcquireSRWLockExclusive",
+            "ReleaseSRWLockExclusive",
+            WAIT_LOCK,
+            "SleepConditionVariableSRW",
+            &[WAIT_AT, WAIT_LOCK, forever, 0][..],
+        ),
+        (
+            BY_SECTION,
+            "EnterCriticalSection",
+            "LeaveCriticalSection",
+            WAIT_SECTION,
+            "SleepConditionVariableCS",
+            &[WAIT_AT, WAIT_SECTION, forever],
+        ),
+    ] {
+        begun(part);
+        run(e, nt(take), &[lock]);
+        while e.mem.u32(WAIT_WORD) == 0 {
+            assert_eq!(run(e, nt(sleep), words), 1);
+            CAME_UP.fetch_add(1, SeqCst);
+        }
+        e.mem.set_u32(WAIT_WORD, e.mem.u32(WAIT_WORD) - 1);
+        run(e, nt(give), &[lock]);
+        UP.fetch_add(1, SeqCst);
+    }
+    // Waits for the word to change, without a lock.
+    begun(AT_WORD);
+    while e.mem.u32(WAIT_WORD) == 0 {
+        let words = [WAIT_WORD, WAIT_ZERO, 4, forever];
+        assert_eq!(run(e, nt("WaitOnAddress"), &words), 1);
+        CAME_UP.fetch_add(1, SeqCst);
+    }
+    UP.fetch_add(1, SeqCst);
+    begun(WAKES);
+    while PART.load(SeqCst) < STOP {
+        run(e, nt("WakeByAddressSingle"), &[WAIT_WORD]);
+        std::thread::yield_now();
+    }
+    UP.fetch_add(1, SeqCst);
+    Ret::default()
+}
+
+/// Condition variables and `WaitOnAddress`: a wait lasts until a wake or its time is up, and says
+/// which.
+fn a_wait_ends_by_a_wake_or_its_time(e: &mut Engine, imports: &[Import]) {
+    e.mem.map(SLEEPERS, 0x1000);
+    e.register(SLEEPERS, sleeper);
+    run(e, nt("InitializeCriticalSection"), &[WAIT_SECTION]);
+    // Another value than the one named: no wait, however long it may last. Only that many bytes
+    // count, and only these sizes are allowed.
+    let other = x86::put(e, &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) + 3 & !3;
+    for (byte, size) in [(0, 1), (1, 2), (3, 4), (7, 8)] {
+        e.mem.write(other, &[0; 8]);
+        e.mem.set_u8(other + byte, 1);
+        let words = [other, WAIT_ZERO, size, u32::MAX];
+        assert_eq!(run(e, nt("WaitOnAddress"), &words), 1, "{size} bytes");
+        let words = [other, WAIT_ZERO, size / 2, 1];
+        let (done, why) = if size == 1 { (0, 87) } else { (0, 1460) };
+        assert_eq!(run(e, nt("WaitOnAddress"), &words), done, "{size} bytes");
+        assert_eq!(run(e, nt("GetLastError"), &[]), why, "{size} bytes");
+    }
+    assert_eq!(run(e, nt("WaitOnAddress"), &[other, WAIT_ZERO, 3, 1]), 0);
+    assert_eq!(run(e, nt("GetLastError"), &[]), 87);
+
+    // Nobody wakes it. The lock is held again afterwards, in the same way.
+    let time = Duration::from_millis(30);
+    let readers = 2;
+    for _ in 0..readers {
+        run(e, nt("AcquireSRWLockShared"), &[WAIT_LOCK]);
+    }
+    let words = [WAIT_AT, WAIT_LOCK, 1, 1];
+    assert_eq!(run(e, nt("SleepConditionVariableSRW"), &words), 0);
+    assert_eq!(e.mem.u32(WAIT_LOCK), readers, "as many readers as before");
+    for _ in 0..readers {
+        run(e, nt("ReleaseSRWLockShared"), &[WAIT_LOCK]);
+    }
+    run(e, nt("AcquireSRWLockExclusive"), &[WAIT_LOCK]);
+    run(e, nt("EnterCriticalSection"), &[WAIT_SECTION]);
+    // A wake with nobody there is not kept for later.
+    run(e, nt("WakeConditionVariable"), &[WAIT_AT]);
+    for ms in [0, time.as_millis() as u32] {
+        for (name, words) in [
+            (
+                "SleepConditionVariableSRW",
+                &[WAIT_AT, WAIT_LOCK, ms, 0][..],
+            ),
+            ("SleepConditionVariableCS", &[WAIT_AT, WAIT_SECTION, ms]),
+            ("WaitOnAddress", &[WAIT_WORD, WAIT_ZERO, 4, ms]),
+        ] {
+            win::error(e, 7);
+            let start = Instant::now();
+            assert_eq!(run(e, nt(name), words), 0, "{name} {ms}");
+            assert_eq!(run(e, nt("GetLastError"), &[]), 1460, "{name} {ms}");
+            // The engine's clock counts whole microseconds.
+            let least = u128::from(ms).saturating_sub(1);
+            assert!(start.elapsed().as_millis() >= least, "{name} {ms}");
+        }
+    }
+    // A wake that comes just as the time is up counts, and the next wait doesn't end by it.
+    let wake = |e: &mut Engine| {
+        run(e, nt("WakeByAddressSingle"), &[WAIT_WORD]);
+    };
+    *win::TIME_UP.lock().unwrap() = Some(wake);
+    for (n, is) in ["the wake", "the next wait"].into_iter().zip([1, 0]) {
+        let words = [WAIT_WORD, WAIT_ZERO, 4, 0];
+        assert_eq!(run(e, nt("WaitOnAddress"), &words), is, "{n}");
+    }
+    // The threads need the engine's lock, which this one holds from the start.
+    engine_core::real_threads::without_kernel_lock_mut(e, |e| wakes_reach_the_waiting(e, imports));
+}
+/// Three threads wait. One wake lets one of them go on, the other wake all.
+fn wakes_reach_the_waiting(e: &mut Engine, imports: &[Import]) {
+    let import = |name: &str| imports.iter().find(|i| i.name == name).unwrap().slot;
+    let time = Duration::from_millis(30);
+    let reach = |of: &AtomicU32, n: u32, what: &str| {
+        let start = Instant::now();
+        while of.load(SeqCst) < n {
+            assert!(start.elapsed() < Duration::from_secs(20), "{what}");
+            std::thread::yield_now();
+        }
+    };
+    let begin = |part: u32| {
+        CAME_UP.store(0, SeqCst);
+        UP.store(0, SeqCst);
+        PART.store(part, SeqCst);
+    };
+    let counts = || [&CAME_UP, &UP].map(|of| of.load(SeqCst));
+    let threads: Vec<u32> = (0..3)
+        .map(|_| {
+            e.call(import("CreateThread"), &[0, 0, SLEEPERS, 0, 0, 0])
+                .eax
+        })
+        .collect();
+    begin(HELD);
+    reach(&UP, 3, "the locks are tried");
+    assert_eq!(counts(), [0, 3], "this thread holds both locks again");
+    run(e, nt("LeaveCriticalSection"), &[WAIT_SECTION]);
+    run(e, nt("ReleaseSRWLockExclusive"), &[WAIT_LOCK]);
+
+    for (part, at, lock, one, all) in [
+        (
+            BY_LOCK,
+            WAIT_AT,
+            Some(("AcquireSRWLockExclusive", "ReleaseSRWLockExclusive")),
+            "WakeConditionVariable",
+            "WakeAllConditionVariable",
+        ),
+        (
+            BY_SECTION,
+            WAIT_AT,
+            Some(("EnterCriticalSection", "LeaveCriticalSection")),
+            "WakeConditionVariable",
+            "WakeAllConditionVariable",
+        ),
+        (
+            AT_WORD,
+            WAIT_WORD,
+            None,
+            "WakeByAddressSingle",
+            "WakeByAddressAll",
+        ),
+    ] {
+        let place = if part == BY_LOCK {
+            WAIT_LOCK
+        } else {
+            WAIT_SECTION
+        };
+        let tickets = |e: &mut Engine, n: u32| {
+            if let Some((take, _)) = lock {
+                run(e, nt(take), &[place]);
+            }
+            e.mem.set_u32(WAIT_WORD, n);
+            if let Some((_, give)) = lock {
+                run(e, nt(give), &[place]);
+            }
+        };
+        let before = win::EVENT_WAITS.load(SeqCst);
+        e.mem.set_u32(WAIT_WORD, 0);
+        begin(part);
+        reach(&win::EVENT_WAITS, before + 3, "all three wait");
+        // Not for them.
+        run(e, nt(one), &[at + 8]);
+        run(e, nt(all), &[at + 8]);
+        std::thread::sleep(time);
+        assert_eq!(counts(), [0, 0], "{one}: nobody woke them");
+        tickets(e, 1);
+        run(e, nt(one), &[at]);
+        reach(&UP, 1, one);
+        std::thread::sleep(time);
+        assert_eq!(counts(), [1, 1], "{one}");
+        tickets(e, 2);
+        run(e, nt(all), &[at]);
+        reach(&UP, 3, all);
+        assert_eq!(counts(), [3, 3], "{all}: once each");
+    }
+
+    // Wakes that come just as the time is up: none is left over for a later wait.
+    e.mem.set_u32(WAIT_WORD, 0);
+    begin(WAKES);
+    let (start, mut woken) = (Instant::now(), 0);
+    let words = [WAIT_WORD, WAIT_ZERO, 4, 0];
+    for n in 1.. {
+        woken += run(e, nt("WaitOnAddress"), &words);
+        if n >= 3000 && woken >= 100 {
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(20), "{woken} of {n}");
+    }
+    PART.store(STOP, SeqCst);
+    reach(&UP, 3, "the wakes end");
+    assert_eq!(run(e, nt("WaitOnAddress"), &words), 0, "a wake left over");
+    for thread in threads {
+        let words = [thread, 10_000];
+        assert_eq!(e.call(import("WaitForSingleObject"), &words).eax, 0);
+    }
 }
 
 /// `GetFullPathName`: a path on another machine or of a device is full, and one on another drive
