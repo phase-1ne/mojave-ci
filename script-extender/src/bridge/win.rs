@@ -23,6 +23,12 @@ use std::sync::{Mutex, PoisonError};
 
 const INVALID_PARAMETER: u32 = 87;
 const MOD_NOT_FOUND: u32 = 126;
+/// How often a thread has begun to wait at an address, or has taken a wake that came too late.
+#[cfg(test)]
+pub static EVENT_WAITS: AtomicU32 = AtomicU32::new(0);
+/// What happens once, as soon as the time of a wait is up.
+#[cfg(test)]
+pub static TIME_UP: Mutex<Option<fn(&mut Engine)>> = Mutex::new(None);
 type Table = HashMap<&'static str, AbiFn>;
 /// The engine's Windows functions as they are.
 pub fn engine_functions() -> Table {
@@ -614,6 +620,30 @@ fn handler(name: &str) -> Option<HostFn> {
                 0
             }
             n => eng(e, "Sleep", &[(n >= 80) as u32]),
+        },
+        // What wakes a thread that waits at an address: made once for each thread.
+        "hEvent" => |e, _| {
+            let was = last_error(e);
+            let event = eng(e, "CreateEventA", &[0, 0, 0, 0]);
+            error(e, was);
+            event
+        },
+        // Whether the event came in time.
+        "hWait" => |e, c| {
+            #[cfg(test)]
+            EVENT_WAITS.fetch_add(1, SeqCst);
+            let w = args(e, c, 2);
+            let came = eng(e, "WaitForSingleObject", &w) == 0;
+            #[cfg(test)]
+            if !came {
+                let then = TIME_UP.lock().unwrap().take();
+                then.into_iter().for_each(|then| then(e));
+            }
+            came as u32
+        },
+        "hSet" => |e, c| {
+            let w = args(e, c, 1);
+            eng(e, "SetEvent", &w)
         },
         "hTid" => |e, _| eng(e, "GetCurrentThreadId", &[]),
         "hSlot" => |e, _| e.thread_index() as u32,
