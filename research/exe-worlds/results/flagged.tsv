@@ -1,0 +1,957 @@
+# address	family	alike/judged	differences	read
+00404670	magic	0/6	return:6	-
+004046b0	magic	1/3	return:2	-
+0040f780	cell_refs	24/29	call-words:5	-
+0040f7b0	cell_refs	30/31	call-words:1	-
+0040f860	cell_refs	4/10	call-words:6	-
+0040f900	cell_refs	1/6	call-words:5	-
+0040f9e0	cell_refs	3/10	call-words:7	-
+0040fa40	cell_refs	0/5	call-words:5	-
+0040fae0	cell_refs	28/30	call-words:2	-
+00410220	dispatch	10/31	call-words:21	-
+00410380	cell_refs	30/32	call-words:2	-
+00412490	extra_data	28/32	call-order:4	-
+0041edd0	extra_data	30/32	memory:2	-
+0041fa60	extra_data	1/2	memory:1	-
+00420210	extra_data	5/7	memory:2	-
+00420bc0	extra_data	0/32	missing-call:32	-
+00420ce0	extra_data	18/25	memory:7	-
+004211d0	extra_data	5/7	memory:2	-
+00422350	extra_data	1/2	memory:1	-
+0042eb60	extra_data	5/7	memory:2	-
+004326c0	extra_data	0/32	missing-call:32	-
+00434f60	extra_data	13/21	memory:8	-
+0043d910	cell_refs	31/32	call-words:1	-
+00445a10	cell_refs	30/32	call-words:2	-
+00448e30	cell_refs	7/18	call-words:11	no bug
+00451ea0	cell_refs	26/32	missing-call:6	-
+004588d0	cell_refs	0/4	return:4	no bug
+004603b0	forms	31/32	memory:1	no bug
+004786e0	forms	19/27	missing-call:4 extra-call:2 call-order:1	-
+00478be0	forms	30/31	memory:1	-
+0047beb0	forms	31/32	call-order:1	no bug
+00486ca0	scene	20/21	call-words:1	-
+004887a0	forms	26/27	call-words:1	-
+0048a590	forms	2/20	memory:18	-
+0048da20	forms	28/29	memory:1	-
+00499080	animation	0/1	missing-call:1	no bug
+0049a920	animation	0/32	call-order:32	no bug
+0049bdc0	animation	24/32	call-order:8	no bug
+004a9690	forms	4/32	memory:28	-
+004a9a60	forms	0/10	memory:10	no bug
+004afc80	cell_refs	18/28	call-words:10	-
+004afe50	cell_refs	2/32	call-words:30	-
+004b13c0	forms	0/6	call-order:6	-
+004b1550	forms	20/29	extra-call:9	-
+004b6f90	forms	28/32	extra-call:4	-
+004b9bf0	forms	31/32	call-words:1	-
+004bca80	forms	11/14	extra-call:2 missing-call:1	-
+004bcc30	forms	11/15	extra-call:4	-
+004de8e0	forms	6/29	call-words:23	-
+004e21b0	cell_refs	1/28	memory:27	-
+004e6a80	cell_refs	26/32	call-words:6	-
+004eb220	cell_refs	5/32	call-words:27	-
+004ec800	cell_refs	10/32	call-words:22	-
+004ede90	forms	27/32	memory:5	-
+004f77c0	forms	13/23	memory:6 call-words:4	-
+0050de20	wrapped	0/6	call-words:6	no bug
+0051e300	forms	20/24	call-order:2 call-words:2	-
+00527e30	dispatch	1/4	return:3	-
+005299a0	cell_refs	16/32	call-words:16	-
+00529ae0	cell_refs	11/14	call-words:3	-
+00537eb0	cell_refs	14/18	call-words:4	-
+0053b550	cell_refs	15/32	call-words:17	no bug
+0053e290	cell_refs	16/32	call-words:16	-
+00543230	cell_refs	30/32	call-order:2	no bug
+00544ce0	cell_refs	0/1	memory:1	-
+00545cf0	cell_refs	1/28	call-words:27	-
+00548880	cell_refs	27/32	call-words:3	no bug
+0054c030	cell_refs	11/16	memory:5	-
+0055e940	cell_refs	26/28	call-order:2	-
+0055f5f0	cell_refs	22/30	extra-call:8	-
+00562230	cell_refs	28/32	call-order:4	-
+005623d0	cell_refs	24/32	call-order:3	-
+005627c0	cell_refs	28/32	call-order:4	-
+005629a0	cell_refs	24/32	call-order:4	-
+00566970	cell_refs	7/32	call-words:25	-
+00568e70	cell_refs	0/32	call-order:32	-
+0056fa00	refr_3d	0/32	memory:32	-
+0056fac0	refr_3d	0/15	memory:15	-
+0056fb10	refr_3d	0/32	memory:32	no bug
+0056fba0	refr_3d	0/32	memory:32	-
+0056fc30	refr_3d	0/31	memory:31	-
+00572500	refr_3d	0/17	memory:17	no bug
+00575830	cell_refs	0/32	memory:32	-
+0057d0a0	forms	1/6	return:5	no bug
+00585ee0	cell_refs	10/32	missing-call:22	no bug
+005974f0	forms	0/2	missing-call:2	-
+0059a030	forms	14/30	missing-call:13 call-words:3	no bug
+005c09c0	scripts	30/31	call-words:1	no bug
+005deaa0	scripts	6/32	call-order:26	a bug, fixed by #71
+005e8c00	forms	4/31	call-order:26	-
+005ea3a0	forms	22/29	memory:4 call-words:3	-
+005eada0	forms	24/31	memory:7	-
+005f2540	animation	12/32	call-words:14 extra-call:6	-
+005f2820	animation	24/32	memory:8	-
+00600170	forms	24/32	call-words:8	-
+00600700	forms	5/17	call-words:12	-
+00603790	forms	0/31	call-words:31	-
+00604310	forms	11/26	call-words:12	-
+0060efd0	forms	19/20	call-words:1	-
+00625790	env	20/30	call-words:10	no bug
+0062cb90	env	29/32	memory:3	-
+00630df0	env	31/32	memory:1	-
+0063ca20	sky	5/23	call-order:3	-
+00647c00	forms	30/32	missing-call:2	-
+0065e1f0	facegen	0/1	call-words:1	no bug
+0065e260	facegen	0/3	call-words:3	-
+0065e2d0	facegen	0/4	call-words:4	no bug
+0065e360	facegen	0/3	call-words:3	no bug
+0065e3f0	facegen	0/1	call-words:1	-
+0065e480	facegen	0/3	call-words:3	-
+0065e510	facegen	0/4	call-words:4	-
+0065e5a0	facegen	0/3	call-words:3	-
+0065e630	facegen	0/4	call-words:4	-
+0065e6c0	facegen	0/3	call-words:3	-
+006662a0	lockfree	1/5	call-words:4	no bug
+00667190	scene	29/32	memory:3	-
+00675830	forms	22/32	memory:10	-
+006768d0	forms	29/32	call-order:3	-
+0067f140	forms	0/20	missing-call:20	-
+0067f2a0	forms	0/32	call-order:23	-
+0068f3b0	pathing	29/32	call-words:3	-
+006908f0	pathing	24/32	call-words:8	-
+00697810	pathing	0/32	missing-call:27 call-order:5	no bug
+00699a30	pathing	21/32	call-order:3	-
+0069af10	dispatch	1/2	return:1	-
+006a0580	pathing	9/10	memory:1	-
+006a7e00	pathing	30/32	memory:2	-
+006a90a0	pathing	0/32	call-words:32	-
+006adcb0	pathing	0/32	call-words:32	-
+006ae370	pathing	28/32	call-words:4	no bug
+006aeba0	pathing	28/32	memory:4	-
+006b0f40	pathing	2/27	missing-call:25	-
+006b8c50	pathing	0/32	memory:32	-
+006ce2d0	pathing	20/32	call-words:11 memory:1	no bug
+006ef920	pathing	26/28	call-words:2	no bug
+006f6090	distant_terrain	20/29	memory:9	-
+00702dd0	interface	12/16	call-words:3 extra-call:1	no bug
+00703c00	interface	25/32	return:7	no bug
+00716b00	interface	28/32	memory:4	-
+007214b0	interface	30/31	call-words:1	no bug
+00721c60	interface	31/32	call-words:1	-
+00722410	interface	30/31	call-words:1	-
+00722bc0	interface	29/30	call-words:1	-
+007233b0	interface	30/31	call-words:1	-
+00723b60	interface	31/32	call-words:1	-
+0072b620	interface	31/32	call-words:1	-
+0072ed00	interface	31/32	call-words:1	-
+0072fd10	interface	3/26	call-words:23	the original reads the amount from the menu at 011d8fa4, ours from its own menu, which is the same one
+0073ab40	interface	18/32	memory:14	-
+0075ec60	interface	12/15	call-words:3	-
+00769520	interface	22/32	missing-call:10	-
+00769b50	interface	31/32	call-words:1	-
+0077b430	interface	4/8	missing-call:4	no bug
+00781680	interface	9/32	call-words:23	-
+0078eb50	interface	24/28	memory:4	no bug
+007aa720	interface	0/16	memory:16	-
+007ae420	interface	2/28	call-order:2	-
+007bf7a0	interface	0/25	call-words:25	-
+007bf840	interface	0/32	call-words:32	-
+007bf9e0	interface	20/32	memory:12	-
+007c1af0	interface	8/32	call-words:24	-
+007c5e60	interface	22/32	memory:10	-
+007ca860	interface	30/32	extra-call:2	-
+007cbaf0	interface	18/32	call-order:14	-
+007d49a0	interface	0/32	call-words:32	no bug
+007d52a0	interface	28/32	call-order:2	-
+007d76e0	interface	31/32	call-words:1	-
+007d89c0	interface	28/30	call-words:2	-
+007db680	interface	24/32	call-words:8	-
+007e5420	interface	6/16	return:10	no bug
+007fc970	interface	0/4	call-words:4	-
+007fe4e0	interface	28/30	call-words:2	-
+00845cc0	save	1/3	return:2	no bug
+00850760	save	25/32	call-words:7	no bug
+00851680	save	29/32	call-words:3	-
+0085a2e0	forms	14/26	missing-call:12	no bug
+008607e0	forms	5/32	memory:27	-
+008691d0	garbage	30/32	memory:2	-
+00869260	garbage	14/32	call-words:18	-
+0086a530	main	10/15	extra-call:5	no bug
+00871dc0	main	10/32	call-words:22	-
+00872b00	setup	26/32	call-words:6	-
+00875110	main	22/30	call-words:8	-
+00875fd0	main	0/31	call-words:31	-
+008798a0	main	0/3	missing-call:3	-
+008a20d0	ai	24/31	call-words:7	no bug
+008b6ae0	ai	15/32	call-words:17	-
+008b73f0	ai	0/32	call-words:32	-
+008c7110	ai	2/8	call-words:6	no bug
+008caea0	ai	30/32	call-words:2	-
+008d4f70	ai	31/32	call-words:1	no bug
+008e2b00	ai	2/23	call-order:2	-
+008e5730	ai	0/32	call-words:32	-
+008f3940	ai	26/31	call-order:4	-
+008f5410	ai	30/31	return:1	no bug
+009072d0	ai	31/32	return:1	-
+009287e0	ai	30/32	call-order:2	-
+00929df0	ai	31/32	memory:1	-
+0092b570	ai	31/32	call-order:1	no bug: a constant's made-up value
+009339a0	ai	28/30	call-words:2	-
+0093e860	game_update	9/24	call-order:15	no bug
+0094a0c0	ai	16/32	call-order:16	-
+0094dbe0	ai	14/32	call-order:7	-
+0094fd30	ai	16/28	call-words:12	no bug
+00952ff0	ai	29/32	memory:3	-
+0095ee80	ai	0/9	call-words:9	-
+00971fd0	ai	8/19	call-words:11	-
+009764a0	ai	0/32	call-words:32	no bug
+00979330	ai	12/32	memory:20	-
+009867d0	ai	17/28	call-words:11	-
+00989490	ai	2/32	call-words:30	-
+009a8d80	ai	0/18	return:18	no bug
+009a95f0	ai	5/8	return:3	-
+009ab160	ai	13/32	memory:19	-
+009afcc0	ai	19/28	call-order:9	-
+009b2ed0	ai	0/28	call-words:18	-
+009b3320	ai	19/30	memory:11	-
+009b4670	ai	31/32	memory:1	-
+009c6380	ai	15/29	memory:12 call-order:2	-
+009c6c30	ai	18/32	call-words:14	-
+009d69f0	ai	0/32	memory:32	-
+009e22d0	ai	20/32	missing-call:12	-
+009f6d50	ai	0/9	memory:9	-
+009fd1c0	dispatch	5/32	call-words:21	-
+009fdf20	dispatch	17/31	memory:14	-
+00a080d0	dispatch	9/16	call-words:3 call-order:2	no bug
+00a09080	dispatch	21/31	memory:10	-
+00a09130	dispatch	20/32	memory:12	no bug
+00a0a130	dispatch	25/30	missing-call:3 memory:2	-
+00a0be10	dispatch	0/1	missing-call:1	-
+00a0c850	dispatch	25/32	call-words:7	-
+00a0d2a0	dispatch	0/13	missing-call:13	-
+00a0d3c0	dispatch	0/10	call-order:10	-
+00a10c00	dispatch	0/32	call-words:32	no bug
+00a142d0	dispatch	29/32	memory:3	-
+00a14650	dispatch	30/32	memory:2	-
+00a1e400	dispatch	0/3	missing-call:3	no bug
+00a251e0	dispatch	19/32	call-order:8	no bug
+00a25810	dispatch	27/29	memory:2	-
+00a2a620	anim_keys	14/32	call-words:10 memory:3	-
+00a2a940	anim_keys	14/32	call-words:10 memory:3	-
+00a2c7a0	anim_keys	0/6	call-words:6	-
+00a2c890	anim_keys	8/32	call-words:22 memory:2	no bug
+00a2ccd0	anim_keys	1/32	call-words:27 memory:4	no bug
+00a2d260	anim_keys	1/32	call-words:30 memory:1	-
+00a2d4a0	anim_keys	1/32	call-words:29 memory:2	-
+00a2ee40	animation	23/27	memory:4	-
+00a2f6c0	animation	9/18	memory:9	-
+00a30970	animation	16/32	call-words:16	-
+00a30c80	wrapped	7/15	call-words:8	no bug
+00a39f60	animation	27/29	memory:2	-
+00a3cac0	animation	30/31	call-order:1	-
+00a3ed90	animation	0/15	memory:15	no bug
+00a42cd0	animation	12/32	call-words:20	-
+00a439e0	animation	3/11	memory:8	-
+00a453a0	animation	1/6	call-order:5	-
+00a4a6a0	animation	16/21	call-order:5	-
+00a4acb0	animation	7/12	memory:5	-
+00a4f970	animation	5/9	memory:4	-
+00a571a0	particles	30/32	call-order:2	no bug
+00a592c0	nimain	22/32	call-words:10	-
+00a59400	nimain	23/32	call-words:9	-
+00a61670	render	24/27	memory:3	-
+00a6bb00	nimain	20/26	memory:6	-
+00a6dc90	nimain	0/32	call-words:32	-
+00a6df40	collision	24/31	memory:7	-
+00a6e1f0	nimain	0/18	call-words:18	-
+00a71080	nimain	14/32	missing-call:18	-
+00a7f920	nimain	0/10	call-order:10	-
+00a826b0	nimain	7/12	memory:5	-
+00a82710	nimain	13/17	memory:4	-
+00a82d30	nimain	29/32	memory:3	-
+00a8b5e0	nimain	15/32	memory:17	-
+00a8b8c0	nimain	20/31	memory:11	-
+00a93930	nimain	5/9	memory:4	-
+00a94a50	nimain	4/10	memory:6	-
+00aa5170	bs_core	1/2	return:1	-
+00aa6e00	bs_core	21/28	memory:7	-
+00aa8b80	bs_core	25/29	memory:4	-
+00aa8c40	bs_core	27/32	memory:5	-
+00ab23c0	facegen	30/32	memory:2	-
+00ac7f50	facegen	3/32	call-words:29	-
+00ac8390	facegen	4/30	call-order:26	-
+00ac9df0	facegen	0/5	call-order:5	-
+00aca3c0	facegen	0/30	missing-call:30	-
+00aca560	facegen	0/28	call-order:28	-
+00aca7a0	facegen	0/32	call-order:32	-
+00acf120	facegen	21/31	extra-call:7 call-order:3	no bug
+00ad43a0	facegen	0/31	call-order:31	-
+00ad4ba0	facegen	0/8	call-order:8	-
+00ad4fd0	facegen	26/32	call-order:6	-
+00ad5770	facegen	0/30	call-order:30	-
+00afcc10	archives	23/30	memory:7	-
+00afe830	dispatch	30/32	memory:2	-
+00b00c20	archives	31/32	call-order:1	-
+00b023f0	archives	8/10	return:2	no bug
+00b0d040	speedtree	18/24	memory:6	-
+00b12c00	speedtree	0/24	memory:24	no bug
+00b12d50	speedtree	0/20	memory:20	-
+00b134d0	speedtree	0/20	memory:20	-
+00b380e0	speedtree	4/32	call-words:28	-
+00b3bd80	speedtree	28/32	memory:4	-
+00b45f50	archives	3/4	call-words:1	-
+00b487b0	archives	30/32	return:2	no bug
+00b54000	shader	0/10	call-words:10	-
+00b58570	scene_node	28/32	memory:4	-
+00b7dab0	shader	2/30	memory:22 call-words:6	no bug
+00b9f780	lights	0/30	memory:30	-
+00ba1480	shader	1/11	call-words:10	-
+00ba1ac0	shader	0/7	call-words:7	-
+00bb1960	draw	0/11	memory:11	no bug
+00bb6300	shader	27/29	memory:2	-
+00bb6b90	shader	0/32	missing-call:32	no bug
+00bb7290	shader	0/32	call-words:32	-
+00bbdcd0	shader	9/31	call-order:22	-
+00bbdda0	shader	8/29	call-order:21	-
+00bd7bb0	shader	0/28	call-words:28	-
+00bd8290	shader	0/29	call-words:29	-
+00bd8550	shader	30/32	memory:2	-
+00bd9540	shader	19/24	memory:5	-
+00bd9770	shader	20/24	memory:4	-
+00bd9840	shader	22/25	memory:3	-
+00bd99c0	shader	18/21	memory:3	-
+00c03740	shader	8/32	call-words:24	-
+00c054c0	shader	9/12	call-words:3	-
+00c22b70	particles	14/32	call-words:18	-
+00c23db0	particles	29/32	call-words:3	-
+00c28d10	particles	22/32	call-words:10	-
+00c2acb0	particles	31/32	call-words:1	-
+00c2dce0	particles	2/16	memory:14	-
+00c48800	culling	11/31	memory:20	-
+00c661d0	havok	0/1	memory:1	deliberate, documented in the engine
+00c66570	havok	25/27	extra-call:2	-
+00c679a0	havok	31/32	memory:1	-
+00c68d50	havok	23/31	call-order:8	-
+00c69010	havok	0/32	memory:32	-
+00c69580	havok	28/30	call-order:2	-
+00c6c890	havok	28/32	memory:4	no bug
+00c6e420	havok	4/29	call-words:25	-
+00c6eb00	havok	8/28	missing-call:14 call-order:2	no bug
+00c705c0	havok	0/28	call-order:28	-
+00c711d0	havok	27/32	missing-call:5	no bug
+00c741e0	havok	0/32	memory:32	-
+00c751f0	havok	15/32	memory:17	-
+00c759f0	havok	27/32	memory:5	-
+00c78160	havok	26/28	memory:2	-
+00c7a690	havok	0/3	missing-call:3	-
+00c7a6e0	havok	0/4	missing-call:4	-
+00c7b6a0	havok	17/24	call-words:7	-
+00c7ba50	havok	0/32	call-words:32	-
+00c7c150	havok	3/32	missing-call:29	-
+00c7e970	havok	11/13	call-order:2	-
+00c7f060	dispatch	0/32	memory:32	no bug
+00c7f4a0	havok	28/32	memory:4	-
+00c7f4e0	havok	0/3	return:3	-
+00c7f500	havok	0/3	return:3	-
+00c7f840	havok	14/32	memory:18	-
+00c7ffd0	havok	28/32	missing-call:4	-
+00c80020	havok	0/32	missing-call:32	-
+00c802d0	havok	11/31	missing-call:13 return:6	no bug
+00c852c0	dispatch	24/32	memory:8	-
+00c8b5e0	havok	29/32	call-order:3	-
+00c8de20	havok	29/32	extra-call:3	-
+00c8f2a0	havok	30/32	memory:2	-
+00c91c50	havok	0/30	memory:30	-
+00c927c0	havok	0/18	call-words:18	-
+00c9d460	havok	10/12	call-order:2	-
+00c9d6b0	havok	19/32	call-words:13	no bug
+00c9e400	havok	0/15	memory:15	-
+00c9eb00	havok	11/13	call-order:2	-
+00ca0090	havok	29/32	call-words:3	-
+00ca0cd0	havok	22/32	call-words:10	-
+00ca0d70	havok	0/1	missing-call:1	-
+00ca40f0	havok	11/13	call-order:2	-
+00ca49a0	havok	0/1	missing-call:1	-
+00ca8960	havok	8/32	memory:23 call-words:1	-
+00ca8af0	havok	14/32	memory:16 call-words:2	-
+00ca8f50	havok	0/32	memory:32	-
+00ca90c0	havok	2/29	memory:27	-
+00ca9210	havok	10/12	call-order:2	-
+00ca92a0	havok	4/21	memory:17	-
+00caa250	havok	0/30	memory:30	-
+00cab710	havok	0/32	memory:32	the original does not count a capsule at 01268324, both of ours do: statistics only
+00cab970	havok	0/31	memory:31	-
+00cac120	havok	10/12	call-order:2	-
+00cac9a0	havok	0/32	memory:32	-
+00cacd60	havok	0/32	memory:32	-
+00cad500	havok	0/32	memory:32	-
+00caefd0	havok	0/2	memory:2	-
+00cb0030	havok	12/32	memory:20	-
+00cb0aa0	havok	0/21	call-words:21	-
+00cb0ad0	havok	0/32	call-words:32	-
+00cb0c00	havok	0/4	call-words:4	-
+00cb0fe0	havok	5/32	call-words:11	no bug
+00cb1550	havok	13/30	return:17	no bug
+00cb17b0	havok	11/13	call-order:2	-
+00cb1a90	havok	0/28	call-order:28	-
+00cb2700	havok	17/18	memory:1	-
+00cb3d10	havok	17/32	memory:15	-
+00cb4230	havok	15/31	memory:16	-
+00cb74d0	havok	25/32	memory:7	-
+00cb8b60	havok	26/32	memory:6	-
+00cb94a0	havok	21/25	memory:4	-
+00cba030	havok	0/3	missing-call:3	-
+00cba080	havok	0/3	missing-call:3	-
+00cbb150	dispatch	0/32	memory:32	-
+00cbc000	havok	0/32	call-words:32	no bug
+00cbc520	havok	12/16	call-order:4	-
+00cbccb0	havok	23/30	call-words:7	-
+00cbdb70	havok	16/32	call-words:13 memory:3	no bug
+00cbde40	havok	26/32	memory:6	-
+00cbf710	havok	26/28	memory:2	-
+00cc0080	havok	3/6	call-order:3	-
+00cc07f0	havok	11/13	call-order:2	-
+00cc1420	dispatch	12/23	memory:11	-
+00cc2a00	havok	31/32	memory:1	-
+00cc3f40	havok	0/32	memory:32	-
+00cc48b0	havok	14/16	call-order:2	-
+00cc59c0	havok	29/32	memory:3	-
+00cc6830	havok	25/32	memory:7	-
+00cc85b0	havok	0/31	return:25 memory:6	no bug
+00cc9270	havok	21/32	memory:11	-
+00cc9790	havok	23/32	call-words:9	-
+00cc9d80	havok	11/13	call-order:2	-
+00ccaaf0	havok	23/32	call-words:9	-
+00ccaee0	havok	0/32	memory:32	-
+00ccd2c0	havok	23/32	call-words:9	-
+00cce600	havok	0/29	call-order:29	-
+00ccea00	havok	0/32	memory:32	-
+00cd1e40	havok	11/13	call-order:2	-
+00cd2900	havok	11/13	call-order:2	-
+00cd32b0	havok	0/32	missing-call:32	-
+00cd4280	havok	29/32	memory:3	-
+00cd4cc0	havok	7/12	memory:5	-
+00cd5530	havok	0/3	missing-call:3	-
+00cd5610	havok	0/1	missing-call:1	-
+00cd8a50	havok	31/32	memory:1	-
+00cd8d90	havok	30/32	memory:2	-
+00cddad0	havok	9/32	memory:23	-
+00cddbf0	havok	23/32	memory:9	-
+00cde010	havok	14/32	memory:18	-
+00cdf2f0	havok	0/6	memory:6	-
+00cdf530	havok	10/12	call-order:2	-
+00ce0290	havok	12/32	memory:20	-
+00ce0c40	havok	2/3	call-words:1	-
+00ce0d30	havok	0/32	memory:32	-
+00ce2a50	havok	22/32	memory:10	-
+00ce2f40	havok	12/32	memory:20	-
+00ce3090	havok	1/32	call-words:31	-
+00ce4ab0	havok	11/13	call-order:2	-
+00ceccf0	havok	0/22	call-order:22	-
+00cf1510	havok	30/32	memory:2	-
+00cf1710	havok	30/32	memory:2	-
+00cf1920	havok	26/32	memory:6	-
+00cf1d50	havok	28/32	memory:4	-
+00cf2f60	havok	11/13	call-order:2	-
+00cf4160	havok	11/13	call-order:2	-
+00cf5890	havok	11/13	call-order:2	-
+00cf5950	havok	0/4	memory:4	-
+00cf7ae0	havok	13/26	memory:13	-
+00cf83c0	havok	22/32	memory:10	-
+00cf8510	havok	17/32	memory:15	-
+00cfda50	havok	14/20	call-order:6	-
+00cfe370	havok	5/11	call-words:6	-
+00d02c80	havok	17/32	memory:15	-
+00d04320	havok	14/16	call-order:2	-
+00d07070	havok	11/13	call-order:2	-
+00d078e0	havok	11/13	call-order:2	-
+00d0a240	havok	11/13	call-order:2	-
+00d0bf30	havok	8/22	memory:14	-
+00d0c790	havok	21/29	memory:8	-
+00d0cde0	havok	3/32	memory:29	-
+00d0d150	havok	0/32	memory:32	-
+00d0e210	havok	0/32	call-words:1	-
+00d0e9c0	havok	22/25	call-order:3	no bug: a stubbed call's answer
+00d0f300	havok	8/29	call-words:21	-
+00d105b0	havok	8/32	memory:24	-
+00d10c40	havok	30/32	memory:2	no bug
+00d11650	havok	31/32	memory:1	-
+00d11c60	havok	0/29	memory:24 missing-call:5	-
+00d11d00	havok	0/26	memory:26	-
+00d15fc0	havok	29/31	memory:2	-
+00d1d240	havok	30/32	extra-call:2	-
+00d1dfa0	havok	0/6	memory:6	-
+00d20110	havok	24/32	memory:8	-
+00d20370	havok	25/32	memory:7	-
+00d22160	havok	29/32	memory:3	-
+00d22760	havok	0/4	call-order:4	-
+00d22e40	havok	28/32	memory:4	-
+00d231b0	havok	12/32	memory:20	-
+00d234e0	havok	6/32	memory:26	-
+00d23850	havok	0/30	call-words:15 memory:14 call-order:1	-
+00d23ca0	havok	0/32	call-words:13 memory:9 extra-call:4 missing-call:3 call-order:3	-
+00d23f50	havok	27/30	call-words:3	-
+00d262e0	havok	10/12	call-order:2	-
+00d26510	havok	1/25	memory:24	-
+00d26880	havok	10/12	call-order:2	-
+00d28a30	havok	31/32	memory:1	-
+00d2abe0	havok	24/30	memory:6	-
+00d2bfd0	havok	11/13	call-order:2	-
+00d2c520	havok	18/22	call-order:4	-
+00d2c8a0	dispatch	0/5	return:5	-
+00d2d3b0	havok	12/14	call-order:2	-
+00d2f430	havok	11/13	call-order:2	-
+00d32cd0	havok	4/5	memory:1	-
+00d36360	havok	16/32	memory:16	-
+00d36c60	havok	0/6	call-words:6	-
+00d3abc0	havok	0/10	call-words:10	-
+00d3ac20	havok	0/9	call-words:9	-
+00d3dc40	havok	0/11	call-words:11	-
+00d3dca0	havok	0/10	call-words:10	-
+00d431b0	havok	8/32	memory:24	-
+00d440f0	havok	5/7	call-order:2	-
+00d468c0	havok	30/32	call-words:2	no bug
+00d47d70	havok	29/30	call-order:1	-
+00d48370	havok	11/13	call-order:2	-
+00d48440	havok	0/17	call-words:17	no bug
+00d48560	havok	0/3	missing-call:3	-
+00d48840	havok	0/6	call-words:6	-
+00d48a90	havok	0/8	call-words:8	-
+00d49630	havok	11/13	call-order:2	-
+00d4a180	havok	5/28	memory:13 call-words:9 extra-call:1	-
+00d4ad20	havok	8/12	call-order:4	-
+00d4aec0	havok	11/13	call-order:2	-
+00d4b120	havok	10/12	call-order:2	-
+00d4b480	havok	26/32	memory:6	-
+00d4d310	havok	11/13	call-order:2	-
+00d4d4a0	havok	19/32	memory:13	-
+00d4d9d0	havok	20/32	memory:12	-
+00d4dc30	havok	11/27	memory:16	-
+00d4de00	havok	10/12	call-order:2	-
+00d4f2a0	havok	0/6	memory:6	-
+00d516f0	havok	11/13	call-order:2	-
+00d51c30	havok	28/31	memory:3	-
+00d51d40	havok	24/28	memory:4	-
+00d524d0	havok	0/31	call-words:31	-
+00d532f0	havok	29/32	return:3	no bug
+00d54150	havok	14/15	call-order:1	-
+00d54930	havok	10/12	call-order:2	-
+00d55680	havok	18/32	memory:14	-
+00d55ce0	havok	14/32	memory:18	-
+00d56ab0	havok	24/26	memory:2	-
+00d57120	havok	11/13	call-order:2	-
+00d57220	havok	9/21	memory:12	-
+00d576d0	havok	29/32	memory:3	-
+00d57890	havok	28/30	memory:2	-
+00d57d50	havok	0/2	memory:2	-
+00d58590	havok	19/21	memory:2	-
+00d58d80	havok	31/32	memory:1	-
+00d59f40	havok	7/21	memory:14	-
+00d5a360	havok	5/31	memory:26	-
+00d5a410	havok	0/32	memory:32	-
+00d5a4e0	dispatch	11/13	call-order:2	-
+00d5b2a0	havok	21/32	call-words:11	-
+00d5b440	havok	26/32	memory:6	-
+00d5bb10	havok	31/32	memory:1	-
+00d5bb80	havok	27/32	memory:5	-
+00d5beb0	havok	0/31	missing-call:20 memory:7 extra-call:2	-
+00d5e850	havok	8/12	call-order:4	-
+00d5f890	havok	28/32	memory:1	no bug
+00d61260	havok	11/13	call-order:2	-
+00d61910	havok	29/32	call-order:2 memory:1	-
+00d63e10	havok	11/13	call-order:2	-
+00d649c0	havok	11/13	call-order:2	-
+00d64c00	havok	4/10	call-order:2	no bug
+00d65610	havok	29/30	extra-call:1	-
+00d67930	havok	10/12	call-order:2	-
+00d68230	havok	11/13	call-order:2	-
+00d683b0	havok	6/32	missing-call:24 call-words:2	-
+00d68670	havok	29/32	call-words:3	-
+00d68740	havok	11/13	call-order:2	-
+00d68910	havok	11/13	call-order:2	-
+00d68940	havok	26/27	extra-call:1	-
+00d691d0	havok	10/11	call-order:1	-
+00d69af0	havok	8/12	call-order:4	-
+00d6a8b0	havok	8/12	call-order:4	-
+00d6ada0	havok	11/13	call-order:2	-
+00d6c080	havok	12/30	memory:18	-
+00d6c240	havok	15/32	memory:17	-
+00d6c320	havok	17/32	memory:15	-
+00d6c3c0	havok	0/32	memory:32	-
+00d6c970	havok	13/32	memory:19	-
+00d6cb30	havok	28/29	memory:1	-
+00d6cc80	havok	24/32	memory:8	-
+00d6ced0	havok	0/32	missing-call:32	-
+00d6d5d0	havok	2/32	missing-call:22 extra-call:5 memory:3	-
+00d6d720	havok	1/32	missing-call:25 extra-call:5 memory:1	-
+00d6e280	havok	12/32	call-words:17 memory:3	-
+00d72190	havok	24/30	memory:6	-
+00d73590	havok	9/29	memory:20	-
+00d75850	havok	0/14	missing-call:14	-
+00d75920	havok	26/32	call-words:6	-
+00d76fa0	havok	2/28	memory:26	-
+00d78ea0	havok	0/6	call-words:6	no bug
+00d7b160	havok	14/32	memory:18	-
+00d7b600	havok	28/31	memory:3	-
+00d7c2a0	havok	28/29	extra-call:1	-
+00d7c340	havok	28/29	extra-call:1	-
+00d7f060	havok	11/13	call-order:2	-
+00d847c0	havok	28/32	memory:4	-
+00d86300	havok	8/32	memory:24	-
+00d86980	havok	25/32	return:7	no bug
+00d88000	havok	11/13	call-order:2	-
+00d892f0	havok	0/32	memory:32	-
+00d893a0	havok	14/32	memory:18	-
+00d89690	havok	1/14	memory:13	-
+00d8aac0	havok	25/32	memory:7	-
+00d8fb70	havok	27/32	memory:5	-
+00d92510	havok	1/11	call-order:10	-
+00d92df0	havok	29/31	memory:2	-
+00d92f20	havok	24/32	memory:8	-
+00d94570	havok	4/6	call-words:2	-
+00d947e0	havok	0/6	call-words:6	no bug
+00d98300	havok	0/2	memory:2	-
+00d9b580	havok	30/32	memory:2	-
+00d9cd80	havok	30/32	memory:2	-
+00d9ee20	havok	11/13	call-order:2	-
+00d9ee50	havok	16/28	call-order:12	no bug
+00d9f250	havok	2/5	call-order:3	-
+00da0860	havok	11/13	call-order:2	-
+00da16d0	havok	30/32	memory:2	-
+00da2990	havok	0/2	call-words:2	-
+00da33d0	havok	11/13	call-order:2	-
+00da8390	havok	28/32	memory:4	-
+00da8700	havok	21/32	memory:11	-
+00da8a00	havok	28/32	memory:4	-
+00da9210	havok	0/32	memory:32	-
+00dabeb0	havok	0/2	memory:2	-
+00dacd50	havok	0/3	memory:3	no bug
+00dad990	havok	2/32	memory:30	-
+00dafe70	havok	19/28	memory:9	-
+00db00f0	havok	30/32	memory:2	-
+00db15a0	havok	11/32	memory:21	-
+00db1ed0	havok	25/32	memory:7	-
+00db53f0	havok	0/3	call-order:3	-
+00db8000	havok	4/27	missing-call:23	-
+00db95c0	havok	27/29	call-order:2	-
+00dba580	havok	11/13	call-order:2	-
+00dba6a0	havok	0/15	return:15	no bug
+00dba810	havok	7/8	memory:1	-
+00dba850	havok	0/13	return:13	-
+00dbac20	havok	0/17	return:17	-
+00dbe760	havok	11/13	call-order:2	-
+00dbe980	havok	7/9	extra-call:2	-
+00dc32c0	havok	1/7	call-words:6	-
+00dc3ce0	havok	30/32	memory:2	no bug: the array lies on its own header
+00dc5bb0	havok	0/1	call-words:1	-
+00dc7110	havok	0/29	return:29	-
+00dc7c40	havok	19/31	memory:8 call-order:4	-
+00dc7d20	havok	15/29	call-words:14	-
+00dc8870	havok	0/32	memory:32	-
+00dc8d70	havok	25/32	call-words:7	no bug
+00dca190	havok	11/13	call-order:2	-
+00dca720	havok	10/12	call-order:2	-
+00dcb120	havok	30/32	return:2	no bug
+00dcb400	havok	0/31	return:31	-
+00dcbf90	havok	11/13	call-order:2	-
+00dcca30	havok	11/13	call-order:2	-
+00dcd480	havok	11/13	call-order:2	-
+00dcd6a0	havok	9/32	call-words:23	-
+00dce9e0	havok	11/13	call-order:2	-
+00dcf880	havok	28/32	memory:4	-
+00dcfc00	havok	21/32	memory:11	-
+00dd0660	havok	0/2	missing-call:2	-
+00dd0ad0	havok	30/32	memory:2	no bug: only the bits of a NaN
+00dd2fd0	havok	0/32	memory:32	-
+00dd5de0	havok	12/15	call-order:3	-
+00dd72f0	havok	11/13	call-words:2	-
+00dd74b0	havok	2/8	memory:6	-
+00dd9580	havok	11/13	call-order:2	-
+00dd9830	havok	2/26	return:24	no bug
+00dd98c0	havok	2/26	return:24	no bug
+00dd9950	havok	2/28	return:26	-
+00dd99d0	havok	2/26	return:24	-
+00dd9ab0	havok	3/31	return:28	-
+00dd9b40	havok	3/31	return:28	-
+00dd9be0	havok	2/31	return:29	-
+00dd9c60	havok	21/25	return:4	no bug
+00dd9df0	havok	4/31	return:27	no bug
+00dd9e90	havok	3/32	return:29	-
+00dd9f40	havok	2/32	return:30	-
+00dda0e0	havok	6/32	return:26	no bug
+00dda1a0	havok	4/29	return:25	-
+00dda290	havok	6/32	return:26	-
+00ddabb0	havok	10/12	call-order:2	-
+00ddc840	havok	11/13	call-order:2	-
+00ddcc10	havok	11/13	call-order:2	-
+00ddcd70	havok	11/13	call-order:2	-
+00ddd6f0	havok	26/32	memory:6	-
+00dde880	havok	4/32	return:28	no bug
+00ddeb70	havok	4/28	call-words:22	-
+00ddf070	havok	0/3	call-order:3	-
+00ddfb40	havok	12/15	call-order:3	-
+00de2aa0	havok	0/13	call-order:10 call-words:3	-
+00de4d20	havok	26/29	memory:3	-
+00de58c0	havok	29/30	memory:1	-
+00de7020	havok	30/32	extra-call:2	-
+00de8da0	havok	0/32	memory:32	-
+00de94b0	havok	18/32	memory:14	-
+00deef10	havok	10/12	call-order:2	-
+00df0d30	havok	29/32	memory:3	-
+00df19e0	havok	28/30	memory:2	no bug: only the bits of a NaN
+00df3170	havok	16/32	memory:16	-
+00df32d0	havok	30/32	memory:2	-
+00df33b0	havok	26/32	memory:6	-
+00df4ec0	havok	14/31	memory:17	-
+00df5950	havok	7/32	memory:25	-
+00df5d20	havok	23/32	memory:9	-
+00df5f80	havok	4/23	return:19	-
+00df8aa0	havok	26/27	extra-call:1	-
+00df9d90	havok	19/32	memory:13	-
+00df9fe0	havok	26/27	memory:1	-
+00dfb1e0	havok	0/2	memory:2	-
+00dfb7b0	havok	12/16	call-order:4	-
+00dfbd40	havok	12/16	call-order:4	-
+00dfc1e0	havok	13/14	call-order:1	-
+00dfc540	havok	11/13	call-order:2	-
+00dfd8d0	havok	11/13	call-order:2	-
+00dfd9e0	havok	8/12	call-order:4	-
+00dfdc10	havok	11/13	call-order:2	-
+00dfe9e0	havok	28/32	extra-call:4	-
+00dfea70	havok	11/13	call-order:2	-
+00dfeb80	havok	10/12	call-order:2	-
+00dfedb0	havok	11/13	call-order:2	-
+00dff810	havok	10/12	call-order:2	-
+00dff930	havok	11/13	call-order:2	-
+00dffb00	havok	14/18	call-order:4	-
+00e00070	havok	11/13	call-order:2	-
+00e008e0	havok	11/13	call-order:2	-
+00e00c40	havok	8/12	call-order:4	-
+00e00e40	havok	8/12	call-order:4	-
+00e012f0	havok	11/13	call-order:2	-
+00e014d0	havok	11/13	call-order:2	-
+00e017a0	havok	11/13	call-order:2	-
+00e01ac0	havok	11/13	call-order:2	-
+00e01be0	havok	11/13	call-order:2	-
+00e02230	havok	11/13	call-order:2	-
+00e02e40	havok	8/12	call-order:4	-
+00e03300	havok	0/32	call-words:29 call-order:3	no bug
+00e049d0	havok	10/12	call-order:2	-
+00e05090	havok	10/12	call-order:2	-
+00e05970	havok	10/12	call-order:2	-
+00e05bf0	havok	11/13	call-order:2	-
+00e066c0	havok	11/13	call-order:2	-
+00e07160	havok	7/13	call-order:4 missing-call:2	no bug
+00e07da0	havok	7/14	call-order:5 missing-call:2	-
+00e08380	havok	22/32	call-words:10	-
+00e08cc0	havok	0/32	call-order:7	no bug
+00e09640	havok	11/13	call-order:2	-
+00e098b0	havok	10/31	memory:21	-
+00e0a0b0	havok	27/32	memory:5	-
+00e0b360	havok	17/32	memory:15	-
+00e0b850	havok	0/3	call-words:3	-
+00e14620	havok	4/32	memory:28	-
+00e17f40	havok	9/28	memory:18 call-words:1	-
+00e18ed0	havok	18/30	memory:12	no bug
+00e24140	havok	0/16	memory:16	-
+00e241a0	havok	0/18	memory:18	-
+00e24850	havok	1/20	memory:19	-
+00e275d0	havok	0/22	memory:22	-
+00e29620	havok	23/29	memory:6	-
+00e2aa70	havok	5/16	memory:11	-
+00e2ab00	havok	28/32	memory:4	-
+00e2acf0	havok	12/14	memory:2	-
+00e2cfe0	havok	30/32	memory:2	-
+00e2e0b0	havok	16/32	memory:16	-
+00e307b0	havok	0/1	call-words:1	-
+00e310c0	havok	28/32	memory:4	-
+00e32f10	havok	30/32	call-words:2	no bug
+00e33350	havok	0/32	memory:32	-
+00e33440	havok	21/32	memory:11	-
+00e33670	havok	3/32	memory:29	-
+00e33760	havok	16/32	memory:16	-
+00e35050	havok	30/32	call-words:2	-
+00e37350	havok	24/32	memory:8	-
+00e387e0	havok	22/31	call-words:9	no bug
+00e398c0	havok	5/32	memory:27	-
+00e39e90	havok	23/32	memory:9	-
+00e39f50	havok	0/4	memory:4	-
+00e3b680	havok	31/32	memory:1	no bug
+00e3c680	havok	31/32	memory:1	-
+00e3e030	havok	31/32	call-words:1	no bug
+00e42190	havok	13/32	memory:19	-
+00e42960	havok	0/2	call-order:2	-
+00e450c0	havok	11/13	call-order:2	-
+00e450f0	havok	11/13	call-order:2	-
+00e464e0	havok	12/32	call-words:20	-
+00e46750	havok	10/12	call-order:2	-
+00e474e0	havok	30/32	memory:2	-
+00e4ae20	havok	11/13	call-order:2	-
+00e4b6e0	havok	31/32	memory:1	-
+00e4c230	havok	23/32	memory:9	-
+00e4dc70	havok	26/32	memory:6	-
+00e4ecb0	havok	10/22	memory:12	-
+00e52a70	havok	4/32	call-words:28	-
+00e535a0	havok	0/10	call-words:10	-
+00e544c0	havok	12/32	call-words:20	-
+00e54b20	havok	0/6	call-words:6	-
+00e54ba0	havok	0/6	call-words:6	-
+00e58440	havok	0/2	memory:2	-
+00e59700	havok	20/32	memory:12	-
+00e59a40	havok	5/32	memory:27	-
+00e61720	havok	0/2	return:2	-
+00e645b0	havok	29/32	memory:3	-
+00e65040	havok	15/32	memory:17	-
+00e68870	render	13/16	call-order:3	-
+00e68920	render	7/9	call-order:2	-
+00e6dfc0	shader	0/7	memory:7	-
+00e6eea0	shader	4/11	call-order:7	-
+00e6f100	shader	20/23	call-order:3	-
+00e75a40	shader	0/30	return:30	-
+00e7cf72	render	0/11	call-words:11	-
+00e7eb50	shader	31/32	memory:1	-
+00e80420	shader	30/32	memory:2	-
+00e829b0	shader	16/32	memory:16	-
+00e83db0	draw	28/32	call-words:4	-
+00e87af0	shader	22/26	extra-call:4	-
+00e8f200	shader	20/22	call-words:2	no bug
+00e95b80	shader	28/30	extra-call:2	-
+00e9e860	collision	12/14	extra-call:2	-
+00eabb20	collision	27/32	missing-call:5	-
+00eac3f0	collision	15/32	call-order:11	-
+00ead1e0	collision	27/29	memory:2	-
+00eb4590	collision	0/32	memory:32	-
+00eb4cd0	collision	26/32	call-words:6	-
+00eb50f0	collision	26/32	call-words:6	-
+00eb7dc0	collision	16/29	call-words:13	-
+00eb83b0	collision	16/32	memory:16	no bug
+00ebff00	draw	28/31	extra-call:3	-
+00ec1680	draw	0/1	call-words:1	-
+00ec3648	crt	0/12	call-words:12	-
+00ec5ec0	crt	0/3	call-words:3	-
+00ec5ed6	crt	0/3	call-words:3	-
+00ec7750	crt	15/24	missing-call:9	-
+00ec7944	crt	27/32	call-words:5	-
+00ec8660	crt	0/6	memory:5 return:1	-
+00ec9010	crt	0/11	return:11	-
+00ec9050	crt	0/32	missing-call:31 return:1	-
+00ec9144	crt	0/5	return:5	-
+00ec9610	crt	4/11	return:7	-
+00ec9886	crt	0/4	call-words:4	-
+00ec997b	crt	0/4	call-words:4	-
+00ec9a3d	crt	0/4	call-words:4	-
+00ec9ac0	crt	4/17	return:9 missing-call:2	-
+00ec9b00	crt	1/32	missing-call:31	-
+00ec9b5d	crt	1/32	missing-call:31	-
+00ec9d22	crt	0/1	return:1	-
+00eca190	crt	1/3	return:2	-
+00eca1d0	crt	1/32	return:31	-
+00eca920	crt	0/7	return:7	-
+00eca960	crt	1/32	missing-call:31	-
+00ecaebb	crt	0/31	call-words:31	-
+00ecb0fe	crt	0/4	call-words:4	-
+00ecb39e	crt	0/4	call-words:4	-
+00ecb5c6	crt	0/4	call-words:4	-
+00ecb6d5	crt	0/4	call-words:4	-
+00ecbaa8	crt	0/32	call-order:32	-
+00ecbc26	crt	0/6	call-words:6	-
+00ecbc80	crt	0/5	return:5	-
+00ecbcc0	crt	1/32	missing-call:31	-
+00ecbe58	crt	0/4	call-words:4	-
+00ecc244	crt	0/4	call-words:4	-
+00ecceb0	crt	0/3	missing-call:3	-
+00ecd1c7	wrapped	0/8	call-order:8	-
+00ecd3c2	crt	19/32	call-words:13	-
+00ecd4c6	crt	0/4	call-words:4	-
+00ecd627	crt	0/4	call-words:4	-
+00ecd631	crt	21/32	call-words:11	-
+00ecd72d	crt	0/4	call-words:4	-
+00ecd7e8	crt	17/29	call-words:12	-
+00ecd8dc	crt	0/4	call-words:4	-
+00ecdab9	crt	0/4	call-words:4	-
+00ece104	crt	3/32	call-words:29	-
+00ece202	crt	0/15	call-words:15	-
+00ece581	crt	3/7	extra-call:4	-
+00ece76b	crt	0/32	call-words:32	-
+00ece9f2	crt	0/32	call-words:28 call-order:4	-
+00ecef9e	crt	11/23	call-words:12	-
+00ecf05a	crt	0/4	call-words:4	-
+00ecf7ac	crt	0/3	return:3	-
+00ed036e	crt	19/32	call-words:13	-
+00ed0e10	crt	8/31	missing-call:12 extra-call:8 memory:3	-
+00ed0eed	crt	0/3	call-words:3	-
+00ed0f17	crt	18/26	extra-call:4	-
+00ed0f92	crt	18/29	extra-call:9	-
+00ed1041	crt	28/32	extra-call:2	-
+00ed1b03	crt	0/6	missing-call:6	-
+00ed1da7	crt	14/32	call-words:12 call-order:5	-
+00ed22e9	crt	23/27	call-words:4	-
+00ed268d	crt	0/1	memory:1	-
+00ed268f	crt	0/1	memory:1	-
+00ed26b7	crt	0/1	memory:1	-
+00ed26f6	crt	0/1	return:1	-
+00ed26f8	crt	0/1	return:1	-
+00ed2709	crt	0/1	memory:1	-
+00ed2720	crt	0/4	call-words:4	-
+00ed2737	crt	0/4	call-words:4	-
+00ed3fe4	crt	9/32	memory:23	-
+00ed4638	crt	0/21	missing-call:16 memory:4 call-words:1	-
+00ed59e1	crt	2/4	memory:2	-
+00ed5d80	crt	1/5	return:4	-
+00ed5d9e	crt	4/5	return:1	-
+00ed6133	crt	0/32	call-words:32	-
+00ed613a	crt	0/32	call-words:32	-
+00ed7720	crt	0/32	missing-call:31 return:1	-
+00ed7cbc	crt	0/1	memory:1	-
+00ed81fd	crt	0/3	call-words:3	-
+00ed863c	crt	2/32	call-words:14 missing-call:9 memory:6 extra-call:1	-
+00ed86cc	crt	8/32	call-words:24	-
+00ed8712	crt	0/18	call-words:18	-
+00ed872e	crt	0/29	call-order:26 call-words:3	-
+00ed8745	crt	19/32	call-words:13	-
+00ed8778	crt	0/3	call-words:3	-
+00ed9301	crt	0/1	memory:1	-
+00ed9780	crt	0/1	call-words:1	-
+00ed979e	crt	0/5	missing-call:3 return:2	-
+00ed994e	crt	1/6	missing-call:3 return:2	-
+00eda054	crt	8/19	missing-call:11	-
+00edb89e	crt	3/11	return:5 missing-call:3	-
+00edbaf8	crt	0/32	missing-call:32	-
+00edbd50	crt	10/23	memory:3 return:2	-
+00edbd6e	crt	26/29	missing-call:3	-
+00edc815	crt	0/3	call-words:3	-
+00edcfff	crt	0/3	call-words:3	-
+00edd150	crt	0/3	call-words:3	-
+00edd160	crt	25/31	return:6	-
+00edde76	crt	0/32	call-order:30 missing-call:2	-
+00eddfce	crt	24/32	call-words:8	-
+00ede142	crt	0/3	missing-call:3	-
+00ede579	crt	0/32	call-words:32	-
+00edf0cc	crt	0/4	call-words:4	-
+00edf1b7	crt	0/4	call-words:4	-
+00edf298	crt	0/3	call-words:3	-
+00edf4f8	crt	9/32	call-words:23	-
+00edf53d	crt	4/32	missing-call:14 memory:14	-
+00edf5e4	crt	0/1	memory:1	-
+00edf5ed	crt	0/1	memory:1	-
+00edf60c	crt	0/29	call-order:26 call-words:3	-
+00edf610	crt	4/30	call-words:22	-
+00edf6d0	crt	28/32	return:4	-
+00edfeae	crt	0/32	missing-call:32	-
+00ee0a9f	crt	6/32	call-words:26	-
+00ee15e2	crt	8/14	call-words:6	-
+00ee213b	crt	0/3	call-words:3	-
+00ee645a	dispatch	6/32	return:26	no bug
+00ee6478	crt	0/28	call-words:22 call-order:6	-
+00ee6924	crt	2/32	call-words:30	-
+00ee69d0	crt	12/32	call-words:20	-
+00ee82b0	nimain	30/31	return:1	no bug
+00fb32b0	crt	0/5	call-words:5	deliberate: more buckets in the menu maps
+00fb33c0	crt	0/6	call-words:6	deliberate: more buckets in the menu maps
+00fda330	crt	12/14	call-order:2	-
+00fda3c0	crt	12/14	call-order:2	-
+00fdb650	crt	9/11	call-order:2	-
+00fdb950	crt	12/15	call-order:3	-
+00fdc070	crt	10/14	call-order:4	-
