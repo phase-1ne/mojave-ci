@@ -4807,3 +4807,52 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x007a_19a0, fn_007a19a0(Ptr, u32)),
     ]
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine_core::abi::RetVal;
+
+    /// Both limits of the zoom are asked for before either is read (`0079c706` to `0079c719`): a
+    /// stand-in that answers every setting with one word leaves the later one in it, so the range is 0.
+    #[test]
+    fn both_zoom_limits_are_asked_for_before_they_are_read() {
+        const TRAIT: i32 = 0xfa1;
+        let mut e = Engine::new_untyped_for_test();
+        e.typed_apply_for_test(
+            &[
+                &crate::draw_f::DRAW_F,
+                &crate::dispatch::DISPATCH,
+                &crate::game_update::GAME_UPDATE,
+            ],
+            "",
+        );
+        let settings = e.mem.alloc(4 * 8);
+        let [min, max, from, to] = [0, 8, 16, 24].map(|at| settings + at);
+        for (setting, value) in [(min, 2.0f32), (max, 10.0), (from, 1.0), (to, 4.0)] {
+            e.mem.set_u32(setting + 4, value.to_bits());
+        }
+        let tile = e.mem.alloc(4);
+        e.register(0x00a0_12d0, |e, a| {
+            e.mem.set_u32(a[0], a[2]);
+            0u32.into_ret()
+        });
+        let zoom = |e: &mut Engine| {
+            let traits = [(TRAIT, from, to); 3];
+            let magnification = zoom_traits(e, tile, 5.0f32.to_bits(), (min, max), &traits);
+            assert_eq!(f32::from_bits(magnification), 5.0);
+            f32::from_bits(e.mem.u32(tile))
+        };
+        assert_eq!(zoom(&mut e), 2.125);
+        e.register(0x0040_3e20, |e, a| {
+            const SHARED: u32 = 0x0200_0000;
+            if !e.mem.is_mapped(SHARED) {
+                e.map(SHARED, 0x1000);
+            }
+            let value = e.mem.u32(a[0] + 4);
+            e.mem.set_u32(SHARED, value);
+            SHARED.into_ret()
+        });
+        assert_eq!(zoom(&mut e), f32::INFINITY);
+    }
+}

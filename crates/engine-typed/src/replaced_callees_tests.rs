@@ -210,3 +210,33 @@ fn a_replaced_exterior_data_getter_may_answer_null() {
     e.register(0x0054_45d0, |_, _| Ret::default());
     assert_eq!(e.call(0x0054_4c30, &args![cell_form]).u32(), 0);
 }
+
+/// A cell that its flags call exterior: a stand-in that calls it interior takes its data away.
+#[test]
+fn a_replaced_interior_test_is_reached() {
+    let mut e = engine(&[]);
+    let cell_form = e.mem.alloc(0x80);
+    e.mem.set_u32(cell_form + 0x24, 0);
+    e.mem.set_u32(cell_form + 0x48, 0x0ddd_0000);
+    let data = |e: &mut Engine| e.call(0x0054_45d0, &args![cell_form]).u32();
+    assert_eq!(data(&mut e), 0x0ddd_0000);
+    replace(&mut e, 0x0042_5fd0, 1);
+    assert_eq!(data(&mut e), 0);
+    assert_eq!(seen(&mut e), [cell_form]);
+}
+
+/// An actor last seen 100 before: the setting asks for more than 150, the stand-in for more than 50.
+/// It has no encounter zone, by a stand-in for `00567d20`.
+#[test]
+fn a_replaced_reset_time_is_reached() {
+    const RESET_TIME: u32 = 0x011c_a160;
+    let mut e = engine(&[RESET_TIME]);
+    e.mem.set_u32(RESET_TIME + 4, 150);
+    e.register(0x0056_7d20, |_, _| 0u32.into_ret());
+    let actor = e.mem.alloc(0x200);
+    e.mem.set_u32(actor + 0x120, 1000);
+    let again = |e: &mut Engine| e.call(0x0088_1c90, &args![actor, 1100u32]).u32() & 0xff;
+    assert_eq!(again(&mut e), 0);
+    e.register(0x0052_6100, |_, _| 50u32.into_ret());
+    assert_eq!(again(&mut e), 1);
+}
