@@ -21,6 +21,8 @@ use std::string::String;
 use std::sync::atomic::{AtomicU32, Ordering::*};
 use std::sync::{Mutex, PoisonError};
 
+const INVALID_PARAMETER: u32 = 87;
+const MOD_NOT_FOUND: u32 = 126;
 type Table = HashMap<&'static str, AbiFn>;
 /// The engine's Windows functions as they are.
 pub fn engine_functions() -> Table {
@@ -695,8 +697,11 @@ fn handler(name: &str) -> Option<HostFn> {
         },
         "GetModuleHandleExW" | "GetModuleHandleExA" => |e, c| {
             const FROM_ADDRESS: u32 = 4;
-            const MOD_NOT_FOUND: u32 = 126;
             let (f, n, to) = (c.arg(e, 0), c.arg(e, 1), c.arg(e, 2));
+            if to == 0 {
+                error(e, INVALID_PARAMETER);
+                return 0;
+            }
             let m = if n == 0 {
                 module(e, "")
             } else if f & FROM_ADDRESS != 0 {
@@ -737,7 +742,12 @@ fn handler(name: &str) -> Option<HostFn> {
         },
         "GetModuleFileNameA" | "GetModuleFileNameW" => |e, c| {
             let (m, to, room) = (c.arg(e, 0), c.arg(e, 1), c.arg(e, 2));
-            let t = match modules().find(|x| x.base == m) {
+            let module = modules().find(|x| x.base == m);
+            if module.is_none() && ![0, memory::IMAGE.start].contains(&m) {
+                error(e, MOD_NOT_FOUND);
+                return 0;
+            }
+            let t = match module {
                 Some(x86::Module {
                     file: Some(file), ..
                 }) => engine_core::exe::game_view(file),
@@ -800,7 +810,7 @@ fn handler(name: &str) -> Option<HostFn> {
         "WriteProcessMemory" => |e, c| {
             let (to, from, n, done) = (c.arg(e, 1), c.arg(e, 2), c.arg(e, 3), c.arg(e, 4));
             let copied = copy(e, from, to, n, done);
-            if copied != 0 {
+            if copied != 0 && n != 0 {
                 code_changed(e, to, n);
             }
             copied

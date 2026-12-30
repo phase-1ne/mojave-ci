@@ -1790,6 +1790,8 @@ fn an_address_names_its_module(e: &mut Engine) {
             assert_eq!(e.mem.u32(to), 0, "{at:08x}");
             assert_eq!(run(e, nt("GetLastError"), &[]), 126);
         }
+        assert_eq!(windows(e, name, &[FROM_ADDRESS, game, 0]), 0, "no answer");
+        assert_eq!(run(e, nt("GetLastError"), &[]), 87);
     }
 }
 
@@ -1810,6 +1812,10 @@ fn a_function_at_the_end_of_its_memory_is_called(e: &mut Engine) {
 fn a_long_name_is_cut(e: &mut Engine) {
     let to = x86::put(e, &[0; 1024]);
     for (name, unit) in [("GetModuleFileNameA", 1), ("GetModuleFileNameW", 2)] {
+        e.mem.write(to, &[b'#'; 1024]);
+        assert_eq!(windows(e, name, &[to, to, 500]), 0, "{name} of no module");
+        assert_eq!(run(e, nt("GetLastError"), &[]), 126);
+        assert_eq!(e.mem.bytes(to, 1024), [b'#'; 1024]);
         let full = windows(e, name, &[0, to, 500]);
         let text = e.mem.bytes(to, full * unit);
         let file: Vec<u8> = text.iter().copied().filter(|&b| b != 0).collect();
