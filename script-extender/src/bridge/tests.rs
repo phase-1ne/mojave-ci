@@ -12,9 +12,9 @@ use engine_core::exe::Import;
 use engine_core::{Engine, Ret};
 use std::collections::{BTreeSet, HashMap};
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicU32, Ordering::*};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::*};
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Where the import places of the engine's own Windows functions lie here.
 const IMPORTS: u32 = 0x00fd_f000;
@@ -356,7 +356,9 @@ fn the_mods_code_runs_on_several_threads_at_once() {
     an_address_names_its_module(e);
     a_function_at_the_end_of_its_memory_is_called(e);
     a_long_name_is_cut(e);
-    let files = catch_unwind(AssertUnwindSafe(|| a_dll_sees_the_files_of_this_run(e)));
+    let files = catch_unwind(AssertUnwindSafe(|| {
+        a_dll_sees_the_files_of_this_run(e, &imports)
+    }));
     assert!(numbers.is_ok() && files.is_ok(), "see above");
     a_leaf_taken_back_on_the_way_answers_whole(e);
     a_mapping_leaves_the_file_where_it_stands(e);
@@ -1878,12 +1880,87 @@ fn a_failed_file_call_says_why(e: &mut Engine, path: &dyn Fn(&str) -> String) {
         assert_eq!(call(e, "MoveFileEx", &[a, folder, 1]), (0, 5), "a folder");
         assert_eq!(call(e, "MoveFileEx", &[a, b, 1]), (1, 0));
         assert_eq!([a, b].map(|at| size(e, at)), [None, Some(1)]);
+        assert_eq!(call(e, "MoveFileEx", &[0, b, 1]), (0, 3), "no name");
+        // Two long names go no further than the stack memory they were given.
+        let long = name(e, &"long\\".repeat(200));
+        e.with_stack(16, |e, above| {
+            e.mem.write(above.addr(), &[b'#'; 16]);
+            assert_eq!(call(e, "MoveFileEx", &[long, long, 1]).0, 0);
+            assert_eq!(e.mem.bytes(above.addr(), 16), [b'#'; 16], "{end}");
+        });
+        assert_eq!(call(e, "MoveFileEx", &[b, 0, 4]), (1, 0), "away");
+        assert_eq!(size(e, b), None);
     }
+}
+
+/// Two names of files, the second one the file that is watched.
+const NAMES: u32 = 0x3b00_0800;
+/// How often the watcher looked for the file and how often it was not there; whether it is to go on.
+static LOOKED: AtomicU32 = AtomicU32::new(0);
+static MISSED: AtomicU32 = AtomicU32::new(0);
+static WATCHING: AtomicBool = AtomicBool::new(true);
+
+fn watcher(e: &mut Engine, _: &[u32]) -> Ret {
+    let (name, to) = (e.mem.u32(NAMES + 4), x86::put(e, &[0; 64]));
+    while WATCHING.load(SeqCst) {
+        let there = windows(e, "GetFileAttributesExA", &[name, 0, to]);
+        MISSED.fetch_add(1 - there, SeqCst);
+        LOOKED.fetch_add(1, SeqCst);
+    }
+    Ret::default()
+}
+
+/// Replaces the file 500 times, and on until the watcher has looked 500 times meanwhile.
+fn mover(e: &mut Engine, _: &[u32]) -> Ret {
+    let [new, old] = [NAMES, NAMES + 4].map(|at| e.mem.u32(at));
+    let start = Instant::now();
+    let mut moves = 0;
+    while moves < 500 || LOOKED.load(SeqCst) < 500 {
+        assert!(start.elapsed() < Duration::from_secs(60), "nobody looks");
+        make_file(e, new);
+        assert_eq!(windows(e, "MoveFileExA", &[new, old, 1]), 1);
+        // Only a move that a watcher can see counts.
+        moves += u32::from(LOOKED.load(SeqCst) > 0);
+    }
+    WATCHING.store(false, SeqCst);
+    Ret::default()
+}
+
+fn make_file(e: &mut Engine, name: u32) {
+    let file = windows(e, "CreateFileA", &[name, 0x4000_0000, 0, 0, 2, 0x80, 0]);
+    windows(e, "CloseHandle", &[file]);
+}
+
+/// Another thread always finds the file that `MoveFileEx` replaces: the old one or the new one.
+fn a_replaced_file_is_never_missing(
+    e: &mut Engine,
+    imports: &[Import],
+    path: &dyn Fn(&str) -> String,
+) {
+    let import = |name: &str| imports.iter().find(|i| i.name == name).unwrap().slot;
+    let [new, old] = ["new", "old"].map(|n| x86::put(e, &[path(n).as_bytes(), &[0]].concat()));
+    make_file(e, old);
+    let start = 0x3b00_0000;
+    e.mem.map(start, 0x1000);
+    e.mem.set_u32(NAMES, new);
+    e.mem.set_u32(NAMES + 4, old);
+    e.register(start, watcher);
+    e.register(start + 0x10, mover);
+    // This thread holds the engine's lock until it waits, so two others do the work.
+    let handles = NAMES + 8;
+    for n in 0..2 {
+        let words = [0, 0, start + 0x10 * n, 0, 0, 0];
+        let made = e.call(import("CreateThread"), &words).eax;
+        e.mem.set_u32(handles + 4 * n, made);
+    }
+    let wait = import("WaitForMultipleObjects");
+    let ended = e.call(wait, &[2, handles, 1, 100_000]).eax;
+    assert_eq!((ended, MISSED.load(SeqCst)), (0, 0));
 }
 
 /// What the game or a DLL writes in a run stays in the engine's memory: whoever asks for it by its
 /// name must hear of that, not of what lies on the disk. itr-nvse asks for a save's size so.
-fn a_dll_sees_the_files_of_this_run(e: &mut Engine) {
+fn a_dll_sees_the_files_of_this_run(e: &mut Engine, imports: &[Import]) {
     let dir = std::env::temp_dir().join(format!("se-written-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("old.fos"), b"0123456789").unwrap();
@@ -1949,6 +2026,7 @@ fn a_dll_sees_the_files_of_this_run(e: &mut Engine) {
     assert_eq!(windows(e, "GetFileAttributesExA", &[gone, 0, to]), 0);
 
     a_failed_file_call_says_why(e, &path);
+    a_replaced_file_is_never_missing(e, imports, &path);
 
     // A settings file: its sections and their lines, as they were written.
     std::fs::write(dir.join("set.ini"), b"[Old]\r\na=1\r\n").unwrap();

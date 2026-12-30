@@ -231,7 +231,7 @@ fn with_a(
         .iter()
         .map(|&i| {
             if w[i] == 0 {
-                vec![0; 520]
+                vec![]
             } else {
                 let mut b: Vec<u8> = wide(e, w[i])
                     .chars()
@@ -242,7 +242,8 @@ fn with_a(
             }
         })
         .collect();
-    e.with_stack(1100, |e, p| {
+    let room: usize = t.iter().map(Vec::len).sum();
+    e.with_stack((room as u32).next_multiple_of(4).max(4), |e, p| {
         let mut q = p.addr();
         for (k, &i) in at.iter().enumerate() {
             if w[i] != 0 {
@@ -571,10 +572,16 @@ fn copy(e: &mut Engine, from: u32, to: u32, n: u32, done: u32) -> u32 {
 }
 
 /// `MoveFileEx(from, to, flags)`. Without a new name the file goes at once, not when Windows starts
-/// again.
+/// again. No other thread sees the target gone in between.
 fn move_file(e: &mut Engine, w: &[u32]) -> u32 {
     const REPLACE_EXISTING: u32 = 1;
+    const PATH_NOT_FOUND: u32 = 3;
     const ALREADY_EXISTS: u32 = 183;
+    if w[0] == 0 {
+        error(e, PATH_NOT_FOUND);
+        return 0;
+    }
+    let _guard = engine_core::real_threads::kernel_guard(e);
     if w[1] == 0 {
         return eng(e, "DeleteFileA", &w[..1]);
     }
