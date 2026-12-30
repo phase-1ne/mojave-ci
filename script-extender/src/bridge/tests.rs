@@ -12,9 +12,9 @@ use engine_core::exe::Import;
 use engine_core::{Engine, Ret};
 use std::collections::{BTreeSet, HashMap};
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicU32, Ordering::*};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::*};
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Where the import places of the engine's own Windows functions lie here.
 const IMPORTS: u32 = 0x00fd_f000;
@@ -106,10 +106,16 @@ fn made_code() -> Vec<u8> {
 fn engine(mut code: Vec<u8>) -> (Engine, Vec<Import>, &'static x86::Module) {
     let mut e = Engine::new();
     let mut table = engine_core::units::platform::imports();
-    // This one lies where it does in the game.
-    let input = table.iter().position(|i| i.1 == "DirectInput8Create");
-    let place = (x86::DIRECT_INPUT_PLACE - IMPORTS) / 4;
-    table.swap(input.expect("the engine's DirectInput"), place as usize);
+    // These lie where they do in the game.
+    for (name, place) in [
+        ("DirectInput8Create", x86::DIRECT_INPUT_PLACE),
+        ("GetLastError", 0x00fd_f094),
+        ("SetLastError", 0x00fd_f1dc),
+    ] {
+        let at = table.iter().position(|i| i.1 == name);
+        let place = (place - IMPORTS) / 4;
+        table.swap(at.expect("the engine's function"), place as usize);
+    }
     let imports: Vec<Import> = table
         .into_iter()
         .enumerate()
@@ -347,7 +353,12 @@ fn the_mods_code_runs_on_several_threads_at_once() {
     a_thread_ends_itself(e, &imports);
     // Both are tried before one of them ends the test.
     let numbers = catch_unwind(AssertUnwindSafe(|| numbers_reach_the_x86_code(e)));
-    let files = catch_unwind(AssertUnwindSafe(|| a_dll_sees_the_files_of_this_run(e)));
+    an_address_names_its_module(e);
+    a_function_at_the_end_of_its_memory_is_called(e);
+    a_long_name_is_cut(e);
+    let files = catch_unwind(AssertUnwindSafe(|| {
+        a_dll_sees_the_files_of_this_run(e, &imports)
+    }));
     assert!(numbers.is_ok() && files.is_ok(), "see above");
     a_leaf_taken_back_on_the_way_answers_whole(e);
     a_mapping_leaves_the_file_where_it_stands(e);
@@ -1752,9 +1763,210 @@ fn a_leaf_taken_back_on_the_way_answers_whole(e: &mut Engine) {
     }
 }
 
+/// `GetModuleHandleEx` tells the module that an address lies in, and fails for memory of no module.
+fn an_address_names_its_module(e: &mut Engine) {
+    const FROM_ADDRESS: u32 = 4;
+    let to = x86::put(e, &[0; 4]);
+    let game = x86::TEXT.start;
+    let helper = x86::module_at(nt("GetACP")).expect("the helper DLL").base;
+    // One of the engine's: no DLL's code, but Windows' for the DLLs.
+    let answered = win::resolve(e, "kernel32.dll", "GetModuleHandleExA");
+    let (data, start_menu) = (x86::TEXT.end + 0x1000, 0x011d_aac0);
+    for name in ["GetModuleHandleExA", "GetModuleHandleExW"] {
+        for (at, base) in [
+            (nt("GetACP"), helper),
+            (answered, helper),
+            (game + 0x1234, game),
+            (data, game),
+            (start_menu, game),
+            (0, game),
+        ] {
+            assert_eq!(windows(e, name, &[FROM_ADDRESS, at, to]), 1, "{at:08x}");
+            assert_eq!(e.mem.u32(to), base, "{at:08x}");
+        }
+        for at in [1, to] {
+            win::error(e, 7);
+            assert_eq!(windows(e, name, &[FROM_ADDRESS, at, to]), 0, "{at:08x}");
+            assert_eq!(e.mem.u32(to), 0, "{at:08x}");
+            assert_eq!(run(e, nt("GetLastError"), &[]), 126);
+        }
+        assert_eq!(windows(e, name, &[FROM_ADDRESS, game, 0]), 0, "no answer");
+        assert_eq!(run(e, nt("GetLastError"), &[]), 87);
+    }
+}
+
+/// A plugin's function may end right before memory that is not there. Before the game's code, which
+/// is not the engine's memory either, lies what a search for memory was given.
+fn a_function_at_the_end_of_its_memory_is_called(e: &mut Engine) {
+    let end = x86::TEXT.start;
+    assert!(e.mem.is_mapped(end - 1) && !e.mem.is_mapped(end));
+    // `mov eax, [esp+4]; ret`
+    let code = [0x8b, 0x44, 0x24, 4, 0xc3];
+    let at = end - code.len() as u32;
+    e.mem.write(at, &code);
+    x86::register(e, at, x86::entry_any);
+    assert_eq!(e.call(at, &[7]).eax, 7);
+}
+
+/// `GetModuleFileName` gives as much of a name as there is room for, and says that it is cut.
+fn a_long_name_is_cut(e: &mut Engine) {
+    let to = x86::put(e, &[0; 1024]);
+    for (name, unit) in [("GetModuleFileNameA", 1), ("GetModuleFileNameW", 2)] {
+        e.mem.write(to, &[b'#'; 1024]);
+        assert_eq!(windows(e, name, &[to, to, 500]), 0, "{name} of no module");
+        assert_eq!(run(e, nt("GetLastError"), &[]), 126);
+        assert_eq!(e.mem.bytes(to, 1024), [b'#'; 1024]);
+        let full = windows(e, name, &[0, to, 500]);
+        let text = e.mem.bytes(to, full * unit);
+        let file: Vec<u8> = text.iter().copied().filter(|&b| b != 0).collect();
+        assert!(file.ends_with(b"\\FalloutNV.exe"), "{name}");
+        for room in [full + 1, full, 5, 1, 0] {
+            e.mem.write(to, &[b'#'; 1024]);
+            win::error(e, 7);
+            let n = windows(e, name, &[0, to, room]);
+            let cut = room <= full;
+            assert_eq!(n, if cut { room } else { full }, "{name} {room} of {full}");
+            let error = run(e, nt("GetLastError"), &[]);
+            assert_eq!(error, if cut { 122 } else { 7 }, "{name} {room} of {full}");
+            let mut want = text[..(room.max(1) - 1) as usize * unit as usize].to_vec();
+            want.resize((room * unit) as usize, 0);
+            want.resize(1024, b'#');
+            assert_eq!(e.mem.bytes(to, 1024), want, "{name} {room} of {full}");
+        }
+    }
+}
+
+/// The error that a file or folder call leaves is there for the DLL, whichever way the engine is
+/// called, and `MoveFileEx` leaves alone what it may not replace.
+fn a_failed_file_call_says_why(e: &mut Engine, path: &dyn Fn(&str) -> String) {
+    let last = |e: &mut Engine| run(e, nt("GetLastError"), &[]);
+    // One for the game and the DLLs.
+    let set = x86::import("SetLastError");
+    e.call(set, &[5]);
+    assert_eq!(last(e), 5, "the game's, to a DLL");
+    run(e, nt("SetLastError"), &[6]);
+    assert_eq!(e.call(x86::import("GetLastError"), &[]).eax, 6, "a DLL's");
+
+    let (not_found, exists) = (2, 183);
+    for wide in [false, true] {
+        let end = if wide { "W" } else { "A" };
+        let name = |e: &mut Engine, name: &str| {
+            let t = path(&format!("{end}-{name}"));
+            let unit = |b: u8| if wide { vec![b, 0] } else { vec![b] };
+            x86::put(e, &t.bytes().chain([0]).flat_map(unit).collect::<Vec<u8>>())
+        };
+        let call = |e: &mut Engine, what: &str, words: &[u32]| {
+            win::error(e, 7);
+            let done = windows(e, &format!("{what}{end}"), words);
+            (done, if done == 0 { last(e) } else { 0 })
+        };
+        // The number of bytes; none where there is no such file.
+        let size = |e: &mut Engine, at: u32| {
+            let to = x86::put(e, &[0; 64]);
+            let (there, _) = call(e, "GetFileAttributesEx", &[at, 0, to]);
+            (there != 0).then(|| e.mem.u32(to + 32))
+        };
+        let make = |e: &mut Engine, at: u32, n: u32| {
+            let (file, _) = call(e, "CreateFile", &[at, 0x4000_0000, 0, 0, 2, 0x80, 0]);
+            let (from, got) = (x86::put(e, &[1; 64]), x86::put(e, &[0; 4]));
+            assert_eq!(windows(e, "WriteFile", &[file, from, n, got, 0]), 1);
+            windows(e, "CloseHandle", &[file]);
+        };
+        let [folder, gone, a, b] = ["dir", "gone", "a", "b"].map(|n| name(e, n));
+        assert_eq!(call(e, "CreateDirectory", &[folder, 0]), (1, 0));
+        assert_eq!(call(e, "CreateDirectory", &[folder, 0]), (0, exists));
+        assert_eq!(call(e, "DeleteFile", &[gone]), (0, not_found));
+
+        make(e, a, 1);
+        make(e, b, 2);
+        assert_eq!(call(e, "MoveFileEx", &[gone, b, 1]), (0, not_found));
+        assert_eq!(call(e, "MoveFileEx", &[a, b, 0]), (0, exists));
+        assert_eq!(call(e, "MoveFileEx", &[b, b, 1]), (1, 0), "to itself");
+        assert_eq!([a, b].map(|at| size(e, at)), [Some(1), Some(2)]);
+        assert_eq!(call(e, "MoveFileEx", &[a, folder, 1]), (0, 5), "a folder");
+        assert_eq!(call(e, "MoveFileEx", &[a, b, 1]), (1, 0));
+        assert_eq!([a, b].map(|at| size(e, at)), [None, Some(1)]);
+        assert_eq!(call(e, "MoveFileEx", &[0, b, 1]), (0, 3), "no name");
+        // Two long names go no further than the stack memory they were given.
+        let long = name(e, &"long\\".repeat(200));
+        e.with_stack(16, |e, above| {
+            e.mem.write(above.addr(), &[b'#'; 16]);
+            assert_eq!(call(e, "MoveFileEx", &[long, long, 1]).0, 0);
+            assert_eq!(e.mem.bytes(above.addr(), 16), [b'#'; 16], "{end}");
+        });
+        assert_eq!(call(e, "MoveFileEx", &[b, 0, 4]), (1, 0), "away");
+        assert_eq!(size(e, b), None);
+    }
+}
+
+/// Two names of files, the second one the file that is watched.
+const NAMES: u32 = 0x3b00_0800;
+/// How often the watcher looked for the file and how often it was not there; whether it is to go on.
+static LOOKED: AtomicU32 = AtomicU32::new(0);
+static MISSED: AtomicU32 = AtomicU32::new(0);
+static WATCHING: AtomicBool = AtomicBool::new(true);
+
+fn watcher(e: &mut Engine, _: &[u32]) -> Ret {
+    let (name, to) = (e.mem.u32(NAMES + 4), x86::put(e, &[0; 64]));
+    while WATCHING.load(SeqCst) {
+        let there = windows(e, "GetFileAttributesExA", &[name, 0, to]);
+        MISSED.fetch_add(1 - there, SeqCst);
+        LOOKED.fetch_add(1, SeqCst);
+    }
+    Ret::default()
+}
+
+/// Replaces the file 500 times, and on until the watcher has looked 500 times meanwhile.
+fn mover(e: &mut Engine, _: &[u32]) -> Ret {
+    let [new, old] = [NAMES, NAMES + 4].map(|at| e.mem.u32(at));
+    let start = Instant::now();
+    let mut moves = 0;
+    while moves < 500 || LOOKED.load(SeqCst) < 500 {
+        assert!(start.elapsed() < Duration::from_secs(60), "nobody looks");
+        make_file(e, new);
+        assert_eq!(windows(e, "MoveFileExA", &[new, old, 1]), 1);
+        // Only a move that a watcher can see counts.
+        moves += u32::from(LOOKED.load(SeqCst) > 0);
+    }
+    WATCHING.store(false, SeqCst);
+    Ret::default()
+}
+
+fn make_file(e: &mut Engine, name: u32) {
+    let file = windows(e, "CreateFileA", &[name, 0x4000_0000, 0, 0, 2, 0x80, 0]);
+    windows(e, "CloseHandle", &[file]);
+}
+
+/// Another thread always finds the file that `MoveFileEx` replaces: the old one or the new one.
+fn a_replaced_file_is_never_missing(
+    e: &mut Engine,
+    imports: &[Import],
+    path: &dyn Fn(&str) -> String,
+) {
+    let import = |name: &str| imports.iter().find(|i| i.name == name).unwrap().slot;
+    let [new, old] = ["new", "old"].map(|n| x86::put(e, &[path(n).as_bytes(), &[0]].concat()));
+    make_file(e, old);
+    let start = 0x3b00_0000;
+    e.mem.map(start, 0x1000);
+    e.mem.set_u32(NAMES, new);
+    e.mem.set_u32(NAMES + 4, old);
+    e.register(start, watcher);
+    e.register(start + 0x10, mover);
+    // This thread holds the engine's lock until it waits, so two others do the work.
+    let handles = NAMES + 8;
+    for n in 0..2 {
+        let words = [0, 0, start + 0x10 * n, 0, 0, 0];
+        let made = e.call(import("CreateThread"), &words).eax;
+        e.mem.set_u32(handles + 4 * n, made);
+    }
+    let wait = import("WaitForMultipleObjects");
+    let ended = e.call(wait, &[2, handles, 1, 100_000]).eax;
+    assert_eq!((ended, MISSED.load(SeqCst)), (0, 0));
+}
+
 /// What the game or a DLL writes in a run stays in the engine's memory: whoever asks for it by its
 /// name must hear of that, not of what lies on the disk. itr-nvse asks for a save's size so.
-fn a_dll_sees_the_files_of_this_run(e: &mut Engine) {
+fn a_dll_sees_the_files_of_this_run(e: &mut Engine, imports: &[Import]) {
     let dir = std::env::temp_dir().join(format!("se-written-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("old.fos"), b"0123456789").unwrap();
@@ -1819,6 +2031,9 @@ fn a_dll_sees_the_files_of_this_run(e: &mut Engine) {
     assert_eq!(windows(e, "DeleteFileA", &[gone]), 1);
     assert_eq!(windows(e, "GetFileAttributesExA", &[gone, 0, to]), 0);
 
+    a_failed_file_call_says_why(e, &path);
+    a_replaced_file_is_never_missing(e, imports, &path);
+
     // A settings file: its sections and their lines, as they were written.
     std::fs::write(dir.join("set.ini"), b"[Old]\r\na=1\r\n").unwrap();
     let ini = put(e, &path("set.ini"));
@@ -1834,6 +2049,22 @@ fn a_dll_sees_the_files_of_this_run(e: &mut Engine) {
     let lines = e.mem.bytes(to, n);
     if lines != b"b=2\0" {
         wrong.push(format!("lines {:?}", String::from_utf8_lossy(&lines)));
+    }
+    // Without room for all of it: what fits before two ends, and never more than the room.
+    let lists: [(u32, u32, &[u8]); 6] = [
+        (9, 8, b"Old\0New\0\0#"),
+        (8, 6, b"Old\0Ne\0\0##"),
+        (3, 1, b"O\0\0#######"),
+        (2, 0, b"\0\0########"),
+        (1, 0, b"\0#########"),
+        (0, 0, b"##########"),
+    ];
+    for (room, n, want) in lists {
+        e.mem.write(to, &[b'#'; 10]);
+        let got = windows(e, "GetPrivateProfileSectionNamesA", &[to, room, ini]);
+        if (got, &*e.mem.bytes(to, 10)) != (n, want) {
+            wrong.push(format!("sections in {room}: {got} of {n}"));
+        }
     }
     let _ = std::fs::remove_dir_all(&dir);
     assert!(wrong.is_empty(), "wrong files:\n{}", wrong.join("\n"));
