@@ -6661,9 +6661,14 @@ fn zoom_traits(
     let magnification = x87_store32(clamped);
     let low = setting_float(e, min_setting);
     let above_low = x87_sub(x87_load32(magnification), x87_m32(low));
-    let high = setting_float(e, max_setting);
-    let low = setting_float(e, min_setting);
-    let span = x87_sub(x87_load32(high), x87_m32(low));
+    // Both calls come before either value is read.
+    let high = e
+        .call(OBJECT_VALUE_ADDRESS_00403E20, &args![max_setting])
+        .u32();
+    let low = e
+        .call(OBJECT_VALUE_ADDRESS_00403E20, &args![min_setting])
+        .u32();
+    let span = x87_sub(x87_load32(e.mem.u32(high)), x87_m32(e.mem.u32(low)));
     let fraction = x87_store32(x87_div(above_low, span));
     for &(id, from, to) in traits {
         let start = x87_load32(setting_float(e, from));

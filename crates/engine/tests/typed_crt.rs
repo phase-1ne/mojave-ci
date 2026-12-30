@@ -3936,6 +3936,7 @@ fn a_replaced_partial_remainder_body_is_reached() {
             assert_eq!(left.regs.0[1], X87Ext::load64(7.0));
             assert_eq!(left.status, 0x4000);
         }
+        engine_core::units::crt::set_x87_control_word(&mut e, 0x027f);
     }
 }
 

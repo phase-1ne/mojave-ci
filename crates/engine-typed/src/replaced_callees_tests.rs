@@ -226,7 +226,8 @@ fn a_replaced_interior_test_is_reached() {
 }
 
 /// An actor last seen 100 before: the setting asks for more than 150, the stand-in for more than 50.
-/// It has no encounter zone, by a stand-in for `00567d20`.
+/// It has no encounter zone, by a stand-in for `00567d20`. The call in the actor's frame
+/// (`00886360`) is checked by the comparison with the translation (`typed_ai_actor_frame`).
 #[test]
 fn a_replaced_reset_time_is_reached() {
     const RESET_TIME: u32 = 0x011c_a160;
