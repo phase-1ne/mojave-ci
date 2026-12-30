@@ -3915,8 +3915,16 @@ fn a_replaced_partial_remainder_body_is_reached() {
     let normal = X87Ext::load64(2.0);
     let denormal = X87Ext::from_parts(0, 1);
     let zero = X87Ext::load64(0.0);
-    for (divisor, edx) in [(normal, Some(0)), (denormal, Some(3)), (zero, None)] {
-        let regs = fdiv::Registers(vec![divisor, X87Ext::load64(9.0)]);
+    let nine = X87Ext::load64(9.0);
+    // 00ed6d5a: above this exponent only the divisor is scaled.
+    let huge = X87Ext::from_parts(0x7fbf, 1 << 63);
+    for (dividend, divisor, edx) in [
+        (nine, normal, Some(0)),
+        (nine, denormal, Some(3)),
+        (nine, zero, None),
+        (huge, denormal, Some(2)),
+    ] {
+        let regs = fdiv::Registers(vec![divisor, dividend]);
         let left = fdiv::fprem_adjusted(&mut e, fdiv::Stack(regs));
         let calls = std::mem::take(&mut *calls.borrow_mut());
         assert_eq!(
