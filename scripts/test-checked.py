@@ -124,7 +124,7 @@ class Record(unittest.TestCase):
         self.assertIn(f"[{len(functions):,} functions]", text)
         self.assertIn(f"[{len(files):,} files]", text)
         typed = sum(row[0].startswith("crates/engine-typed/") for row in files)
-        self.assertIn(f"the {typed:,} files of `crates/engine-typed`", text)
+        self.assertIn(f"among them {typed:,} files of `crates/engine-typed`", text)
         pure = checked.rows(ROOT / "research/original-check/functions.tsv")
         inputs = sum(int(row[1]) for row in pure)
         self.assertIn(f"| {len(pure):,} functions, {inputs:,} inputs |", text)

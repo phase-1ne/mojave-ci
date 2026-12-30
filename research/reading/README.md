@@ -10,13 +10,13 @@ python3 -I research/reading/checked.py --new < addresses.txt
 The first form says for each function what it was compared with. The second
 prints only the functions that nobody has compared with the original, so a new
 pass starts from those. It also leaves out functions whose file has changed
-since they were compared. The summary counts them. In the plan, say what was checked before, against what,
-and what the new pass adds.
+since they were compared. The summary counts them. In the plan, say what was
+checked before, against what, and what the new pass adds.
 
 | Pass | Covers | Compared with | Result |
 | --- | --- | --- | --- |
 | [Pure functions](../original-check/functions.tsv), before every engine change lands | 5,637 functions, 241,792 inputs | The original, run on the same inputs | The differences are in [pure-default.tsv](../original-check/pure-default.tsv) |
-| Reading, 26 to 28 December 2026 | [4,303 files](read-at-6bc608f93.tsv) at `6bc608f93`, among them the 3,654 files of `crates/engine-typed` except `wrapped.rs` | **Our own translation**, not the original. The files outside that crate, with 40 hand-written functions, were only read | Part of the repairs is on `main` |
+| Reading, 26 to 28 December 2026 | [4,303 files](read-at-6bc608f93.tsv) at `6bc608f93`, among them 3,654 files of `crates/engine-typed` (every file with hand-written functions in that crate except `wrapped.rs`) | **Our own translation**, not the original. The files outside that crate, with 40 hand-written functions, were only read | Part of the repairs is on `main` |
 | Reading, 30 December 2026 | [4,987 functions](functions-2026-12-30.tsv) at `5657ecb22` that [exe-worlds](../exe-worlds/README.md) couldn't judge or found different ([#180](https://github.com/phase-1ne/mojave-ci/pull/180) lists them) | **The original's instructions**, both the translation and the hand-written version | 4,466 match, 425 differ on purpose, 72 differ, 24 were reported and not confirmed |
 | [Batches for the community](../function-checks/README.md), open | [Its list of functions](../function-checks/functions.tsv) | To be compared with the original's instructions | In each batch's issue. `--new` doesn't leave these out |
 
