@@ -13,7 +13,7 @@ use super::layout::{
 };
 use super::store::{
     alloc, clear_word, first_word, free, holder_set, local_word, map_get, map_store,
-    pointer_from_holder, store, store_for, swap_link, tag,
+    pointer_from_holder, store, store_for, swap_link, tag, with_locals,
 };
 use super::{
     field_ptr, holder, node, FAMILY, SCOPE_BEGIN, SCOPE_CONTEXT, SCOPE_END, SCOPE_MODE, SOURCE_FILE,
@@ -48,9 +48,13 @@ fn publish(e: &Engine, s: Store, slot: Ptr<NodeSlot>, node: Ptr<HashListNode>) {
     s.store_seq(e, field_ptr(slot, NodeSlot::node).addr(), node.addr());
 }
 
-/// `N` words of a block, one for each local the game asks `00559450` for in the function.
+/// `N` words of a block, one for each local the game asks `00559450` for in the function; all null
+/// without a block ([`with_locals`]).
 #[inline(always)]
 fn locals<const N: usize>(block: Ptr) -> [Ptr; N] {
+    if block.is_null() {
+        return [block; N];
+    }
     std::array::from_fn(|i| Ptr::new(block.addr() + 4 * i as u32))
 }
 
@@ -144,7 +148,7 @@ fn first_node(
     take: impl Fn(&mut Engine, Ptr<HashListNode>),
 ) -> bool {
     let s = store(e);
-    let found = e.with_stack(4, |e, local| loop {
+    let found = with_locals(e, s, 4, |e, local| loop {
         // A stable head: the one published is the one still there.
         loop {
             let map = s.get(e, this, MapInterface::map);
@@ -245,7 +249,7 @@ fn search_with<const RETIRE: u32>(
     let map = s.get(e, this, MapInterface::map);
     let buckets = map_get(e, s, map, LockFreeMap::pBuckets);
     let head_link = LockFreeMap::bucket(buckets, bucket);
-    e.with_stack(12, |e, block| {
+    with_locals(e, s, 12, |e, block| {
         let [first, current_copy, next_copy] = locals(block);
         'start: loop {
             s.set(e, this, MapInterface::previous, head_link);
@@ -496,7 +500,7 @@ fn remove_from_bucket_with<const RETIRE: u32>(
     key: u32,
 ) -> bool {
     let s = store(e);
-    let removed = e.with_stack(12, |e, block| {
+    let removed = with_locals(e, s, 12, |e, block| {
         let [next_copy, marked_copy, current_copy] = locals(block);
         loop {
             let hit: u32 = search_by::<RETIRE>(e, this, bucket, key);
@@ -561,7 +565,7 @@ pub fn find_value(e: &mut Engine, this: Ptr<MapInterface>, bucket: u32, value: P
     let map = s.get(e, this, MapInterface::map);
     let buckets = map_get(e, s, map, LockFreeMap::pBuckets);
     let head_link = LockFreeMap::bucket(buckets, bucket);
-    e.with_stack(12, |e, block| {
+    with_locals(e, s, 12, |e, block| {
         let [first, current_copy, next_copy] = locals(block);
         'start: loop {
             s.set(e, this, MapInterface::previous, head_link);
@@ -792,7 +796,7 @@ pub fn remove_value_in_bucket(
     value: Ptr<u32>,
 ) -> bool {
     let s = store(e);
-    let removed = e.with_stack(12, |e, block| {
+    let removed = with_locals(e, s, 12, |e, block| {
         let [next_copy, marked_copy, current_copy] = locals(block);
         loop {
             if !typed_call!(FAMILY, 0x0044_e820, find_value(e, this, bucket, value)) {
@@ -1373,7 +1377,7 @@ pub fn remove_counted_value_in_bucket(
     wanted: Ptr<Holder>,
 ) -> bool {
     let s = store(e);
-    let removed = e.with_stack(12, |e, block| {
+    let removed = with_locals(e, s, 12, |e, block| {
         let [next_copy, marked_copy, current_copy] = locals(block);
         loop {
             if !typed_call!(

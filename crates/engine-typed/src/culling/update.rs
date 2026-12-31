@@ -10,8 +10,8 @@ use super::{bound, copy_float, radius_not_zero, FAMILY, NULL_BOUND, POINT_ZERO};
 use crate::dispatch;
 use engine_core::ptr::{Field, Ptr};
 use engine_core::x87::{
-    x87_add, x87_dot3_store32, x87_load32, x87_m32, x87_mul, x87_mul_store32, x87_quiet,
-    x87_store32,
+    control_word, x87_add, x87_dot3_store32, x87_load32, x87_m32, x87_mul, x87_mul_store32,
+    x87_mul_store32_under, x87_quiet, x87_store32,
 };
 use engine_core::{args, typed_call, Engine};
 
@@ -111,10 +111,11 @@ fn row_dot(
 fn scale_and_translate(e: &Engine, transform: Ptr<NiTransform>, rows: [f32; 3]) -> [f32; 3] {
     // The scale passes through a float slot before the multiplies. Only z loads scale first.
     let scale = x87_quiet(e.get(transform, NiTransform::m_fScale)).to_bits();
+    let word = control_word();
     let scaled = [
-        x87_mul_store32(rows[0].to_bits(), scale),
-        x87_mul_store32(rows[1].to_bits(), scale),
-        x87_mul_store32(scale, rows[2].to_bits()),
+        x87_mul_store32_under(word, rows[0].to_bits(), scale),
+        x87_mul_store32_under(word, rows[1].to_bits(), scale),
+        x87_mul_store32_under(word, scale, rows[2].to_bits()),
     ];
     let translate = transform.at(NiTransform::m_Translate);
     let add = |field, product| {

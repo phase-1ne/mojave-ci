@@ -20,7 +20,10 @@ use crate::culling::layout::{NiMatrix3, NiPoint3, NiTransform};
 use crate::draw::{capture, packet};
 use crate::native::{Main24, Real};
 use engine_core::ptr::Ptr;
-use engine_core::x87::{x87_mul_store32, x87_quiet, x87_quiet_bits};
+use engine_core::x87::{
+    control_word, x87_dot3_plain, x87_mul_store32_under, x87_quiet, x87_quiet_bits,
+    x87_sub_store32_under,
+};
 use engine_core::{args, typed_call, Engine};
 
 /// The thread block's word with the thread's index (`+0x2bc`).
@@ -551,21 +554,22 @@ pub fn make_matrix(
 ) -> u32 {
     // Both factors pass through FLD. Quiet the scale before using it as the second operand.
     let scale = x87_quiet_bits(scale.to_bits());
+    let word = control_word();
     let r = |e: &Engine, i: u32| e.global::<u32>(elem_addr(rotation, NiMatrix3::m_pEntry, i, 4));
     let put = |e: &mut Engine, i: u32, value: f32| e.set_global(out.wrapping_add(i * 4), value);
     // Columns of the rotation become rows: out[0..3] = r0 r3 r6, out[4..7] = r1 r4 r7, out[8..11] =
     // r2 r5 r8, each times the scale.
     for (row, first) in (0u32..).zip([0u32, 1, 2]) {
         for column in 0..3u32 {
-            let bits = x87_mul_store32(r(e, first + 3 * column), scale);
+            let bits = x87_mul_store32_under(word, r(e, first + 3 * column), scale);
             put(e, 4 * row + column, f32::from_bits(bits));
         }
         put(e, 4 * row + 3, 0.0);
     }
     for (i, field) in (0u32..).zip([NiPoint3::x, NiPoint3::y, NiPoint3::z]) {
-        let origin = Main24::operand(capture::own_at::<u32>(e, ORIGIN.wrapping_add(4 * i)));
-        let v = Main24::load(e.get(point, field).to_bits()) - origin;
-        put(e, 12 + i, f32::from_bits(v.store()));
+        let origin = capture::own_at::<u32>(e, ORIGIN.wrapping_add(4 * i));
+        let bits = x87_sub_store32_under(word, e.get(point, field).to_bits(), origin);
+        put(e, 12 + i, f32::from_bits(bits));
     }
     put(e, 15, 1.0);
     out
@@ -614,49 +618,55 @@ pub fn set_world_transform(
     model_directions(e, this, transform);
 }
 
+/// The two directions through the scaled rotation. Each sum takes the plain path where that is
+/// exact, whatever the order of its operands, and the x87 model in the exe's order elsewhere.
 fn model_directions(e: &mut Engine, this: Ptr<NiDX9Renderer>, transform: Ptr<NiTransform>) {
     type R = NiDX9Renderer;
     let t = transform.addr();
     let s = x87_quiet_bits(e.get(transform, NiTransform::m_fScale).to_bits());
+    let word = control_word();
     // Only the last rotation entry is a memory operand of FMUL (00e6fc59).
-    let mut a = [Main24::ZERO; 9];
-    for (i, value) in (0u32..).zip(a.iter_mut()) {
-        let r = e.global::<u32>(t.wrapping_add(i * 4));
-        let product = if i == 8 {
-            x87_mul_store32(s, r)
-        } else {
-            x87_mul_store32(r, s)
-        };
-        *value = Main24::load(product);
-    }
-    let v = |e: &Engine, i: u32| {
-        Main24::load(capture::own_at::<u32>(
-            e,
-            elem_addr(this, R::kDirectionA, i, 4),
-        ))
+    let a: [u32; 9] = std::array::from_fn(|i| {
+        let r = e.global::<u32>(t.wrapping_add(i as u32 * 4));
+        let (loaded, operand) = if i == 8 { (s, r) } else { (r, s) };
+        x87_mul_store32_under(word, loaded, operand)
+    });
+    let column = |i: usize| [a[i], a[i + 3], a[i + 6]];
+    let direction = |e: &Engine, field| -> [u32; 3] {
+        std::array::from_fn(|i| capture::own_at::<u32>(e, elem_addr(this, field, i as u32, 4)))
     };
-    let w = |e: &Engine, i: u32| {
-        Main24::load(capture::own_at::<u32>(
-            e,
-            elem_addr(this, R::kDirectionB, i, 4),
-        ))
-    };
-    let out0 = v(e, 2) * a[6] + (v(e, 1) * a[3] + v(e, 0) * a[0]);
-    let out1 = (v(e, 1) * a[4] + v(e, 0) * a[1]) + v(e, 2) * a[7];
-    let out2 = (v(e, 0) * a[2] + v(e, 1) * a[5]) + v(e, 2) * a[8];
-    for (i, value) in (0u32..).zip([out0, out1, out2]) {
-        capture::set_own_at(e, elem_addr(this, R::kModelDirectionA, i, 4), value.store());
+    let x87 = Main24::load;
+    let v = direction(e, R::kDirectionA);
+    let sums: [u32; 3] = std::array::from_fn(|i| {
+        x87_dot3_plain(word, column(i), v).unwrap_or_else(|| {
+            let (a, v) = (a.map(x87), v.map(x87));
+            let sum = match i {
+                0 => v[2] * a[6] + (v[1] * a[3] + v[0] * a[0]),
+                1 => (v[1] * a[4] + v[0] * a[1]) + v[2] * a[7],
+                _ => (v[0] * a[2] + v[1] * a[5]) + v[2] * a[8],
+            };
+            sum.store()
+        })
+    });
+    for (i, value) in (0u32..).zip(sums) {
+        capture::set_own_at(e, elem_addr(this, R::kModelDirectionA, i, 4), value);
     }
-    let out3 = a[6] * w(e, 2) + (a[0] * w(e, 0) + a[3] * w(e, 1));
-    // 00e6fd3b multiplies by the second component directly from memory.
-    let y = Main24::operand(capture::own_at::<u32>(
-        e,
-        elem_addr(this, R::kDirectionB, 1, 4),
-    ));
-    let out4 = (a[1] * w(e, 0) + a[4] * y) + w(e, 2) * a[7];
-    let out5 = (w(e, 0) * a[2] + w(e, 1) * a[5]) + w(e, 2) * a[8];
-    for (i, value) in (0u32..).zip([out3, out4, out5]) {
-        capture::set_own_at(e, elem_addr(this, R::kModelDirectionB, i, 4), value.store());
+    let w = direction(e, R::kDirectionB);
+    let sums: [u32; 3] = std::array::from_fn(|i| {
+        x87_dot3_plain(word, column(i), w).unwrap_or_else(|| {
+            // 00e6fd3b multiplies by the second component directly from memory.
+            let y = Main24::operand(w[1]);
+            let (a, w) = (a.map(x87), w.map(x87));
+            let sum = match i {
+                0 => a[6] * w[2] + (a[0] * w[0] + a[3] * w[1]),
+                1 => (a[1] * w[0] + a[4] * y) + w[2] * a[7],
+                _ => (w[0] * a[2] + w[1] * a[5]) + w[2] * a[8],
+            };
+            sum.store()
+        })
+    });
+    for (i, value) in (0u32..).zip(sums) {
+        capture::set_own_at(e, elem_addr(this, R::kModelDirectionB, i, 4), value);
     }
 }
 

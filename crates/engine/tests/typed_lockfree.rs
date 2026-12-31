@@ -4429,3 +4429,76 @@ fn construct_loader_queues() {
         .run()
         .assert_same();
 }
+
+/// The keys of each bucket's nodes in order, with their marks, and the map's count.
+fn nodes(e: &Engine, w: &World) -> Vec<Vec<(u32, u32)>> {
+    let mut lists = vec![vec![(e.mem.u32(w.map + 0x18), 0)]];
+    for bucket in 0..NUM_BUCKETS {
+        let mut list = Vec::new();
+        let mut n = e.mem.u32(w.buckets + bucket * 4) & !1;
+        while n != 0 {
+            let next = e.mem.u32(n + 8);
+            list.push((e.mem.u32(n), next & 1));
+            n = next & !1;
+        }
+        lists.push(list);
+    }
+    lists
+}
+
+/// In play nothing sees the locals that the walks ask `00559450` for, unless a plugin replaces that
+/// function: the walks then go without their stack frame. They answer and leave behind the same as
+/// with a stand-in that does what `00559450` does, and the stand-in is asked for each local.
+#[test]
+fn walks_without_a_frame_answer_as_those_with_one() {
+    // The first node, the search, the value's search and the removal, with what each takes last.
+    const WALKS: [u32; 4] = [0x0044_e550, 0x0052_9030, 0x0044_e820, 0x0052_8ce0];
+    let mut locals = 0;
+    for walk in WALKS {
+        for bucket in 0..NUM_BUCKETS {
+            for &key in KEYS {
+                let [plain, asked] = [false, true].map(|replaced| {
+                    let mut e = Engine::new_untyped_for_test();
+                    e.typed_apply_for_test(&engine_core::typed::all_families(), "");
+                    let w = world(&mut e, true);
+                    let out = e.mem.alloc(4);
+                    let held = holder_of(&mut e, 0);
+                    let words = Rc::new(Cell::new(0));
+                    if replaced {
+                        let seen = words.clone();
+                        let face = w.face..w.face + 0x24;
+                        let heads = w.buckets..w.buckets + NUM_BUCKETS * 4;
+                        e.register_double(0x0055_9450, move |e, a| {
+                            // Neither the interface, a bucket's head nor a node's link.
+                            let node = [1, 2, 5, 7, 11].contains(&e.mem.u32(a[0].wrapping_sub(8)));
+                            if !(face.contains(&a[0]) || heads.contains(&a[0]) || node) {
+                                seen.set(seen.get() + 1);
+                            }
+                            ret(e.mem.u32(a[0]))
+                        });
+                    }
+                    let args = match walk {
+                        0x0044_e550 => vec![w.face, bucket, out, held],
+                        0x0044_e820 => {
+                            let head = e.mem.u32(w.buckets + bucket * 4) & !1;
+                            let value = if head == 0 {
+                                w.spare
+                            } else {
+                                e.mem.u32(head + 4)
+                            };
+                            e.mem.set_u32(out, value);
+                            vec![w.face, bucket, out]
+                        }
+                        _ => vec![w.face, bucket, key],
+                    };
+                    let answer = e.call(walk, &args).u32() & 0xff;
+                    ((answer, e.mem.u32(out), nodes(&e, &w)), words.get())
+                });
+                assert_eq!(plain.0, asked.0, "{walk:08x}, bucket {bucket}, key {key}");
+                assert_eq!(plain.1, 0);
+                locals += asked.1;
+            }
+        }
+    }
+    assert!(locals > 0, "the stand-in was asked for no local");
+}
