@@ -574,9 +574,18 @@ fn update_follow_target(e: &mut Engine, f: &MoveFrame) -> bool {
     retarget
 }
 
+/// One setting asked for twice; both values are read after the second answer.
+fn setting_twice(e: &mut Engine, setting: u32) -> (f32, f32) {
+    let first = super::components::component_setting_value_address(e, setting);
+    let second = super::components::component_setting_value_address(e, setting);
+    (
+        f32::from_bits(e.mem.u32(first)),
+        f32::from_bits(e.mem.u32(second)),
+    )
+}
+
 fn squared_setting(e: &mut Engine, setting: u32) -> f32 {
-    let first = setting_float(e, setting);
-    let second = setting_float(e, setting);
+    let (first, second) = setting_twice(e, setting);
     f32::from_bits(x87_store32(
         (x87_step(f64::from(first)) * f64::from(second)).value(),
     ))
@@ -848,8 +857,7 @@ fn update_arrival(e: &mut Engine, f: &MoveFrame) {
                 crate::word_as(t + DESTINATION)
             )
         ));
-        let first = setting_float(e, DESTINATION_SIGHT_RANGE);
-        let second = setting_float(e, DESTINATION_SIGHT_RANGE);
+        let (first, second) = setting_twice(e, DESTINATION_SIGHT_RANGE);
 
         if ((x87_step(f64::from(first)) * f64::from(second)).value()) > distance {
             let pathing = f.local(0x15c);

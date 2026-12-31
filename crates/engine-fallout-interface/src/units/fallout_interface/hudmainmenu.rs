@@ -5747,8 +5747,8 @@ pub fn hud_main_menu_update_compass(
     let first_limit = e.mem.f32(first_limit);
     let first_limit_squared = (f64::from(first_limit) * f64::from(first_limit)) as f32;
     let second_scale = e.call(0x0040_3e20, &args![0x011c_dcbc_u32]).u32();
-    let second_scale = e.mem.f32(second_scale);
     let second_limit = blink_setting(e, 0x011c_d7d8);
+    let second_scale = e.mem.f32(second_scale);
     let second_limit = (f64::from(second_limit) * f64::from(second_scale)) as f32;
     let second_limit_squared = (f64::from(second_limit) * f64::from(second_limit)) as f32;
     let mut count = e.call(0x005a_e380, &args![vats]).u32();

@@ -407,8 +407,9 @@ fn new_simple_handler(e: &mut Engine, mover: u32, actor: u32) -> u32 {
 }
 
 /// A handler for the path (`operator new(size)`, then `construct` with the actor, the mover, the
-/// path's `NiPointer` and the request read after the allocation), or null.
-fn new_path_handler(e: &mut Engine, mover: u32, actor: u32, size: u32, construct: u32) -> u32 {
+/// path's `NiPointer` and the request, the request and then the actor read after the allocation),
+/// or null.
+fn new_path_handler(e: &mut Engine, mover: u32, size: u32, construct: u32) -> u32 {
     let block = typed_call!(
         crate::crt::FAMILY,
         0x0040_1000,
@@ -417,6 +418,7 @@ fn new_path_handler(e: &mut Engine, mover: u32, actor: u32, size: u32, construct
     .addr();
     if block != 0 {
         let request = request(e, mover);
+        let actor = actor(e, mover);
         if construct == 0x009e_0190 {
             engine_core::typed_call!(
                 super::FAMILY,
@@ -1245,14 +1247,16 @@ pub fn fill_request(
 pub fn take_path(e: &mut Engine, this: Ptr, delta_time: f32) {
     debug_stub(e, this);
     let m = this.addr();
-    let actor = actor(e, m);
     let path = path(e, m);
     let detailed;
-    if second_count(e, path) != 0 {
-        if process_type(e, actor) != 0 {
+    let nodes = second_count(e, path);
+    let holder = actor(e, m);
+    if nodes != 0 {
+        if process_type(e, holder) != 0 {
             detailed = false;
+            let holder = actor(e, m);
             let held = request(e, m);
-            request_set_actor(e, held, actor);
+            request_set_actor(e, held, holder);
             let path = self::path(e, m);
             let held = request(e, m);
             let verdict = check_path(e, held, path);
@@ -1264,18 +1268,20 @@ pub fn take_path(e: &mut Engine, this: Ptr, delta_time: f32) {
         } else {
             detailed = true;
         }
-    } else if process_type(e, actor) == 0 {
+    } else if process_type(e, holder) == 0 {
         detailed = true;
+        let holder = actor(e, m);
         let held = request(e, m);
-        request_set_actor(e, held, actor);
+        request_set_actor(e, held, holder);
         let path = self::path(e, m);
         let held = request(e, m);
         let verdict = check_path_from(e, held, path, 0);
         if verdict == -1 || verdict == 0 {
+            let holder = actor(e, m);
             typed_call!(
                 FAMILY,
                 0x0088_1860,
-                super::actor_core_packages::move_to_navmesh_point(e, crate::word_as(actor), true)
+                super::actor_core_packages::move_to_navmesh_point(e, crate::word_as(holder), true)
             );
             set_field(e, m, STATE, STATE_FAILED);
             typed_call!(FAMILY, 0x009d_e490, set_pathing_failed(e, this, true));
@@ -1288,7 +1294,7 @@ pub fn take_path(e: &mut Engine, this: Ptr, delta_time: f32) {
     let new_handler = if detailed {
         set_nodes_from_path(e, m);
         let previous = handler(e, m);
-        let new = new_path_handler(e, m, actor, 0xe4, DETAILED_HANDLER);
+        let new = new_path_handler(e, m, 0xe4, DETAILED_HANDLER);
         set_field(e, m, HANDLER, new);
         e.vcall(new, 0x58, &args![previous]);
         delete_handler(e, previous);
@@ -1299,7 +1305,7 @@ pub fn take_path(e: &mut Engine, this: Ptr, delta_time: f32) {
         let count = node_count(e, path);
         set_node(e, m, NEXT_NODE, count.wrapping_sub(1));
         delete_handler(e, handler(e, m));
-        let new = new_path_handler(e, m, actor, 0x20, VIRTUAL_HANDLER);
+        let new = new_path_handler(e, m, 0x20, VIRTUAL_HANDLER);
         set_field(e, m, HANDLER, new);
         new
     };
@@ -2023,7 +2029,7 @@ fn rebuild_virtual_handler(e: &mut Engine, this: Ptr, actor: u32) {
         }
     }
     delete_handler(e, handler(e, m));
-    let new = new_path_handler(e, m, actor, 0x20, VIRTUAL_HANDLER);
+    let new = new_path_handler(e, m, 0x20, VIRTUAL_HANDLER);
     set_field(e, m, HANDLER, new);
     let start = f32::from(node(e, m, PREVIOUS_NODE));
     e.vcall(new, 0x04, &args![start, 0.0f32]);
@@ -2102,7 +2108,7 @@ fn rebuild_detailed_handler(e: &mut Engine, this: Ptr, actor: u32) {
         fraction = first_segment_fraction(e, m);
     }
     delete_handler(e, handler(e, m));
-    let new = new_path_handler(e, m, actor, 0xe4, DETAILED_HANDLER);
+    let new = new_path_handler(e, m, 0xe4, DETAILED_HANDLER);
     set_field(e, m, HANDLER, new);
     let result = e.vcall(new, 0x04, &args![fraction, 0.0f32]).u32();
     if result == 5 || result == 6 {
@@ -3257,10 +3263,10 @@ pub fn load_game(e: &mut Engine, this: Ptr, buffer: Ptr) {
         }
         let stale = flags & 2 != 0 && load_path(e, m, buffer, actor);
         if flags & 4 != 0 {
-            let new = new_path_handler(e, m, actor, 0x20, VIRTUAL_HANDLER);
+            let new = new_path_handler(e, m, 0x20, VIRTUAL_HANDLER);
             set_field(e, m, HANDLER, new);
         } else if flags & 8 != 0 {
-            let new = new_path_handler(e, m, actor, 0xe4, DETAILED_HANDLER);
+            let new = new_path_handler(e, m, 0xe4, DETAILED_HANDLER);
             set_field(e, m, HANDLER, new);
         }
         let handler = handler(e, m);

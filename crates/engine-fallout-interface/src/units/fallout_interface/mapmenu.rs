@@ -8930,10 +8930,10 @@ fn local_map_step(e: &mut Engine, save: u8, locals: [u32; 6]) {
     if other_flag == 0 {
         e.call(OBJECT_SET_FLAG_00450F90, &args![other, 1u32]);
     }
-    let next = e.mem.u32(map_menu(e) + 0x128);
-    let column_offset = next % local_grid_side(e) as u32;
-    let next = e.mem.u32(map_menu(e) + 0x128);
-    let row_offset = next / local_grid_side(e) as u32;
+    let divisor = local_grid_side(e) as u32;
+    let column_offset = e.mem.u32(map_menu(e) + 0x128) % divisor;
+    let divisor = local_grid_side(e) as u32;
+    let row_offset = e.mem.u32(map_menu(e) + 0x128) / divisor;
     e.call(WAVEFORM_LOCAL_CONSTRUCT_00633C90, &args![texture, 0u32]);
     let mut cell = 0u32;
     for word in 0..3 {

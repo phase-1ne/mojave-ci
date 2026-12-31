@@ -914,8 +914,10 @@ pub fn update_compass(
     let actor_mode = e.call(ACTOR_MODE, &args![process]).u8() != 0;
     let first = float_setting(e, TICK_RANGE);
     let first_squared = first * first;
-    let scale = float_setting(e, TICK_RANGE_SCALE);
-    let second = narrow((x87_step(exact(setting(e, TICK_RANGE))) * f64::from(scale)).value());
+    let scale = e.call(FLOAT_SETTING, &args![TICK_RANGE_SCALE]).u32();
+    let range = setting(e, TICK_RANGE);
+    let scale = e.mem.f32(scale);
+    let second = narrow((x87_step(exact(range)) * f64::from(scale)).value());
     let second_squared = second * second;
     let mut count = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
         crate::ai::FAMILY,

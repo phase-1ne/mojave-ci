@@ -1178,12 +1178,14 @@ pub fn fn_009dbc90(
 pub fn fn_009dbdc0(e: &mut Engine, this: Ptr<ActorMover>, delta_time: f32) {
     let base = this.addr();
     e.call(DEBUG_STUB, &args![this]);
-    let actor = e.get(this, ActorMover::pActor);
     let path = current_path(e, this);
     let detailed;
-    if e.call(PATH_COUNT_20, &args![path]).u32() != 0 {
+    let nodes = e.call(PATH_COUNT_20, &args![path]).u32();
+    let actor = e.get(this, ActorMover::pActor);
+    if nodes != 0 {
         if e.call(GET_PROCESS_TYPE, &args![actor]).u32() != 0 {
             detailed = false;
+            let actor = e.get(this, ActorMover::pActor);
             let held = current_request(e, this);
             e.call(REQUEST_SET_ACTOR, &args![held, actor]);
             let path = current_path(e, this);
@@ -1199,6 +1201,7 @@ pub fn fn_009dbdc0(e: &mut Engine, this: Ptr<ActorMover>, delta_time: f32) {
         }
     } else if e.call(GET_PROCESS_TYPE, &args![actor]).u32() == 0 {
         detailed = true;
+        let actor = e.get(this, ActorMover::pActor);
         let held = current_request(e, this);
         e.call(REQUEST_SET_ACTOR, &args![held, actor]);
         let path = current_path(e, this);
@@ -1207,6 +1210,7 @@ pub fn fn_009dbdc0(e: &mut Engine, this: Ptr<ActorMover>, delta_time: f32) {
             .call(REQUEST_CHECK_PATH_FROM, &args![request, path, 0u32])
             .i32();
         if verdict == -1 || verdict == 0 {
+            let actor = e.get(this, ActorMover::pActor);
             e.call(ACTOR_STOP_MOVEMENT, &args![actor, true]);
             e.set(this, ActorMover::eState, STATE_FAILED);
             e.call(SET_PATHING_FAILED, &args![this, true]);
@@ -1227,6 +1231,7 @@ pub fn fn_009dbdc0(e: &mut Engine, this: Ptr<ActorMover>, delta_time: f32) {
         let block = e.call(OPERATOR_NEW, &args![0xe4u32]).u32();
         let handler = if block != 0 {
             let request = current_request(e, this);
+            let actor = e.get(this, ActorMover::pActor);
             e.call(
                 DETAILED_HANDLER_CONSTRUCT,
                 &args![block, actor, this, base + 0x20, request],
@@ -1248,6 +1253,7 @@ pub fn fn_009dbdc0(e: &mut Engine, this: Ptr<ActorMover>, delta_time: f32) {
         let block = e.call(OPERATOR_NEW, &args![0x20u32]).u32();
         let handler = if block != 0 {
             let request = current_request(e, this);
+            let actor = e.get(this, ActorMover::pActor);
             e.call(
                 VIRTUAL_HANDLER_CONSTRUCT,
                 &args![block, actor, this, base + 0x20, request],
@@ -2064,6 +2070,7 @@ fn rebuild_virtual_handler(e: &mut Engine, this: Ptr<ActorMover>) {
     let block = e.call(OPERATOR_NEW, &args![0x20u32]).u32();
     let new = if block != 0 {
         let request = current_request(e, this);
+        let actor = e.get(this, ActorMover::pActor);
         e.call(
             VIRTUAL_HANDLER_CONSTRUCT,
             &args![block, actor, this, base + 0x20, request],
@@ -2159,6 +2166,7 @@ fn rebuild_detailed_handler(e: &mut Engine, this: Ptr<ActorMover>) {
     let block = e.call(OPERATOR_NEW, &args![0xe4u32]).u32();
     let new = if block != 0 {
         let request = current_request(e, this);
+        let actor = e.get(this, ActorMover::pActor);
         e.call(
             DETAILED_HANDLER_CONSTRUCT,
             &args![block, actor, this, base + 0x20, request],
@@ -3233,6 +3241,7 @@ pub fn actor_mover_load_game(e: &mut Engine, this: Ptr<ActorMover>, buffer: Ptr)
             let block = e.call(OPERATOR_NEW, &args![0x20u32]).u32();
             let handler = if block != 0 {
                 let request = current_request(e, this);
+                let actor = e.get(this, ActorMover::pActor);
                 e.call(
                     VIRTUAL_HANDLER_CONSTRUCT,
                     &args![block, actor, this, base + 0x20, request],
@@ -3246,6 +3255,7 @@ pub fn actor_mover_load_game(e: &mut Engine, this: Ptr<ActorMover>, buffer: Ptr)
             let block = e.call(OPERATOR_NEW, &args![0xe4u32]).u32();
             let handler = if block != 0 {
                 let request = current_request(e, this);
+                let actor = e.get(this, ActorMover::pActor);
                 e.call(
                     DETAILED_HANDLER_CONSTRUCT,
                     &args![block, actor, this, base + 0x20, request],

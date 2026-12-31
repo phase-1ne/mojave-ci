@@ -3498,17 +3498,19 @@ pub fn fn_0086fc60(e: &mut Engine, this: Ptr) {
     if !active || main_flag(e, this, MAIN_FREEZE_TIME) {
         return;
     }
+    let several = processor_count(e) > 1;
     let seconds = timer_seconds(e);
-    if processor_count(e) > 1 {
+    if several {
         e.call(0x0097_46c0, &args![PROCESS_LISTS, seconds]);
     } else {
         e.call(0x0097_4420, &args![PROCESS_LISTS, seconds]);
     }
-    let tes = e.global::<u32>(TES_OBJECT);
     if processor_count(e) == 1 && !byte_flag(e, IN_MENU_FLAG) {
         let scaled = e.global::<f32>(0x011d_ea30);
+        let tes = e.global::<u32>(TES_OBJECT);
         e.call(0x0045_3550, &args![tes, scaled]);
     } else {
+        let tes = e.global::<u32>(TES_OBJECT);
         e.call(0x0045_37c0, &args![tes]);
     }
     let scaled = e.global::<f32>(0x011d_ea30);

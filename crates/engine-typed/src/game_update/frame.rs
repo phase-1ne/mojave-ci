@@ -328,12 +328,12 @@ pub fn update_process_lists(e: &mut Engine, this: u32) {
     if flag(e, this.wrapping_add(MAIN_FREEZE_TIME)) {
         return;
     }
-    let seconds = timer_seconds(e);
     let update = if processors(e) > 1 {
         PROCESS_LISTS_UPDATE_THREADED
     } else {
         PROCESS_LISTS_UPDATE
     };
+    let seconds = timer_seconds(e);
     e.call(update, &args![PROCESS_LISTS, seconds]);
     if processors(e) == 1 && !flag(e, IN_MENU) {
         let scaled = x87_quiet_bits(e.mem.u32(SCALED_SECONDS));
