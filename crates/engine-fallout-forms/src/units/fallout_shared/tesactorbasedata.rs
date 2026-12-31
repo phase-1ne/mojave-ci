@@ -347,6 +347,13 @@ fn setting_float(e: &mut Engine, setting: u32) -> f32 {
     e.mem.f32(value)
 }
 
+/// The difference of two float settings. Both calls come before either value is read.
+fn setting_difference(e: &mut Engine, a: u32, b: u32) -> f32 {
+    let a = e.call(SETTING_VALUE_POINTER, &args![a]).u32();
+    let b = e.call(SETTING_VALUE_POINTER, &args![b]).u32();
+    (e.mem.f32(a) as f64 - e.mem.f32(b) as f64) as f32
+}
+
 /// `this + 0x2c`, the head node of the faction list.
 fn faction_list_head(e: &mut Engine, this: Ptr<TESActorBaseData>) -> u32 {
     e.call(FACTION_LIST_HEAD, &args![this]).u32()
@@ -1184,15 +1191,12 @@ pub fn tes_actor_base_data_init_item(e: &mut Engine, this: Ptr<TESActorBaseData>
             let value: f32 = e.global(DEFAULT_ALIGNMENT_VALUES + 4 * index as u32);
             if e.call(0x0047_e040, &args![value]).i32() != index {
                 e.set_global(ALIGNMENT_TABLE_STATE, 1i32);
-                let a = setting_float(e, KARMA_THRESHOLD_011C5090);
-                let b = setting_float(e, KARMA_THRESHOLD_011C4E54);
-                e.set_global(ALIGN_DIFF_011C52A4, (a as f64 - b as f64) as f32);
-                let a = setting_float(e, KARMA_THRESHOLD_011C4E54);
-                let b = setting_float(e, KARMA_THRESHOLD_011C5144);
-                e.set_global(ALIGN_DIFF_011C52A0, (a as f64 - b as f64) as f32);
-                let a = setting_float(e, KARMA_THRESHOLD_011C4F64);
-                let b = setting_float(e, KARMA_THRESHOLD_011C5144);
-                e.set_global(ALIGN_DIFF_011C529C, (a as f64 - b as f64) as f32);
+                let gap = setting_difference(e, KARMA_THRESHOLD_011C5090, KARMA_THRESHOLD_011C4E54);
+                e.set_global(ALIGN_DIFF_011C52A4, gap);
+                let gap = setting_difference(e, KARMA_THRESHOLD_011C4E54, KARMA_THRESHOLD_011C5144);
+                e.set_global(ALIGN_DIFF_011C52A0, gap);
+                let gap = setting_difference(e, KARMA_THRESHOLD_011C4F64, KARMA_THRESHOLD_011C5144);
+                e.set_global(ALIGN_DIFF_011C529C, gap);
                 break;
             }
         }
