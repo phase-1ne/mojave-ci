@@ -370,7 +370,9 @@ python3 -I scripts/test-contributions.py
 python3 -I scripts/test-checked.py
 ```
 
-CI does not test the engine crates on a pull request. The
+On a pull request that changes code, CI builds the game and the launcher on
+Linux (the job `game` of the [Rust workflow](.github/workflows/rust.yml)). It
+does not test the engine crates there. The
 [engine tests](.github/workflows/engine-tests.yml) run every crate's tests once a
 day on `main` when it has changed, and on a branch when started by hand. For
 engine changes, describe what you built and tested in the pull request, and see
