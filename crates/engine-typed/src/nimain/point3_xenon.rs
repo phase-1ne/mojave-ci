@@ -63,16 +63,15 @@ fn unitize<R: Real>(e: &mut Engine, point: u32) {
     e.mem.set_u32(point, (x * s).store());
     let y = R::load(e.mem.u32(point.wrapping_add(4)));
     e.mem.set_u32(point.wrapping_add(4), (y * s).store());
-    let z = R::load(e.mem.u32(point.wrapping_add(8)));
+    let z = R::operand(e.mem.u32(point.wrapping_add(8)));
     e.mem.set_u32(point.wrapping_add(8), (s * z).store());
 }
 
 // Typed from 00a7e960
 pub fn unitize_vectors(e: &mut Engine, points: Ptr<NiPoint3>, count: i32, stride: u32) {
-    if directed_rounding() {
+    // Even at 24 bits the squares keep the x87 exponent range until the sum is stored.
+    if float_precision() || directed_rounding() {
         unitize_vectors_in::<Main24>(e, points.addr(), count, stride);
-    } else if float_precision() {
-        unitize_vectors_in::<f32>(e, points.addr(), count, stride);
     } else {
         unitize_vectors_in::<f64>(e, points.addr(), count, stride);
     }

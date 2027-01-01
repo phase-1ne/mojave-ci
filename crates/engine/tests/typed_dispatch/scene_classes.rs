@@ -221,6 +221,31 @@ fn scene_particles_update_selected() {
 }
 
 #[test]
+fn particle_selective_flags_store_order() {
+    for typed in [false, true] {
+        let mut e = Engine::new_untyped_for_test();
+        let object = e.mem.alloc(0x110);
+        let out = e.mem.alloc(8);
+        e.mem.set_u32(object + 0x30, 0x10);
+        e.mem.watch(object + 0x30, 4, false);
+        if typed {
+            classes::particles_selective_flags(
+                &mut e,
+                Ptr::new(object),
+                Ptr::new(out),
+                Ptr::NULL,
+                Ptr::new(out + 4),
+            );
+        } else {
+            e.call(0x00c1_b020, &[object, out, 0, out + 4]);
+        }
+        // 00c1b033..55 sets bit 1, sets bits 2 and 3 together, then clears bit 4.
+        let writes: Vec<_> = e.mem.take_watch_hits().iter().map(|hit| hit.new).collect();
+        assert_eq!(writes, [0x12, 0x1e, 0xe]);
+    }
+}
+
+#[test]
 fn scene_particles_selective_flags() {
     // The flags before; the three answer bytes apart, or the first and third the same byte (read
     // back: the third's 0 clears bit 1).

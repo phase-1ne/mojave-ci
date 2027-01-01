@@ -6661,9 +6661,14 @@ fn zoom_traits(
     let magnification = x87_store32(clamped);
     let low = setting_float(e, min_setting);
     let above_low = x87_sub(x87_load32(magnification), x87_m32(low));
-    let high = setting_float(e, max_setting);
-    let low = setting_float(e, min_setting);
-    let span = x87_sub(x87_load32(high), x87_m32(low));
+    // Both calls come before either value is read.
+    let high = e
+        .call(OBJECT_VALUE_ADDRESS_00403E20, &args![max_setting])
+        .u32();
+    let low = e
+        .call(OBJECT_VALUE_ADDRESS_00403E20, &args![min_setting])
+        .u32();
+    let span = x87_sub(x87_load32(e.mem.u32(high)), x87_m32(e.mem.u32(low)));
     let fraction = x87_store32(x87_div(above_low, span));
     for &(id, from, to) in traits {
         let start = x87_load32(setting_float(e, from));
@@ -8925,10 +8930,10 @@ fn local_map_step(e: &mut Engine, save: u8, locals: [u32; 6]) {
     if other_flag == 0 {
         e.call(OBJECT_SET_FLAG_00450F90, &args![other, 1u32]);
     }
-    let next = e.mem.u32(map_menu(e) + 0x128);
-    let column_offset = next % local_grid_side(e) as u32;
-    let next = e.mem.u32(map_menu(e) + 0x128);
-    let row_offset = next / local_grid_side(e) as u32;
+    let divisor = local_grid_side(e) as u32;
+    let column_offset = e.mem.u32(map_menu(e) + 0x128) % divisor;
+    let divisor = local_grid_side(e) as u32;
+    let row_offset = e.mem.u32(map_menu(e) + 0x128) / divisor;
     e.call(WAVEFORM_LOCAL_CONSTRUCT_00633C90, &args![texture, 0u32]);
     let mut cell = 0u32;
     for word in 0..3 {

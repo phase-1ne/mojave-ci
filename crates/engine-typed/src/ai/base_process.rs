@@ -16,6 +16,7 @@
 
 use super::{actor_package, low_process, middle_low_process, movement};
 use super::{actor_packages, FAMILY};
+use crate::setting;
 use crate::{ai_queries, dispatch, forms, multibound, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -150,9 +151,9 @@ pub(super) fn buffer_position(e: &Engine) -> u32 {
     e.mem.u32(save_load_game(e).wrapping_add(BUFFER_POSITION))
 }
 
-/// The save log setting's value byte (`00408d60` gives a setting's value at +4).
-pub(super) fn save_log_enabled(e: &Engine) -> bool {
-    e.mem.u8(SAVE_LOG_SETTING + 4) != 0
+/// The save log setting's value byte.
+pub(super) fn save_log_enabled(e: &mut Engine) -> bool {
+    setting::byte(e, SAVE_LOG_SETTING) != 0
 }
 
 /// The record being saved: the save/load object's word at +0x88 (`TES::GetWorldSpace`'s body,

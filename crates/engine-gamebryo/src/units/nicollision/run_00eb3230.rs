@@ -29,14 +29,12 @@ fn move_float(e: &mut Engine, from: u32, to: u32) {
 /// Unnamed in the engine map (`cdecl`: a triangle (origin, two edges), a block of a segment
 /// (origin, direction) and its displacement (+0x18), four out floats: the triangle's two
 /// parameters, the segment's parameter and the time): the squared distance between the
-/// triangle and the segment swept along its displacement, the least of six (each stored as a
-/// float): the triangle's three edges against the moving segment (`00eaff20`), then the segment
-/// at its start, at its end (origin plus displacement) and the path of its far end (origin plus
-/// direction, moving by the displacement) against the triangle (`00eb1d20`). The first fills the
-/// outs (the second triangle parameter 0); each later one replaces them only when strictly
-/// nearer: edge 1 gives `(0, s)`, edge 2 `(1 - s, s)`, the start time 0, the end time 1, and the
-/// far end the segment parameter 1 with the call's own parameter as the time. Answers the least
-/// distance.
+/// triangle and the segment swept along its displacement. It tests the three triangle edges
+/// against the moving segment (`00eaff20`), then four segments against the triangle (`00eb1d20`)
+/// in this order. The start and end segments fix the time at 0 and 1. Between them comes the
+/// near endpoint's path (segment parameter 0), and last the far endpoint's path (parameter 1).
+/// Each path gives the time along it. Only a strictly smaller distance after rounding to float
+/// replaces the result.
 pub fn fn_00eb3230(
     e: &mut Engine,
     triangle: Ptr,
@@ -130,6 +128,20 @@ pub fn fn_00eb3230(
             move_float(e, d, p);
             e.mem.set_u32(time, 0);
         }
+        // The path of the near end keeps the start segment's origin.
+        copy_words(e, seg.wrapping_add(0x18), block + 0xc, 3);
+        let distance = e
+            .call(SQR_DISTANCE_SEGMENT_TRIANGLE, &args![block, tri, c, b, a])
+            .f64();
+        let distance = x87_store32(distance);
+        e.mem.set_u32(d, 0);
+        if x87_load32(best) > x87_load32(distance) {
+            best = distance;
+            move_float(e, b, s);
+            move_float(e, a, t);
+            e.mem.set_u32(p, 0);
+            move_float(e, c, time);
+        }
         // The segment at its end.
         for i in [0u32, 4, 8] {
             let value = x87_add(
@@ -166,7 +178,7 @@ pub fn fn_00eb3230(
         );
         e.mem.set_u32(block + 8, x87_store32(z));
         copy_words(e, seg.wrapping_add(0x18), block + 0xc, 3);
-        // eb35d4: the first out is the frame's +0x18 here, not the +0x1c of the cases before.
+        // Both endpoint paths write time to the frame's +0x18.
         let distance = e
             .call(SQR_DISTANCE_SEGMENT_TRIANGLE, &args![block, tri, c, b, a])
             .f64();
@@ -234,7 +246,7 @@ mod tests {
     fn keeps_the_first_edge_when_nothing_is_nearer() {
         let mut e = Engine::new();
         doubles(&mut e);
-        // Distances: edges 1 (origin x), 1, 1 + 3 = 4; segment start 5, end 7, far end 6.
+        // The edges give 1, 1 and 4. The start, near path, end and far path give 5, 5, 7 and 6.
         let [tri, seg, s, t, p, time] = setup(&mut e, 1.0, 3.0, 5.0);
         let d = e.call(0x00eb_3230, &args![tri, seg, s, t, p, time]).f64();
         assert_eq!(d, 1.0);
@@ -250,7 +262,7 @@ mod tests {
         let d = e.call(0x00eb_3230, &args![tri, seg, s, t, p, time]).f64();
         assert_eq!(d, -1.0);
         assert_eq!(read(&e, s, 4), vec![0.75, 0.25, 0.5, 0.75]);
-        // The segment's far end path (origin + direction = -4 + 1) is the nearest after its
+        // The segment's far end path (origin + direction = -4 - 1) is the nearest after its
         // start (-4): segment parameter 1, the time from the call's first out (eb35d4, eb361d).
         let [tri, seg, s, t, p, time] = setup(&mut e, 5.0, 1.0, -4.0);
         e.mem.set_f32(seg + 0xc, -1.0);

@@ -182,12 +182,13 @@ pub fn fn_00d5ad90(e: &mut Engine, vector: u32, epsilon: f32) -> bool {
 }
 
 // Translated from 00d5bb10 (decompiled, FalloutNV.exe 1.4.0.525)
+/// Returns the output pointer in EAX.
 /// Unnamed in the engine map. Inputs are in registers, so the register values come first:
 /// `out` (`EAX`) and `a` (`ECX`, a 16-byte vector); the stack words are `b` (a pointer to a
 /// 16-byte vector) and `margin`. Writes at `out` the bounding sphere of the two points: the
 /// centre `a + h` with `h = 0.5 * (b - a)` and, in the fourth lane, `|h|` (lanes 0 to 2,
 /// `SQRTSS`) plus `margin`, added on the x87 stack and stored as a `float`.
-pub fn fn_00d5bb10(e: &mut Engine, out: u32, a: u32, b: u32, margin: f32) {
+pub fn fn_00d5bb10(e: &mut Engine, out: u32, a: u32, b: u32, margin: f32) -> u32 {
     let va = load_vec4(e, a);
     let vb = load_vec4(e, b);
     let half = [e.mem.f32(HALF_FLOAT); 4];
@@ -199,9 +200,11 @@ pub fn fn_00d5bb10(e: &mut Engine, out: u32, a: u32, b: u32, margin: f32) {
     store_vec4(e, out, add4(va, h));
     let radius = x.fstp_f32();
     e.mem.set_f32(out + 0xc, radius);
+    out
 }
 
 // Translated from 00d5bb80 (decompiled, FalloutNV.exe 1.4.0.525)
+/// Returns the output pointer in EAX.
 /// Unnamed in the engine map. Inputs are in registers, so the register values come first:
 /// `out` (`EAX`) and `a` (`ECX`); the stack words are `b`, `c` (pointers to 16-byte vectors)
 /// and `margin`. Writes at `out` the circumscribed sphere of the triangle `a`, `b`, `c`: with
@@ -209,7 +212,7 @@ pub fn fn_00d5bb10(e: &mut Engine, out: u32, a: u32, b: u32, margin: f32) {
 /// `a + ((n x u) * |v|^2 + (v x n) * |u|^2) * k` where `k` is `0.5 / |n|^2` (the double at
 /// `01011588` divided by the squared length on the x87 stack, stored as a `float`), and the
 /// fourth lane is the offset's length (`SQRTSS`) plus `margin`.
-pub fn fn_00d5bb80(e: &mut Engine, out: u32, a: u32, b: u32, c: u32, margin: f32) {
+pub fn fn_00d5bb80(e: &mut Engine, out: u32, a: u32, b: u32, c: u32, margin: f32) -> u32 {
     let va = load_vec4(e, a);
     let u = sub4(load_vec4(e, b), va);
     let v = sub4(load_vec4(e, c), va);
@@ -246,6 +249,7 @@ pub fn fn_00d5bb80(e: &mut Engine, out: u32, a: u32, b: u32, c: u32, margin: f32
     store_vec4(e, out, add4(va, offset));
     let result = x.fstp_f32();
     e.mem.set_f32(out + 0xc, result);
+    out
 }
 
 // Translated from 00d5c060 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -946,6 +950,7 @@ pub fn fn_00d5b990(
 }
 
 // Translated from 00d5bce0 (decompiled, FalloutNV.exe 1.4.0.525)
+/// Returns the output pointer in EAX.
 /// Unnamed in the engine map. Inputs are in registers, so the register values come first:
 /// `out` (`EAX`) and `a` (`ECX`, a 16-byte vector); the stack words are `b`, `c`, `d`
 /// (pointers to 16-byte vectors) and `margin`. Writes at `out` the sphere through the four
@@ -956,7 +961,7 @@ pub fn fn_00d5b990(
 /// `((u1 x u2) * |u3|^2 + 0 + (u3 x u1) * |u2|^2 + (u2 x u3) * |u1|^2) * k` and the fourth
 /// lane is the offset's length (`SQRTSS`) plus `margin` (x87, stored as a `float`); the
 /// first three lanes are `a` plus the offset.
-pub fn fn_00d5bce0(e: &mut Engine, out: u32, a: u32, b: u32, c: u32, d: u32, margin: f32) {
+pub fn fn_00d5bce0(e: &mut Engine, out: u32, a: u32, b: u32, c: u32, d: u32, margin: f32) -> u32 {
     let va = load_vec4(e, a);
     let vb = load_vec4(e, b);
     let vd = load_vec4(e, d);
@@ -1021,6 +1026,7 @@ pub fn fn_00d5bce0(e: &mut Engine, out: u32, a: u32, b: u32, c: u32, d: u32, mar
     store_vec4(e, out, add4(va, offset));
     let result = x.fstp_f32();
     e.mem.set_f32(out + 0xc, result);
+    out
 }
 
 // Translated from 00d5beb0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1035,7 +1041,8 @@ pub fn fn_00d5bce0(e: &mut Engine, out: u32, a: u32, b: u32, c: u32, d: u32, mar
 /// `SQRTSS`) is compared with the radius (x87 compares: only a radius strictly below the
 /// distance counts): the point moves to the front of the list (the points before it shift one
 /// place up) and the function recurses (`points + 0x10`, the number of points before it,
-/// `support + 1`) into a local sphere that becomes the new sphere at `out`. Answers `out`.
+/// `support + 1`) with a local buffer. Copies the sphere returned in EAX to `out`.
+/// Answers `out`.
 pub fn fn_00d5beb0(
     e: &mut Engine,
     out: u32,
@@ -1049,13 +1056,13 @@ pub fn fn_00d5beb0(
         let at = sphere.addr();
         let below = |n: u32| points.wrapping_sub(0x10 * n);
         if support > 3 {
-            {
-                e.call(
+            let result = e
+                .call(
                     0x00d5_bce0,
                     &args![at, below(1), below(2), below(3), below(4), margin],
-                );
-            };
-            copy_vec4(e, at, out);
+                )
+                .u32();
+            copy_vec4(e, result, out);
             return;
         }
         let initial = match support {
@@ -1066,19 +1073,19 @@ pub fn fn_00d5beb0(
                 point
             }
             2 => {
-                {
-                    e.call(0x00d5_bb10, &args![at, below(1), below(2), margin]);
-                };
-                load_vec4(e, at)
+                let result = e
+                    .call(0x00d5_bb10, &args![at, below(1), below(2), margin])
+                    .u32();
+                load_vec4(e, result)
             }
             _ => {
-                {
-                    e.call(
+                let result = e
+                    .call(
                         0x00d5_bb80,
                         &args![at, below(1), below(2), below(3), margin],
-                    );
-                };
-                load_vec4(e, at)
+                    )
+                    .u32();
+                load_vec4(e, result)
             }
         };
         store_vec4(e, out, initial);
@@ -1101,18 +1108,19 @@ pub fn fn_00d5beb0(
                     store_vec4(e, lower, moved);
                     cursor = lower;
                 }
-                e.call(
-                    0x00d5_beb0,
-                    &args![
-                        at,
-                        points.wrapping_add(0x10),
-                        index as u32,
-                        support.wrapping_add(1),
-                        margin
-                    ],
-                )
-                .u32();
-                copy_vec4(e, at, out);
+                let result = e
+                    .call(
+                        0x00d5_beb0,
+                        &args![
+                            at,
+                            points.wrapping_add(0x10),
+                            index as u32,
+                            support.wrapping_add(1),
+                            margin
+                        ],
+                    )
+                    .u32();
+                copy_vec4(e, result, out);
             }
             index += 1;
             current = current.wrapping_add(0x10);
@@ -2406,8 +2414,8 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00d5ad60, fn_00d5ad60(u32, u32, f32) -> bool),
         entry!(0x00d5ad90, fn_00d5ad90(u32, f32) -> bool),
         entry!(0x00d5ae60, fn_00d5ae60(u32, u32, u32, u32, u32, u32)),
-        entry!(0x00d5bb10, fn_00d5bb10(u32, u32, u32, f32)),
-        entry!(0x00d5bb80, fn_00d5bb80(u32, u32, u32, u32, f32)),
+        entry!(0x00d5bb10, fn_00d5bb10(u32, u32, u32, f32) -> u32),
+        entry!(0x00d5bb80, fn_00d5bb80(u32, u32, u32, u32, f32) -> u32),
         entry!(0x00d5c060, hk_geometry_utility_create_min_bounding_sphere(u32, u32, f32) -> u32),
         entry!(
             0x00d5c110,
@@ -2418,7 +2426,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00d5b440, fn_00d5b440(u32, u32, u32, f32)),
         entry!(0x00d5b640, fn_00d5b640(u32, u32, u32, u32, f32, u32, i32) -> f32),
         entry!(0x00d5b990, fn_00d5b990(u32, u32, u32, u32, u32, i32) -> f32),
-        entry!(0x00d5bce0, fn_00d5bce0(u32, u32, u32, u32, u32, f32)),
+        entry!(0x00d5bce0, fn_00d5bce0(u32, u32, u32, u32, u32, f32) -> u32),
         entry!(0x00d5beb0, fn_00d5beb0(u32, u32, u32, u32, f32) -> u32),
         entry!(0x00d5a6e0, fn_00d5a6e0(u32, u32, i32) -> u32),
         entry!(
@@ -2608,13 +2616,69 @@ mod tests {
     }
 
     #[test]
+    fn enclosing_points_reads_the_sphere_returned_in_eax() {
+        let mut e = engine();
+        let points = e.mem.alloc(64) + 64;
+        let out = e.mem.alloc(16);
+        let margin = f32::from_bits(0x3727_c5ac);
+        e.mem.set_f32(points - 32, 4.0);
+        let args = args![out, points - 16, points - 32, margin];
+        // 00d5bb67 stores the midpoint (0 + 4) / 2 through EAX and 00d5bf38 reads [EAX].
+        assert_eq!(e.call(0x00d5_bb10, &args).u32(), out);
+        assert_eq!(load_vec4(&e, out)[..3], [2.0, 0.0, 0.0]);
+        for (support, address) in [(2u32, 0x00d5_bb10), (3, 0x00d5_bb80), (4, 0x00d5_bce0)] {
+            let other = vector(&mut e, [1.0, 2.0, 3.0, 4.0]);
+            e.register_double(address, move |_, _| other.into_ret());
+            store_vec4(&mut e, out, [0.0; 4]);
+            e.call(0x00d5_beb0, &args![out, points, 0u32, support, margin]);
+            assert_eq!(load_vec4(&e, out), [1.0, 2.0, 3.0, 4.0]);
+        }
+    }
+
+    #[test]
     fn the_two_point_sphere_adds_the_margin_to_half_the_distance() {
         let mut e = engine();
         let a = vector(&mut e, [0.0; 4]);
         let b = vector(&mut e, [2.0, 0.0, 0.0, 0.0]);
         let out = e.mem.alloc(16);
-        e.call(0x00d5_bb10, &args![out, a, b, 0.5f32]);
+        assert_eq!(e.call(0x00d5_bb10, &args![out, a, b, 0.5f32]).u32(), out);
         assert_eq!(load_vec4(&e, out), [1.0, 0.0, 0.0, 1.5]);
+    }
+
+    #[test]
+    fn support_spheres_return_the_address_read_by_the_caller() {
+        let mut e = engine();
+        let points = (e.mem.alloc(0x60) + 15) & !15;
+        let out = points + 0x40;
+        let (a, b, c, d) = (points + 0x30, points + 0x20, points + 0x10, points);
+        store_vec4(&mut e, a, [4.0, 0.0, 0.0, 0.0]);
+        store_vec4(&mut e, b, [0.0; 4]);
+        store_vec4(&mut e, c, [2.0, 4.0, 0.0, 0.0]);
+        store_vec4(&mut e, d, [0.0, 0.0, 2.0, 0.0]);
+        let margin = f32::from_bits(0x3727_c5ac);
+        // EAX stays at out through the stores. The bisectors give x = 2 and y = 1.5.
+        assert_eq!(e.call(0x00d5_bb80, &args![out, a, b, c, margin]).u32(), out);
+        assert_eq!(load_vec4(&e, out)[..3], [2.0, 1.5, 0.0]);
+        assert_eq!(e.call(0x00d5_bb10, &args![out, a, b, margin]).u32(), out);
+        assert_eq!(
+            e.call(0x00d5_bce0, &args![out, a, b, c, d, margin]).u32(),
+            out
+        );
+        let helpers = [(2u32, 0x00d5_bb10), (3, 0x00d5_bb80), (4, 0x00d5_bce0)];
+        for (support, address) in helpers {
+            let sphere = [1.0, 2.0, 3.0, support as f32];
+            let other = (e.mem.alloc(32) + 15) & !15;
+            store_vec4(&mut e, other, sphere);
+            e.register_double(address, move |_, _| Ret {
+                eax: other,
+                ..Ret::default()
+            });
+            e.call(
+                0x00d5_beb0,
+                &args![out, points + 0x40, 0u32, support, margin],
+            );
+            assert_eq!(load_vec4(&e, out), sphere);
+        }
     }
 
     #[test]
@@ -2624,7 +2688,10 @@ mod tests {
         let b = vector(&mut e, [2.0, 0.0, 0.0, 0.0]);
         let c = vector(&mut e, [0.0, 2.0, 0.0, 0.0]);
         let out = e.mem.alloc(16);
-        e.call(0x00d5_bb80, &args![out, a, b, c, 0.25f32]);
+        assert_eq!(
+            e.call(0x00d5_bb80, &args![out, a, b, c, 0.25f32]).u32(),
+            out
+        );
         let sphere = load_vec4(&e, out);
         assert_eq!(sphere[..3], [1.0, 1.0, 0.0]);
         assert!((sphere[3] - (2.0f32.sqrt() + 0.25)).abs() < 1e-6);
@@ -3238,7 +3305,10 @@ mod tests {
         let c = vector(&mut e, [0.0, 2.0, 0.0, 0.0]);
         let d = vector(&mut e, [0.0, 0.0, 2.0, 0.0]);
         let out = e.mem.alloc(16);
-        e.call(0x00d5_bce0, &args![out, a, b, c, d, 0.25f32]);
+        assert_eq!(
+            e.call(0x00d5_bce0, &args![out, a, b, c, d, 0.25f32]).u32(),
+            out
+        );
         let sphere = load_vec4(&e, out);
         for centre in &sphere[..3] {
             assert_close(*centre, 1.0, 1e-5);

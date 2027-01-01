@@ -3250,11 +3250,11 @@ fn slots_from_00c68ae0() {
         &[
             &[
                 Arguments(&[At(0), At(1)]),
-                Region(0, 8),
+                Region(0, 12),
                 Region(1, 4),
                 Set32(Member(0, 4), Zero),
+                Set32(Member(0, 8), Sample(4)),
                 Answer(0x00cb_1a60, &[Sample(2)]),
-                Answer(0x00cb_17e0, &[Sample(4)]),
                 Slot(1, 8, &[Sample(6)]),
             ],
             &[

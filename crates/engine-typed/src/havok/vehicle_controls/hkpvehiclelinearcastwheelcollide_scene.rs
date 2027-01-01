@@ -254,7 +254,7 @@ pub fn get_collision_output_from_cast_result(
     let fraction = x87_quiet(e.mem.f32(cast_at + 0x1c));
     e.mem.set_f32(
         out_at + 0x48,
-        crate::native::to_float(f64::from(fraction) * f64::from(f)),
+        (x87_step(f64::from(fraction)) * f64::from(f)).single(),
     );
     let axis = lanes(e, info + 0x80);
     let normal = lanes(e, out_at + 0x10);
@@ -274,7 +274,7 @@ pub fn get_collision_output_from_cast_result(
         let relative = sum_xyz(std::array::from_fn(|i| (va[i] - vb[i]) * normal[i]));
         e.mem.set_f32(
             out_at + 0x4c,
-            crate::native::to_float(f64::from(relative) * f64::from(r)),
+            (x87_step(f64::from(relative)) * f64::from(r)).single(),
         );
         e.mem.set_f32(out_at + 0x50, r);
     } else {

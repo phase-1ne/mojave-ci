@@ -179,7 +179,7 @@ pub fn fn_00ee8500(e: &mut Engine, this: Ptr<NiRenderTargetGroup>) -> Ptr<NiRend
 /// table, the renderer data deleted (virtual +0 with 1), the depth/stencil buffer's reference
 /// given up, then the four buffers' from the last to the first, and the `NiObject` destructor
 /// (a tail jump).
-pub fn fn_00ee8560(e: &mut Engine, this: Ptr<NiRenderTargetGroup>) {
+pub fn fn_00ee8560(e: &mut Engine, this: Ptr<NiRenderTargetGroup>) -> u32 {
     let data = e.get(this, NiRenderTargetGroup::m_pkRendererData);
     e.mem.set_u32(this.addr(), NI_RENDER_TARGET_GROUP_VTABLE);
     if data != 0 {
@@ -191,7 +191,7 @@ pub fn fn_00ee8560(e: &mut Engine, this: Ptr<NiRenderTargetGroup>) {
         let buffer = buffer_at(e, this, index);
         release(e, buffer);
     }
-    e.call(NI_OBJECT_DESTRUCTOR, &args![this]);
+    e.call(NI_OBJECT_DESTRUCTOR, &args![this]).u32()
 }
 
 // Translated from 00ee85e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -496,7 +496,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
             0x00ee8500,
             fn_00ee8500(Ptr<NiRenderTargetGroup>) -> Ptr<NiRenderTargetGroup>
         ),
-        entry!(0x00ee8560, fn_00ee8560(Ptr<NiRenderTargetGroup>)),
+        entry!(0x00ee8560, fn_00ee8560(Ptr<NiRenderTargetGroup>) -> u32),
         entry!(
             0x00ee85e0,
             ni_render_target_group_get_pixel_format(Ptr<NiRenderTargetGroup>, u32) -> u32

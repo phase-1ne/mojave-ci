@@ -443,14 +443,15 @@ pub fn read_32_bit(e: &mut Engine, words: &[u32]) {
         for _ in 0..height {
             for _ in 0..width {
                 let pixel = e.mem.u32(at);
+                // Keep the raw pixel intact until all component loops have finished.
+                let mut rgba = [0xff; 4];
                 let channels = if with_alpha { 4 } else { 3 };
                 for index in 0..channels {
                     let value = component_value(e, bits, index, pixel);
-                    let byte = replicate_bits(value, component_right(e, bits, index));
-                    e.mem.set_u8(at + index, byte);
+                    rgba[index as usize] = replicate_bits(value, component_right(e, bits, index));
                 }
-                if !with_alpha {
-                    e.mem.set_u8(at + 3, 0xff);
+                for index in 0..4u32 {
+                    e.mem.set_u8(at + index, rgba[index as usize]);
                 }
                 at = at.wrapping_add(4);
             }

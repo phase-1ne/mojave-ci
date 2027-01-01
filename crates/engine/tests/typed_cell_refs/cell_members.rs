@@ -75,7 +75,6 @@ const PAGES: [u32; 9] = [
     M_CONTROL,
 ];
 
-const CELL_EXTERIOR_DATA: u32 = 0x0054_45d0;
 const REGION_DATA_PRIORITY: u32 = 0x005b_b4d0;
 const REGION_AREA_SCALE: u32 = 0x004f_8560;
 const DATA_HANDLER_GROUPS: u32 = 0x0074_0940;
@@ -96,7 +95,6 @@ const STRING_ASSIGN: u32 = 0x0040_37f0;
 const VSPRINTF: u32 = 0x00ec_6cc4;
 /// The C runtime's `sqrt` (`cdecl(double)`), which the square root's translation calls.
 const CRT_SQRT: u32 = 0x00ec_6054;
-const ROOT_ROUNDED: u32 = 0x0040_19d0;
 
 /// Every object's size, and the cell's words: flags byte, extra data list (whose words +4 and +8
 /// the getters answer), exterior data, the reference list's node (+0xac), its word at +0xc0, and
@@ -279,9 +277,6 @@ impl CellCase for Diff {
         self.family_with_doubles(&CELL_REFS)
             .family(&leaf::LEAVES)
             .family(&game_update::GAME_UPDATE)
-            // The grid's native reads the exterior data in place, where its translation calls
-            // `005445d0`.
-            .ignore_calls(&[CELL_EXTERIOR_DATA])
     }
 
     fn on_cell(self) -> Diff {
@@ -731,7 +726,6 @@ fn distance_2d() {
     // Every combination: the double rounding of a square below the float range shows only where
     // the other square is 0 (both `y` the same), which no single-argument variation gives.
     .max_cases(X_FLOATS.len().pow(2) * Y_FLOATS.len().pow(2))
-    .translation_calls_plainly(&[ROOT_ROUNDED])
     .float_sweep(128)
     .setup(|e, case| {
         e.register(CRT_SQRT, crt_sqrt);
@@ -794,7 +788,6 @@ fn distance_to_square() {
     ))
     .cell_case()
     .family(&pathing::PATHING)
-    .translation_calls_plainly(&[ROOT_ROUNDED])
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4, 5]),
         Input::Of(choices),

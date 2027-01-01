@@ -60,6 +60,7 @@ use super::{
 };
 use crate::native::to_float;
 use crate::scene;
+use crate::setting;
 use crate::{
     ai_queries, cell_refs, crt, dispatch, draw_f, extra_data, forms, pathing, save, slot_target,
 };
@@ -2851,7 +2852,7 @@ pub fn load_package_from_extra_data(e: &mut Engine, this: Ptr, actor: Ptr) {
         0x0041_cb40,
         extra_data::packages::package_index(e, extra)
     );
-    let package = e.mem.u32(process.wrapping_add(4));
+    let package = crate::setting::first_word(e, process.wrapping_add(4));
     if package_kind(e, package) != u32::MAX && index >= procedure_count(e, package) {
         index = 0;
     }
@@ -3228,7 +3229,10 @@ pub fn save_game(e: &mut Engine, this: Ptr, flags: u32, form: u32) {
         let tag_at = locals.addr().wrapping_add(4);
         e.mem.set_u16(length_at, 0);
         let mut placeholder = 0u32;
-        let start = buffer_position(e);
+        let mut start = buffer_position(e);
+        if save_log_enabled(e) {
+            start = buffer_position(e);
+        }
         if use_save_game_blocks(e) {
             e.mem.set_u32(tag_at, base_process::BLOCK_TAG);
             write_bytes(e, tag_at, 4);
@@ -4421,7 +4425,7 @@ pub fn process_combat(e: &mut Engine, this: Ptr, actor: u32) {
         add_to_procedure_index_running_slot(e, process, actor, u32::MAX);
         return;
     }
-    let setting = x87_load32(e.mem.u32(COMBAT_ROUNDS_SETTING.wrapping_add(4)));
+    let setting = x87_load32(setting::float_bits(e, COMBAT_ROUNDS_SETTING));
     let mut rounds = truncate(e, x87_mul(setting, e.mem.f64(COMBAT_ROUNDS_FACTOR)));
     let mut target = 0;
     let mut fought = false;
@@ -4632,7 +4636,7 @@ pub fn process_follow(
                 crate::ai::player_character_p3::fn_00962620(e, crate::word_as(player))
             ))
             .i32();
-            if count >= e.mem.i32(FOLLOW_LIMIT_SETTING.wrapping_add(4)) {
+            if count >= setting::integer(e, FOLLOW_LIMIT_SETTING).cast_signed() {
                 return;
             }
             let package = current_package(e, process);
@@ -5698,7 +5702,7 @@ pub fn get_location_for_package(
                     forms::package::acquire_radius(e, package, actor, radius)
                 )
             {
-                let setting = x87_quiet_bits(e.mem.u32(ACQUIRE_RADIUS_SETTING.wrapping_add(4)));
+                let setting = x87_quiet_bits(setting::float_bits(e, ACQUIRE_RADIUS_SETTING));
                 e.mem.set_u32(radius, setting);
             }
             let radius = x87_quiet_bits(e.mem.u32(radius));
@@ -6128,11 +6132,12 @@ fn target_is_actor_or_known(e: &mut Engine, process: u32, actor: u32) -> bool {
 }
 
 /// The first word of the item's extra list (its word at +0, `00559450`), `fallback` without one.
-fn item_extra(e: &Engine, item: u32, fallback: u32) -> u32 {
-    match e.mem.u32(item) {
-        0 => fallback,
-        list => e.mem.u32(list),
+fn item_extra(e: &mut Engine, item: u32, fallback: u32) -> u32 {
+    if crate::setting::first_word(e, item) == 0 {
+        return fallback;
     }
+    let list = crate::setting::first_word(e, item);
+    e.mem.u32(list)
 }
 
 /// The two path distances of the escort: from the actor and from the target to the package
@@ -6944,8 +6949,8 @@ pub fn acquire_callback(e: &mut Engine, reference: u32, actor: u32) -> bool {
                 let object = e.mem.u32(item.wrapping_add(8));
                 let entry = new_inventory_entry(e, reference, object);
                 list_add(e, records, entry);
-                let list = e.mem.u32(item);
-                if list != 0 {
+                if crate::setting::first_word(e, item) != 0 {
+                    let list = crate::setting::first_word(e, item);
                     let first = e.mem.u32(list);
                     e.mem.set_u32(entry.wrapping_add(ACQUIRE_EXTRA), first);
                 }

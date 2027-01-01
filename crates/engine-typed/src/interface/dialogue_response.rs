@@ -9,7 +9,7 @@
 //! frames (`FS:[0]` and the /GS cookie check) are not translated, as in the translation.
 
 use super::dialogue_item::cast_form;
-use super::dialogue_item::word_at_0;
+use crate::setting::first_word;
 use engine_core::prelude::*;
 use engine_core::typed_call;
 
@@ -153,7 +153,7 @@ pub fn fn_0083d490(e: &mut Engine, this: Ptr<DialogueResponse>) {
             );
             let length = e.mem.u8(length_at.addr());
             if length != 0 {
-                let chars = word_at_0(e, string);
+                let chars = first_word(e, string);
                 let saver = save_load(e);
                 typed_call!(
                     crate::forms::FAMILY,
@@ -346,7 +346,7 @@ pub fn dialogue_response_constructor(
             0x0040_37d0,
             crate::magic::lifecycle::destruct(e, crate::word_as(locals))
         );
-        let emotion = word_at_0(e, record);
+        let emotion = first_word(e, record);
         e.set(this, DialogueResponse::eEmotion, emotion);
         let value = word_at_4(e, record);
         e.set(this, DialogueResponse::uiEmotion, value);
@@ -393,7 +393,7 @@ pub fn dialogue_response_constructor(
 // Typed from 0083d690
 pub fn dialogue_response_save_game(e: &mut Engine, this: Ptr<DialogueResponse>, buffer: u32) {
     for string in [0u32, 0x10] {
-        let chars = word_at_0(e, this.addr().wrapping_add(string));
+        let chars = first_word(e, this.addr().wrapping_add(string));
         typed_call!(
             crate::save::FAMILY,
             0x0086_5e70,

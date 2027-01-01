@@ -48,6 +48,7 @@ use super::{
     actor_core, actor_core_values, actor_frame, actor_magic, actor_p3, actor_p6, actor_p7,
     actor_step, mobile_object_dialogue, movement, process_lists, FAMILY,
 };
+use crate::setting;
 use crate::{
     ai_queries, animation, cell_refs, crt, dispatch, draw, draw_f, extra_data, forms, game_update,
     interface, pathing, process, save, scene, slot_target,
@@ -403,11 +404,10 @@ pub fn move_by(e: &mut Engine, this: Ptr, delta: f32, input: u32, flags: u32) ->
                 )
             );
         }
-        let steps = e.mem.u32(PHYSICS_STEPS + 4);
-        if steps != 0 {
+        if setting::integer(e, PHYSICS_STEPS) != 0 {
             let period = e.mem.u32(PERIOD_INDEX);
             if e.mem.u32(LAST_PERIOD) != period {
-                let divisor = steps.wrapping_add(1);
+                let divisor = setting::integer(e, PHYSICS_STEPS).wrapping_add(1);
                 e.mem.set_u8(PERIOD_SKIPS, u8::from(period % divisor != 0));
                 e.mem.set_u32(LAST_PERIOD, period);
             }
@@ -480,7 +480,7 @@ pub fn move_by(e: &mut Engine, this: Ptr, delta: f32, input: u32, flags: u32) ->
             ) || actor_frame::in_state(e, object, false)
                 || life_state_1(e, object)
                 || knocked(e, object));
-        let warp = e.mem.f32(WARP_DISTANCE + 4);
+        let warp = f32::from_bits(setting::float_bits(e, WARP_DISTANCE));
         if distance > warp
             && !slot_224(e, object)
             && !immobile
@@ -850,8 +850,9 @@ fn controller_step(
     {
         set_controller_flags(e, controller, 0x20, false);
         // `0084d030`: the frame timer's step (+0xc), in place. `FMUL dword` (`0092ff48`).
+        let setting = setting::float_at(e, CONTROLLER_STEP);
         let step = x87_load32(e.mem.u32(FRAME_TIMER + 0xc));
-        let setting = e.mem.u32(CONTROLLER_STEP + 4);
+        let setting = e.mem.u32(setting);
         #[allow(clippy::cast_possible_truncation)]
         let value = x87_mul(step, x87_m32(setting)) as f32;
         e.mem.set_f32(controller.wrapping_add(0x558), quiet(value));
@@ -1080,9 +1081,9 @@ pub fn set_float_55c(e: &mut Engine, this: Ptr, value: f32) {
 }
 
 // Typed from 00931580
-/// The word at +0x434 (`00559450` in place).
+/// The word at +0x434 (`00559450`).
 pub fn word_at_434(e: &mut Engine, this: Ptr) -> u32 {
-    e.mem.u32(this.addr().wrapping_add(0x434))
+    crate::setting::first_word(e, this.addr().wrapping_add(0x434))
 }
 
 // Typed from 009315a0

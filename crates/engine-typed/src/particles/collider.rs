@@ -2,7 +2,7 @@
 //! sphere) and `Update` (the bounce), the resolve constants it keeps, the stream load and save, its
 //! constructor, deleting destructor, clone, creation function and viewer strings.
 //!
-//! **Floats.** Over [`Real`] at the running thread's precision (ADR-0014): the exe keeps products
+//! **Floats.** Directed rounding uses [`Main24`] for each arithmetic step. The exe keeps products
 //! and sums in x87 registers between float stores, in its own operand order; the square roots go
 //! through the exe's helper (`00ec6040`) as the translation does.
 
@@ -11,7 +11,7 @@
 
 use super::shared::{push_viewer_string, stream_read, stream_write};
 use super::FAMILY;
-use crate::native::{float_precision, Real};
+use crate::native::{directed_rounding, float_precision, Main24, Real};
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
@@ -116,7 +116,9 @@ pub fn is_equal(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
 /// becomes the collision. Then the base `Resolve`; its nonzero answer is passed on, else this
 /// collider when it hit, else 0.
 pub fn resolve(e: &mut Engine, this: Ptr, time: u32, earliest: Ptr, data: Ptr, index: u32) -> u32 {
-    if float_precision() {
+    if directed_rounding() {
+        resolve_in::<Main24>(e, this, time, earliest, data, index)
+    } else if float_precision() {
         resolve_in::<f32>(e, this, time, earliest, data, index)
     } else {
         resolve_in::<f64>(e, this, time, earliest, data, index)
@@ -250,7 +252,9 @@ fn resolve_in<R: Real>(
 /// particle's velocity reflected about it (`v - 2 (v . n) n`, each component stored), then scaled
 /// by the bounce; then the base `Update` with the same words.
 pub fn update(e: &mut Engine, this: Ptr, time: u32, data: Ptr, index: u32) {
-    if float_precision() {
+    if directed_rounding() {
+        update_in::<Main24>(e, this, time, data, index);
+    } else if float_precision() {
         update_in::<f32>(e, this, time, data, index);
     } else {
         update_in::<f64>(e, this, time, data, index);
@@ -312,7 +316,9 @@ fn update_in<R: Real>(e: &mut Engine, this: Ptr, time: u32, data: Ptr, index: u3
 /// and its square, and both world transforms are kept. Ends by calling the next collider's
 /// `SetResolveConstants` (slot +0x94) when there is one.
 pub fn set_resolve_constants(e: &mut Engine, this: Ptr) {
-    if float_precision() {
+    if directed_rounding() {
+        set_resolve_constants_in::<Main24>(e, this);
+    } else if float_precision() {
         set_resolve_constants_in::<f32>(e, this);
     } else {
         set_resolve_constants_in::<f64>(e, this);

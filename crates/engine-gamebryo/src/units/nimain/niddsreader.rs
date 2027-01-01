@@ -611,6 +611,11 @@ fn replicate(value: u32, right: u8) -> u8 {
     let mut remainder = right;
     if bits <= remainder {
         loop {
+            // Let the regression test inspect the pixel at the otherwise endless loop.
+            #[cfg(test)]
+            if bits == 0 {
+                std::panic::panic_any("zero-width DDS component");
+            }
             acc = (acc | value).wrapping_shl(u32::from(bits));
             remainder = remainder.wrapping_sub(bits);
             if remainder < bits {
@@ -673,14 +678,15 @@ pub fn fn_00a8c7a0(e: &mut Engine, words: &[u32]) {
         for _ in 0..height {
             for _ in 0..width {
                 let pixel = e.mem.u32(at);
-                let count = if with_alpha { 4 } else { 3 };
-                for index in 0..count {
+                // Keep the raw pixel intact until all component loops have finished.
+                let mut rgba = [0xff; 4];
+                let channels = if with_alpha { 4 } else { 3 };
+                for index in 0..channels {
                     let value = component_value(e, bits, index, pixel);
-                    let byte = replicate(value, component_right(e, bits, index));
-                    e.mem.set_u8(at + index, byte);
+                    rgba[index as usize] = replicate(value, component_right(e, bits, index));
                 }
-                if !with_alpha {
-                    e.mem.set_u8(at + 3, 0xff);
+                for index in 0..4u32 {
+                    e.mem.set_u8(at + index, rgba[index as usize]);
                 }
                 at = at.wrapping_add(4);
             }
@@ -1325,6 +1331,38 @@ mod n015_tests {
         e.register(FORMAT_COMPARE_00A765C0, |_, _| 0u32.into_ret());
         e.call(0x00a8_c7a0, &words(stream, data, 0, 0));
         assert_eq!(e.mem.u32(pixels), 0x4321_4321);
+    }
+
+    #[test]
+    fn missing_green_stalls_before_the_first_pixel_store() {
+        let (mut e, stream, data) = level_engine(1, 1, 4);
+        e.register(READ, |e, a| {
+            e.mem.set_u32(a[1], 0x1234);
+            4u32.into_ret()
+        });
+        let mut input = words(stream, data, 0, 0x2001);
+        let file = &mut input[2..19];
+        file[0] = 0x2001; // little-endian, 32 bits per pixel
+        file[5] = 2; // B8
+        file[7] = 8;
+        file[8] = 0; // R8
+        file[10] = 8;
+        let wanted = &mut input[19..36];
+        for i in 0..4 {
+            wanted[5 + 3 * i] = i as u32;
+            wanted[7 + 3 * i] = 8;
+        }
+        let pixels = e.mem.u32(data + 0x50);
+        let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            fn_00a8c7a0(&mut e, &input);
+        }))
+        .unwrap_err();
+        assert_eq!(
+            stopped.downcast_ref::<&str>(),
+            Some(&"zero-width DDS component")
+        );
+        // 00a8cb5f saves red on the stack. Green loops at 00a8cb70 before 00a8cbdc.
+        assert_eq!(e.mem.u32(pixels), 0x1234);
     }
 
     #[test]

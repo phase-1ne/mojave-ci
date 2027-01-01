@@ -948,6 +948,7 @@ pub fn load_binary(e: &mut Engine, this: Ptr, stream: Ptr) {
     e.call(KEY_BASED_LOAD_BINARY, &args![this, stream]);
     stream_read(e, stream, at.wrapping_add(FLAGS), 2);
     let bank = e.with_stack(4, |e, local| {
+        e.mem.set_u32(local.addr(), at);
         stream_read(e, stream, local.addr(), 4);
         e.mem.u32(local.addr())
     });

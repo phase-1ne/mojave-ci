@@ -854,17 +854,37 @@ x87_step_operators! {
 /// the exact helpers. The control word is read once.
 #[inline]
 pub fn x87_mul_store32(a: u32, b: u32) -> u32 {
+    x87_mul_store32_under(control_word(), a, b)
+}
+
+/// [`x87_mul_store32`] for a function with several products, which reads the control word once:
+/// `word` is the running thread's, still in force.
+#[inline]
+pub fn x87_mul_store32_under(word: u16, a: u32, b: u32) -> u32 {
     let (x, y) = (f32::from_bits(a), f32::from_bits(b));
-    if x.is_finite() && y.is_finite() {
-        let word = control_word();
-        if word & ROUNDING_CONTROL == ROUND_NEAREST {
-            let p = f64::from(x) * f64::from(y);
-            if word & PRECISION_CONTROL != 0 || p == 0.0 || p.abs() >= F32_SMALLEST_NORMAL {
-                return narrow(p).to_bits();
-            }
+    if word & ROUNDING_CONTROL == ROUND_NEAREST && x.is_finite() && y.is_finite() {
+        let p = f64::from(x) * f64::from(y);
+        if word & PRECISION_CONTROL != 0 || p == 0.0 || p.abs() >= F32_SMALLEST_NORMAL {
+            return narrow(p).to_bits();
         }
     }
     x87_store32(x87_mul(x87_load32(a), x87_m32(b)))
+}
+
+/// `FLD dword a; FSUB dword b; FSTP dword` (`b` a memory operand) under `word`, the running thread's
+/// control word: the difference of two floats as the exe stores it, as its bits.
+///
+/// The fast path, exact: with no NaN or infinity and rounding to nearest, `FSUB` at 24 bits rounds as
+/// a float difference does (one below the normal range is exact in both, one beyond the range is
+/// stored as the same infinity). At 53 bits the difference is rounded twice, which gives the same
+/// float, as 53 is more than twice 24 plus 2.
+#[inline]
+pub fn x87_sub_store32_under(word: u16, a: u32, b: u32) -> u32 {
+    let (x, y) = (f32::from_bits(a), f32::from_bits(b));
+    if word & ROUNDING_CONTROL == ROUND_NEAREST && x.is_finite() && y.is_finite() {
+        return (x - y).to_bits();
+    }
+    x87_store32(x87_sub(x87_load32(a), x87_m32(b)))
 }
 
 /// The smallest normal float, 2^-126, as an `f64`.
@@ -892,22 +912,24 @@ fn narrow(value: f64) -> f32 {
 /// once.
 #[inline]
 pub fn x87_dot3_store32(a: [u32; 3], b: [u32; 3]) -> u32 {
-    if let Some(bits) = dot3_fast(a, b) {
+    if let Some(bits) = x87_dot3_plain(control_word(), a, b) {
         return bits;
     }
     let product = |i: usize| x87_mul(x87_load32(a[i]), x87_m32(b[i]));
     x87_store32(x87_add(x87_add(product(0), product(1)), product(2)))
 }
 
-/// [`x87_dot3_store32`]'s fast path, `None` where it doesn't answer.
+/// [`x87_dot3_store32`]'s fast path under `word`, the running thread's control word; `None` where it
+/// doesn't answer. For a function whose operands stand in another order: where this answers, the
+/// order of the factors and of the first two products makes no difference, and where it doesn't,
+/// the function takes the exact steps in its own order.
 #[inline(always)]
-fn dot3_fast(a: [u32; 3], b: [u32; 3]) -> Option<u32> {
+pub fn x87_dot3_plain(word: u16, a: [u32; 3], b: [u32; 3]) -> Option<u32> {
     let x = a.map(f32::from_bits);
     let y = b.map(f32::from_bits);
     if !(x.iter().chain(&y).all(|v| v.is_finite())) {
         return None;
     }
-    let word = control_word();
     if word & ROUNDING_CONTROL != ROUND_NEAREST {
         return None;
     }
@@ -1934,7 +1956,25 @@ mod tests {
                     a[0],
                     b[0]
                 );
-                fast += u32::from(dot3_fast(a, b).is_some());
+                let difference = x87_store32(x87_sub(x87_load32(a[0]), x87_m32(b[0])));
+                assert_eq!(
+                    x87_sub_store32_under(word, a[0], b[0]),
+                    difference,
+                    "difference {:08x} {:08x} under {word:04x}",
+                    a[0],
+                    b[0]
+                );
+                if let Some(bits) = x87_dot3_plain(word, a, b) {
+                    // The order of the factors and of the first two products makes no difference.
+                    let turned = |i: usize| x87_mul(x87_load32(b[i]), x87_m32(a[i]));
+                    let sum = x87_add(turned(2), x87_add(turned(1), turned(0)));
+                    assert_eq!(
+                        bits,
+                        x87_store32(sum),
+                        "turned {a:08x?} {b:08x?} under {word:04x}"
+                    );
+                    fast += 1;
+                }
             }
         }
         set_control_word(DEFAULT_CONTROL_WORD);

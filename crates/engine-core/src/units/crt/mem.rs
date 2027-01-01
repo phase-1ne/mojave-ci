@@ -318,8 +318,8 @@ fn byte_order(a: u8, b: u8) -> i32 {
 /// `memcmp` (Ghidra's function ID), cdecl: two buffers and a count; answers 0, 1 or -1 by the
 /// first differing byte (unsigned). Counts 0 to 4 compare byte by byte. Larger counts go in
 /// blocks of 32 bytes: each dword compared whole first and, when it differs, byte by byte; the
-/// last 0 to 31 bytes through the jump table the same way, dwords then bytes, in ascending
-/// order. (The exe's unrolled code; the comparisons and their order are these.)
+/// last 0 to 31 bytes through the jump table the same way. A two-byte remainder compares
+/// a whole word before the bytes. A one- or three-byte remainder goes straight to bytes.
 pub fn memcmp(e: &mut Engine, a: u32, b: u32, count: u32) -> i32 {
     let compare_bytes = |e: &Engine, at: u32, n: u32| -> i32 {
         for i in 0..n {
@@ -343,6 +343,9 @@ pub fn memcmp(e: &mut Engine, a: u32, b: u32, count: u32) -> i32 {
             return compare_bytes(e, at, 4);
         }
         at += 4;
+    }
+    if count - at == 2 && e.mem.u16(a.wrapping_add(at)) == e.mem.u16(b.wrapping_add(at)) {
+        return 0;
     }
     compare_bytes(e, at, count - at)
 }

@@ -56,6 +56,7 @@
 use super::{aim, controls, frame, image_space, player_steps, readers, FAMILY};
 use crate::magic::{self, magic_target};
 use crate::scene;
+use crate::setting;
 use crate::{
     ai, animation, cell_refs, dispatch, draw_f, extra_data, forms, interface, multibound, pathing,
 };
@@ -283,12 +284,6 @@ fn narrow(value: f64) -> f32 {
 #[inline]
 fn byte(e: &Engine, at: u32) -> bool {
     e.mem.u8(at) != 0
-}
-
-/// A float setting's value (`00403e20`'s address +4, read).
-#[inline]
-fn setting(e: &Engine, setting: u32) -> f32 {
-    e.mem.f32(setting.wrapping_add(4))
 }
 
 /// The player's process (+0x68), read afresh each time the exe does.
@@ -656,8 +651,8 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 0x00ad_7c80,
                 crate::audio::bsaudio::fn_00ad7c80(e, crate::word_as(audio))
             ));
-            if level > level_limit && (setting(e, VATS_AUDIO_SETTING) as f64) < level_limit {
-                let volume = setting(e, VATS_AUDIO_SETTING);
+            if level > level_limit && (setting::float(e, VATS_AUDIO_SETTING) as f64) < level_limit {
+                let volume = x87_quiet(setting::float(e, VATS_AUDIO_SETTING));
                 let audio = e.mem.u32(AUDIO);
                 typed_call!(
                     crate::audio::FAMILY,
@@ -799,7 +794,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 ));
                 e.mem.set_u8(this.wrapping_add(F_TURBO), 1);
             }
-            let scale = setting(e, TURBO_TIME_SCALE_SETTING);
+            let scale = x87_quiet(setting::float(e, TURBO_TIME_SCALE_SETTING));
             engine_core::typed_call!(
                 crate::bs_core::FAMILY,
                 0x00aa_4db0,
@@ -873,7 +868,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             }
         }
         e.mem.set_u32(FRAME_CLEARED_WORD, 0u32);
-        let targeted = e.mem.u32(this.wrapping_add(F_TARGETED_3D));
+        let targeted = crate::setting::first_word(e, this.wrapping_add(F_TARGETED_3D));
         let target = e.call(0x0056_f930, &args![targeted]).u32(); // -0x4c
         let distant = e.mem.u8(this.wrapping_add(F_TARGET_DISTANT));
         e.call(0x0077_2d10, &args![target, distant as u32]);
@@ -944,8 +939,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         if typed_call!(FAMILY, 0x0096_7a00, player_steps::bumped_reference(e, this)) != 0 {
             let actor_timer = e.mem.f32(this.wrapping_add(F_ACTION_TIMER));
             if actor_timer as f64 <= zero {
-                let setting = BUMP_ACTION_VALUE.wrapping_add(4);
-                let value = e.mem.u32(setting);
+                let value = setting::integer(e, BUMP_ACTION_VALUE);
                 typed_call!(
                     crate::ai::FAMILY,
                     0x008b_c240,
@@ -1174,7 +1168,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
         let check = check - delta;
         e.mem.set_f32(this.wrapping_add(F_CHECK_FOR_ITEMS), check);
         if item_delay as f64 > zero && check as f64 <= zero && cached {
-            let interval = setting(e, ITEM_CHECK_INTERVAL_SETTING);
+            let interval = x87_quiet(setting::float(e, ITEM_CHECK_INTERVAL_SETTING));
             e.mem
                 .set_f32(this.wrapping_add(F_CHECK_FOR_ITEMS), interval);
             engine_core::typed_call!(
@@ -1270,7 +1264,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     crate::ai::actor_state::playercharacter_clear(e, crate::word_as(this))
                 );
                 let tes_object = e.mem.u32(this.wrapping_add(F_PROCESS));
-                let amount = setting(e, CHASE_SETTING);
+                let amount = x87_quiet(setting::float(e, CHASE_SETTING));
                 e.vcall(tes_object, 0x2c8, &args![amount]);
             } else {
                 e.vcall(this, 0x2b8, &args![]);
@@ -1302,7 +1296,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 0x0096_e570,
                 ai::process_lists::sort_close_to_player(e, Ptr::new(PROCESS_LISTS))
             );
-            let interval = setting(e, SORT_ACTOR_DISTANCE_SETTING);
+            let interval = x87_quiet(setting::float(e, SORT_ACTOR_DISTANCE_SETTING));
             e.mem.set_f32(this.wrapping_add(F_SORT_TIMER), interval);
         }
         if byte(e, this.wrapping_add(F_RETURN_TO_GOOD_POSITION)) {
@@ -1441,7 +1435,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             e.call(0x008f_ec10, &args![process, this]).bool()
         } {
             // The player's view is switched by the process; refresh both views.
-            if e.mem.u32(this.wrapping_add(F_GRAB_SPRING)) != 0 {
+            if crate::setting::first_word(e, this.wrapping_add(F_GRAB_SPRING)) != 0 {
                 typed_call!(
                     crate::ai::FAMILY,
                     0x0095_f6a0,
@@ -1668,7 +1662,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             );
             let mover = e.mem.u32(this.wrapping_add(F_MOVER));
             e.vcall(mover, 0x14, &args![delta]);
-            let reload_time = setting(e, DEATH_RELOAD_TIME);
+            let reload_time = setting::float(e, DEATH_RELOAD_TIME);
             if reload_time as f64 > zero {
                 let mode = e.mem.u32(this.wrapping_add(0x108));
                 if mode == 2 || e.mem.u32(this.wrapping_add(0x108)) == 1 {
@@ -1679,8 +1673,8 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                             0x0070_9c40,
                             interface::interface_cpp_p3::interface_set_gun_scope_visible(e, 0)
                         );
-                        let setting = setting(e, DEATH_RELOAD_TIME);
-                        e.mem.set_f32(DEATH_RELOAD_TIMER, setting);
+                        let reload_time = x87_quiet(setting::float(e, DEATH_RELOAD_TIME));
+                        e.mem.set_f32(DEATH_RELOAD_TIMER, reload_time);
                     }
                     let value: f32 = e.mem.f32(DEATH_RELOAD_TIMER);
                     let value = value - delta;
@@ -1854,7 +1848,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     if e.mem.u32(AI_ACTIVATE_STARTED) & 1 == 0 {
                         let flags = e.mem.u32(AI_ACTIVATE_STARTED);
                         e.mem.set_u32(AI_ACTIVATE_STARTED, flags | 1);
-                        let interval = setting(e, ACTIVATE_INTERVAL_SETTING);
+                        let interval = x87_quiet(setting::float(e, ACTIVATE_INTERVAL_SETTING));
                         e.mem.set_f32(AI_ACTIVATE_TIMER, interval);
                     }
                     let wait_a = typed_call!(
@@ -1885,7 +1879,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         let mut timer = timer - delta;
                         e.mem.set_f32(AI_ACTIVATE_TIMER, timer);
                         while (timer as f64) < zero {
-                            let interval = setting(e, ACTIVATE_INTERVAL_SETTING);
+                            let interval = setting::float(e, ACTIVATE_INTERVAL_SETTING);
                             timer += interval;
                             e.mem.set_f32(AI_ACTIVATE_TIMER, timer);
                             let pending = e.mem.u32(PENDING_ACTIVATION);
@@ -1920,7 +1914,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                                     0u32
                                 )
                             );
-                            let interval = setting(e, ACTIVATE_INTERVAL_SETTING);
+                            let interval = x87_quiet(setting::float(e, ACTIVATE_INTERVAL_SETTING));
                             e.mem.set_f32(AI_ACTIVATE_TIMER, interval);
                             e.mem.set_u32(PENDING_ACTIVATION, 0u32);
                             e.call(SOUND_HANDLE_DESTRUCT, &args![handle]);
@@ -2302,7 +2296,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 let second_up = second == 2 || second == 0;
                 let third_up = third == 2 || third == 0;
                 if !first_up || (!second_up && !third_up) {
-                    let interval = setting(e, AMMO_SWAP_SETTING);
+                    let interval = setting::float(e, AMMO_SWAP_SETTING);
                     let timer = e.mem.f32(this.wrapping_add(F_AMMO_SWAP_TIMER));
                     let long_enough = (interval as f64) < timer as f64;
                     engine_core::typed_call!(
@@ -2343,7 +2337,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 {
                     let mut handled = false;
                     if e.mem.u8(ATTACK_HOLD_DONE) == 0 {
-                        let limit = setting(e, ATTACK_HOLD_TIME);
+                        let limit = setting::float(e, ATTACK_HOLD_TIME);
                         let held: f32 = e.mem.f32(ATTACK_HOLD_TIMER);
                         let mut run = (limit as f64) < held as f64;
                         if !run {
@@ -2716,7 +2710,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 0x0040_8840,
                 pathing::point::abs(e, stick_x)
             ));
-            let scale = setting(e, STICK_SCALE_SETTING);
+            let scale = setting::float(e, STICK_SCALE_SETTING);
             // `FLD` the setting, `FMUL` the float, `FSTP`: [`x87_mul_store32`].
             let weighted = f32::from_bits(x87_mul_store32(scale.to_bits(), stick_y.to_bits()));
             let abs_weighted = f64::from(typed_call!(
@@ -2812,14 +2806,14 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                             crate::ai::actor_p6::iron_sights(e, crate::word_as(this))
                         ) != 0);
                     if run {
-                        let limit = setting(e, RUN_WEIGHT_SETTING);
+                        let limit = setting::float(e, RUN_WEIGHT_SETTING);
                         let weight = e.mem.f32(this.wrapping_add(F_GRAB_WEIGHT));
                         run = (limit as f64) >= weight as f64;
                     }
                     if run {
                         or_word(e, word_slot, 0x200);
                     } else {
-                        let walk = setting(e, WALK_SPEED_SETTING);
+                        let walk = x87_quiet(setting::float(e, WALK_SPEED_SETTING));
                         e.mem.set_f32(MOVE_SPEED, walk);
                         or_word(e, word_slot, 0x100);
                     }
@@ -3006,7 +3000,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     or_word(e, word_slot, 0x200);
                 }
             }
-            let limit = setting(e, RUN_WEIGHT_SETTING);
+            let limit = setting::float(e, RUN_WEIGHT_SETTING);
             let weight = e.mem.f32(this.wrapping_add(F_GRAB_WEIGHT));
             if (limit as f64) < weight as f64 {
                 and_word(e, word_slot, 0xfdff);
@@ -3595,10 +3589,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 )
             );
         }
-        if e.mem.u8(WORLD_FLAG) != 0 || {
-            let setting = FREE_FLIGHT_SETTING.wrapping_add(4);
-            e.mem.u8(setting) != 0
-        } {
+        if e.mem.u8(WORLD_FLAG) != 0 || setting::byte(e, FREE_FLIGHT_SETTING) != 0 {
             if !(e.mem.u32(this.wrapping_add(8)) & 0x10 != 0) {
                 let controller = e.call(0x0093_06d0, &args![this]).u32();
                 if controller != 0 {
@@ -3989,7 +3980,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         crate::word_as(1u32)
                     )
                 );
-                let limit = setting(e, VIEW_TOGGLE_HOLD_TIME);
+                let limit = setting::float(e, VIEW_TOGGLE_HOLD_TIME);
                 let timer: f32 = e.mem.f32(VIEW_TOGGLE_TIMER);
                 if limit as f64 > timer as f64 {
                     let same = if typed_call!(FAMILY, 0x004b_71d0, readers::platform_swap(e)) {
@@ -4341,7 +4332,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 // setting x scale x delta, then the zoom minus it (`FSUBR`) or the angle plus it.
                 let orbit_scale: f64 = e.mem.f64(ORBIT_SCALE);
                 let delta_operand = x87_m32(delta.to_bits());
-                let speed_a = setting(e, ORBIT_ZOOM_SPEED);
+                let speed_a = setting::float(e, ORBIT_ZOOM_SPEED);
                 let value = e.mem.u32(ORBIT_ZOOM);
                 let step = x87_mul(
                     x87_mul(x87_load32(speed_a.to_bits()), orbit_scale),
@@ -4349,7 +4340,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 );
                 e.mem
                     .set_u32(ORBIT_ZOOM, x87_store32(x87_sub(x87_m32(value), step)));
-                let speed_b = setting(e, ORBIT_TURN_SPEED);
+                let speed_b = setting::float(e, ORBIT_TURN_SPEED);
                 let angle = e.mem.u32(ORBIT_ANGLE);
                 let step = x87_mul(
                     x87_mul(x87_load32(speed_b.to_bits()), orbit_scale),
@@ -4358,7 +4349,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 let angle = f32::from_bits(x87_store32(x87_add(step, x87_m32(angle))));
                 e.mem.set_f32(ORBIT_ANGLE, angle);
                 let wave = typed_call!(crate::cell_refs::FAMILY, 0x004e_44b0, crate::cell_refs::operations::sin_f32(e, crate::word_as(angle)); registers angle).f64();
-                let amplitude = setting(e, ORBIT_AMPLITUDE);
+                let amplitude = setting::float(e, ORBIT_AMPLITUDE);
                 let heading = x87_mul(x87_mul(x87_load32(amplitude.to_bits()), wave), orbit_scale);
                 e.mem.set_u32(ORBIT_HEADING, x87_store32(heading));
                 let angle: f32 = e.mem.f32(ORBIT_ANGLE);
@@ -4375,8 +4366,8 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 let idle: f32 = e.mem.f32(IDLE_TIME);
                 e.mem.set_f32(IDLE_TIME, idle + delta);
             }
-            if e.mem.u8(AUTO_VANITY_DISABLED.wrapping_add(4)) == 0 {
-                let limit = setting(e, AUTO_VANITY_DELAY);
+            if e.mem.u8(AUTO_VANITY_DISABLED + 4) == 0 {
+                let limit = setting::float(e, AUTO_VANITY_DELAY);
                 let idle: f32 = e.mem.f32(IDLE_TIME);
                 if (limit as f64) < idle as f64
                     && !typed_call!(
@@ -4689,7 +4680,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             }
         }
         if looked_flag {
-            let combat_limit = setting(e, COMBAT_YIELD_WINDOW);
+            let combat_limit = setting::float(e, COMBAT_YIELD_WINDOW);
             let combat_timer = e.mem.f32(this.wrapping_add(F_COMBAT_TIMER));
             let yield_timer = e.mem.f32(this.wrapping_add(F_YIELD_TIMER));
             if combat_limit as f64 > combat_timer as f64
@@ -4700,7 +4691,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     crate::ai::playercharacter_p4::fn_00967da0(e, crate::word_as(this))
                 ) != 0
             {
-                let interval = setting(e, YIELD_INTERVAL);
+                let interval = x87_quiet(setting::float(e, YIELD_INTERVAL));
                 e.mem.set_f32(this.wrapping_add(F_YIELD_TIMER), interval);
             }
         }
@@ -4922,7 +4913,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             // `FILD` the ticks, `FSUB` the float, kept as a double; `FLD` the setting, `FMUL` the
             // double 1000: each rounded at the thread's precision before the compare.
             let elapsed = x87_sub(f64::from(now), x87_m32(last_hello.to_bits()));
-            let limit = setting(e, HELLO_INTERVAL);
+            let limit = setting::float(e, HELLO_INTERVAL);
             let scale: f64 = e.mem.f64(HELLO_SCALE);
             if x87_mul(x87_load32(limit.to_bits()), scale) < elapsed {
                 let reset: f32 = e.mem.f32(TIMER_RESET);

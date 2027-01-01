@@ -184,7 +184,7 @@ fn single_pass(
             gravity: [0.0; 4],
             block,
         };
-        at_precision!(sub_step::<R>(e, &solve, schema, accumulators));
+        x87_steps!(sub_step::<R>(e, &solve, schema, accumulators));
     });
 }
 

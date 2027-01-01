@@ -45,6 +45,7 @@ use super::{
 };
 use crate::magic::{self, magic_target};
 use crate::process;
+use crate::setting;
 use crate::{
     ai_queries, animation, crt, dispatch, extra_data, facegen, forms, game_update, havok,
     multibound, pathing,
@@ -122,11 +123,6 @@ fn double_at(e: &Engine, at: u32) -> f64 {
 /// The frame time (`0084d030` on the frame timer: `FLD` of its +0xc).
 fn frame_time(e: &Engine) -> f64 {
     fld(e, FRAME_TIMER + 0xc)
-}
-
-/// A game setting's value (`00403e20`: the setting's +4), as its bits.
-fn setting_bits(e: &Engine, setting: u32) -> u32 {
-    e.mem.u32(setting.wrapping_add(4))
 }
 
 /// A float pushed as an argument through `FLD`/`FSTP` (a signalling NaN quieted).
@@ -767,7 +763,7 @@ pub fn randomly_play_special_idles(e: &mut Engine, this: Ptr, actor: Ptr) {
         )
     ));
     let limit = x87_mul(
-        x87_load32(setting_bits(e, SPECIAL_IDLE_DISTANCE)),
+        x87_load32(setting::float_bits(e, SPECIAL_IDLE_DISTANCE)),
         x87_m32(scale),
     );
     // `FCOMP` with the distance, `TEST AH, 5`, `JP`: only a smaller limit (not a NaN) stops it.
@@ -804,10 +800,10 @@ pub fn randomly_play_special_idles(e: &mut Engine, this: Ptr, actor: Ptr) {
     let timer = x87_store32(e.vcall(process, 0x334, &[]).f64());
     if x87_load32(timer) < 0.0 {
         // `TEST AH, 0x44`, `JNP`: a value that is not exactly 0.0 (a NaN too) starts the idle.
-        let value = x87_load32(setting_bits(e, SPECIAL_IDLE_TIMER));
+        let value = x87_load32(setting::float_bits(e, SPECIAL_IDLE_TIMER));
         if value != 0.0 {
             e.vcall(process, 0x44, &args![a, 0u32, 2u32, 1u32, 0u32, 1u32]);
-            let reset = pushed(setting_bits(e, SPECIAL_IDLE_TIMER));
+            let reset = pushed(setting::float_bits(e, SPECIAL_IDLE_TIMER));
             e.vcall(process, 0x338, &args![reset]);
             return;
         }

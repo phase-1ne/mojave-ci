@@ -440,10 +440,9 @@ mod hkpsimplecontactconstraintdata_contact_callbacks {
     fn hk_simple_contact_constraint_data_fire_callbacks() {
         Diff::new(entry!(0x00d9_2900, hkpsimplecontactconstraintdata_contact_callbacks::hk_simple_contact_constraint_data_fire_callbacks(Ptr, Ptr, Ptr, u32)))
 
-            .allow_nan_payloads()
             .max_calls(2000)
 
-            .inputs(&[engine_core::typed::diff::Input::Of(&[0,1])]).setup(|e,case| {
+            .inputs(&[engine_core::typed::diff::Input::Of(&[0, 1, 2, 3])]).setup(|e,case| {
                 e.map(0x0100_0000, 0x0030_0000);
                 e.mem.set_f64(RESTITUTION_SCALE, 1.0 / 128.0);
                 e.mem.set_f32(RESTITUTION_LIMIT, 0.3);
@@ -455,10 +454,16 @@ mod hkpsimplecontactconstraintdata_contact_callbacks {
                 for index in 0..4u32 {
                     e.mem.set_f32(LIMIT_TABLE + 4 * index, 10.0 * index as f32);
                 }
-                let count = 3u16-case.word(0) as u16;
+                let count = 3u16 - (case.word(0) & 1) as u16;
                 let owner_bits = 0x0fu8;
-                e.register_double(ESTIMATE_IMPULSE, |_, _| Ret {
-                    st0: 2.0,
+                // 00d92c5f selects the positive NaN for both orders of the tie.
+                let (impulse, factor) = match case.word(0) {
+                    2 => (0xffff_ffff, 0x7fff_ffff),
+                    3 => (0x7fff_ffff, 0xffff_ffff),
+                    _ => (2.0f32.to_bits(), 2.0f32.to_bits()),
+                };
+                e.register_double(ESTIMATE_IMPULSE, move |_, _| Ret {
+                    st0: x87_load32(impulse),
                     ..Ret::default()
                 });
                 for addr in [
@@ -491,7 +496,7 @@ mod hkpsimplecontactconstraintdata_contact_callbacks {
                 e.mem.set_u32(owner + 0x18, entity_b);
                 e.mem.set_u32(owner + 0x30, owner_flags);
                 let info = e.mem.alloc(0x70);
-                e.mem.set_f32(info, 2.0);
+                e.mem.set_u32(info, factor);
                 e.mem.set_u32(info + 0x30, 0x3000);
                 e.mem.set_u32(info + 0x34, 0x3400);
                 e.mem.set_u32(info + 0x60, owner);
@@ -671,12 +676,17 @@ mod hkpsimpleconstraintcontactmgr_contact_event {
     fn hkp_simple_constraint_contact_mgr_add_contact_point_impl() {
         Diff::new(entry!(0x00cf_cf80, hkpsimpleconstraintcontactmgr_contact_event::hkp_simple_constraint_contact_mgr_add_contact_point_impl(Ptr, u32, u32, Ptr, Ptr, u32, Ptr) -> u16))
 
-            .allow_nan_payloads()
             .max_calls(2000)
 
-            .inputs(&[engine_core::typed::diff::Input::Of(&[0,1])]).setup(|e,case| {
+            .inputs(&[engine_core::typed::diff::Input::Of(&[0, 1, 2, 3])]).setup(|e,case| {
                 let status = 0u32;
-                let strength = case.word(0) as u8;
+                let strength = u8::from(case.word(0) == 1);
+                // At 00cfd1ab the larger quiet NaN significand wins in either operand.
+                let (mass, normal) = match case.word(0) {
+                    2 => (0x7fc0_0001, 0x7fc0_0002),
+                    3 => (0x7fc0_0002, 0x7fc0_0001),
+                    _ => (0.5f32.to_bits(), 1.0f32.to_bits()),
+                };
 
                 e.map(0x0102_e000, 0x1000);
                 e.map(0x0109_c000, 0x1000);
@@ -730,7 +740,7 @@ mod hkpsimpleconstraintcontactmgr_contact_event {
                     &seen,
                     ENTITY_MASS_00CAC860,
                     Ret {
-                        st0: 0.5,
+                        st0: x87_load32(mass),
                         ..Ret::default()
                     },
                 );
@@ -751,7 +761,7 @@ mod hkpsimpleconstraintcontactmgr_contact_event {
                 e.mem.set_u32(m.body_b + 0x100, 0);
                 let contact = e.mem.alloc(0x200);
 
-                e.mem.set_f32(contact + 0x10, 1.0);
+                e.mem.set_u32(contact + 0x10, normal);
                 e.mem.set_f32(contact + 0x1c, 7.5);
 
                 let info = e.mem.alloc(0x100);
@@ -1993,6 +2003,21 @@ mod hkpsimulation_link {
             })
             .run()
             .assert_same();
+    }
+
+    #[test]
+    fn constraint_query_prefers_the_positive_nan_in_either_order() {
+        let mut e = Engine::new();
+        let info = Ptr::new(e.mem.alloc(0x130));
+        let query = Ptr::new(e.mem.alloc(0x70));
+        let step = Ptr::new(e.mem.alloc(0x10));
+        e.mem.set_u32(info.addr() + 0x11c, 0x7fff_ffff);
+        e.mem.set_u32(info.addr() + 0x10c, 0xffff_ffff);
+        e.mem.set_u32(info.addr() + 0x120, 0xffff_ffff);
+        hkpsimulation_link::hkp_constraint_query_in_set(&mut e, query, info, step, 0);
+        // FMUL at 00cfa6fe and 00cfa71f breaks equal-significand ties in favor of +NaN.
+        assert_eq!(e.mem.u32(query.addr() + 4), 0x7fff_ffff);
+        assert_eq!(e.mem.u32(query.addr() + 0x18), 0x7fff_ffff);
     }
 
     #[test]

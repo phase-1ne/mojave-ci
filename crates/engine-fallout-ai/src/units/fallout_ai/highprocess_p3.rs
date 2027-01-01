@@ -4358,7 +4358,7 @@ fn detection_event_level(e: &mut Engine, me: u32, other: u32, level: &mut i32) -
         let setting = e
             .call(SETTING_VALUE, &args![DETECTION_VIEW_CONE_SETTING])
             .u32();
-        let angle = e.mem.f32(setting);
+        let angle = x87_quiet(e.mem.f32(setting));
         if e.call(ACTOR_IS_POINT_IN_VIEW_CONE, &args![me, event + 4, angle])
             .bool()
         {
@@ -4852,7 +4852,7 @@ pub fn high_process_run_detection(e: &mut Engine, this: Ptr<HighProcess>, actor:
     }
     e.call(LIST_CLEAR, &args![DETECTION_SCRATCH_LIST]);
     let setting = e.call(SETTING_VALUE, &args![DETECTION_TIMER_SETTING]).u32();
-    let timer = e.mem.f32(setting);
+    let timer = x87_quiet(e.mem.f32(setting));
     if !combat_flag {
         e.mem.set_f32(
             process + DETECTION_TIMER,
@@ -24212,6 +24212,59 @@ mod tests {
         e.mem.set_f32(setting, 5.0);
         assert!(detection_threshold_reached(&mut e, 5));
         assert!(!detection_threshold_below(&mut e, 5));
+    }
+
+    #[test]
+    fn test_high_process_run_detection_quiets_timer_and_view_cone() {
+        let mut e = Engine::new();
+        let (p, actor) = detection_world(&mut e);
+        let event = e.mem.alloc(0x20);
+        let state = e.mem.alloc(0x30);
+        let player = object_with_slots(
+            &mut e,
+            OTHER_TABLE,
+            &[(ACTOR_SLOT_0X22C, 0), (ACTOR_SLOT_POSITION, event + 4)],
+        );
+        e.mem.set_u32(PLAYER_POINTER, player);
+        give_vtable(
+            &mut e,
+            p.addr(),
+            PROCESS_TABLE,
+            &[
+                (SLOT_GET_COMMANDING_ACTOR, 0),
+                (SLOT_GET_ACTORS_DETECTION_EVENT, event),
+                (SLOT_GET_ACTOR_LIGHT_LEVEL, 0),
+                (SLOT_INSERT_INTO_DETECTION_LIST, state),
+                (SLOT_REMOVE_DETECTION_ACTOR, 0),
+            ],
+        );
+        returning(&mut e, ACTOR_PROCESS, p.addr());
+        returning(&mut e, ACTOR_DETECTION_LEVEL, (-10i32) as u32);
+        returning(&mut e, STEALTH_FORMULA, (-10i32) as u32);
+        returning(&mut e, FLOAT_TO_INT, 0);
+        for address in [
+            ACTOR_CREATURE_LIKE,
+            ACTOR_IS_IN_COMBAT_WITH,
+            PROCESS_SHOULD_RUN_COMBAT_DETECTION,
+            PROCESS_SHOULD_RUN_COMBAT_DETECTION_EVENT,
+            ACTOR_POINT_VISIBLE,
+        ] {
+            returning(&mut e, address, 1);
+        }
+        let setting = e.mem.alloc(8);
+        e.mem.set_u32(setting, 0x7f80_0001);
+        e.register_double(SETTING_VALUE, move |_, a| match a[0] {
+            DETECTION_TIMER_SETTING | DETECTION_VIEW_CONE_SETTING => ret(setting),
+            _ => ret(setting + 4),
+        });
+        e.call_log = Some(vec![]);
+        e.call(0x008e_40d0, &args![p, actor, 0.5f32]);
+        // FLD/FSTP at 008e44f8 and 008e4de9 sets bit 22 and keeps the payload.
+        assert_eq!(e.mem.u32(p.addr() + DETECTION_TIMER), 0x7fc0_0001);
+        assert_eq!(
+            calls_to(&e, ACTOR_IS_POINT_IN_VIEW_CONE),
+            vec![vec![actor, event + 4, 0x7fc0_0001]]
+        );
     }
 
     #[test]

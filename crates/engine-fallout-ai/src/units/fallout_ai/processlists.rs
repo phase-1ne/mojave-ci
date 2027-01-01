@@ -1427,8 +1427,10 @@ pub fn processlists_insert_actor_close_to_player(
                 &args![slot + 4, ACTORS_CLOSE_TO_PLAYER_BYTES, slot, moved * 4],
             );
             e.mem.set_u32(slot, actor);
+            // The setting is asked for before the count is read.
+            let cap = max_actors_close_to_player(e);
             let count = e.get(this, ProcessLists::iActorsCloseToPlayer);
-            if count < max_actors_close_to_player(e) && count < MAX_ACTORS_CLOSE_TO_PLAYER {
+            if count < cap && count < MAX_ACTORS_CLOSE_TO_PLAYER {
                 e.set(this, ProcessLists::iActorsCloseToPlayer, count + 1);
             }
         }
@@ -1470,7 +1472,12 @@ pub fn processlists_sort_actors_close_to_player(e: &mut Engine, this: Ptr<Proces
         }
         gap /= 3;
     }
-    while e.get(this, ProcessLists::iActorsCloseToPlayer) > max_actors_close_to_player(e) {
+    loop {
+        // The setting is asked for before the count is read.
+        let cap = max_actors_close_to_player(e);
+        if e.get(this, ProcessLists::iActorsCloseToPlayer) <= cap {
+            break;
+        }
         let count = e.get(this, ProcessLists::iActorsCloseToPlayer);
         // The entry before the slot of `count`: the last used one.
         e.mem.set_u32(slot(count) - 4, 0);

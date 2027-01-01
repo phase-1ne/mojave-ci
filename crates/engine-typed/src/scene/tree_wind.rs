@@ -90,62 +90,69 @@ pub fn set_canopy_shadow_grass(e: &mut Engine, multiplier: f32) {
 /// The trees' update (`cdecl(camera, paused)`): while `paused` only the camera and the canopy
 /// shadow's statics are updated.
 pub fn update(e: &mut Engine, camera: u32, paused: u8) {
-    if paused == 0 {
-        let time = frame_time(e);
-        let clock = x87_store32(x87_add(time, operand(e, CLOCK)));
-        e.set_global(CLOCK, clock);
-        typed_call!(
-            speedtree::FAMILY,
-            0x00b0_7060,
-            speedtree::speedtreert::set_time(e, f32::from_bits(x87_quiet_bits(clock)))
-        );
-    }
-    if camera != 0 {
-        set_camera(e, camera);
-    }
-    if paused == 0 {
-        update_from_sky(e);
-        let manager = manager(e);
-        typed_call!(FAMILY, 0x0066_58b0, update_wind(e, manager));
-    }
-    apply_canopy_shadow_scale(e);
-    let multiplier = setting(e, CANOPY_SHADOW_GRASS);
-    typed_call!(FAMILY, 0x0066_5520, set_canopy_shadow_grass(e, multiplier));
+    e.with_stack(0x48, |e, locals| {
+        // Six vectors from EBP-0x48 through EBP-0x0c, including the sky colour.
+        let base = locals.addr();
+        typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, base + 0x24));
+        if paused == 0 {
+            let time = frame_time(e);
+            let clock = x87_store32(x87_add(time, operand(e, CLOCK)));
+            e.set_global(CLOCK, clock);
+            typed_call!(
+                speedtree::FAMILY,
+                0x00b0_7060,
+                speedtree::speedtreert::set_time(e, f32::from_bits(x87_quiet_bits(clock)))
+            );
+        }
+        if camera != 0 {
+            set_camera(e, camera, base);
+        }
+        if paused == 0 {
+            update_from_sky(e, base + 0x18);
+            let manager = manager(e);
+            typed_call!(FAMILY, 0x0066_58b0, update_wind(e, manager));
+        }
+        apply_canopy_shadow_scale(e);
+        let multiplier = setting(e, CANOPY_SHADOW_GRASS);
+        typed_call!(FAMILY, 0x0066_5520, set_canopy_shadow_grass(e, multiplier));
+    });
 }
 
 /// Gives SpeedTree the camera's position and the direction to it, the camera's first axis reversed.
-fn set_camera(e: &mut Engine, camera: u32) {
-    e.with_stack(0x30, |e, locals| {
-        let [axis, reversed, direction, position] =
-            [0, 0xc, 0x18, 0x24].map(|offset| locals.addr() + offset);
-        for word in [0, 4, 8] {
-            let translate = typed_call!(
-                draw::FAMILY,
-                0x0045_bb80,
-                draw::packet::world_translate(e, camera)
-            );
-            copy_quieted(e, position + word, translate + word);
-        }
-        let axis = typed_call!(
+fn set_camera(e: &mut Engine, camera: u32, base: u32) {
+    let [reversed, axis, vector, direction, position] =
+        [0, 0xc, 0x24, 0x30, 0x3c].map(|offset| base + offset);
+    for word in [0, 4, 8] {
+        let translate = typed_call!(
             draw::FAMILY,
-            0x0045_bba0,
-            draw::packet::rotation_column_0(e, camera, axis)
+            0x0045_bb80,
+            draw::packet::world_translate(e, camera)
         );
-        let minus_one = f32::from_bits(x87_quiet_bits(e.global(MINUS_ONE)));
-        let reversed = typed_call!(
-            pathing::FAMILY,
-            0x004a_3760,
-            pathing::point::scaled(e, Ptr::new(reversed), minus_one, Ptr::new(axis))
-        );
-        for word in [0, 4, 8] {
-            copy_quieted(e, direction + word, reversed.addr() + word);
-        }
-        typed_call!(
-            speedtree::FAMILY,
-            0x00b0_6c10,
-            speedtree::speedtreert::set_camera(e, position, direction)
-        );
-    });
+        copy_quieted(e, position + word, translate + word);
+    }
+    let axis = typed_call!(
+        draw::FAMILY,
+        0x0045_bba0,
+        draw::packet::rotation_column_0(e, camera, axis)
+    );
+    let minus_one = f32::from_bits(x87_quiet_bits(e.global(MINUS_ONE)));
+    let reversed = typed_call!(
+        pathing::FAMILY,
+        0x004a_3760,
+        pathing::point::scaled(e, Ptr::new(reversed), minus_one, Ptr::new(axis))
+    );
+    for word in [0, 4, 8] {
+        let bits = e.mem.u32(reversed.addr() + word);
+        e.mem.set_u32(vector + word, bits);
+    }
+    for word in [0, 4, 8] {
+        copy_quieted(e, direction + word, vector + word);
+    }
+    typed_call!(
+        speedtree::FAMILY,
+        0x00b0_6c10,
+        speedtree::speedtreert::set_camera(e, position, direction)
+    );
 }
 
 /// Copies a float through `FLD` and `FSTP`.
@@ -160,7 +167,7 @@ fn sky(e: &mut Engine) -> u32 {
 }
 
 /// Takes the wind speed, 0 in an interior, and the billboards' colour from the sky.
-fn update_from_sky(e: &mut Engine) {
+fn update_from_sky(e: &mut Engine, colour: u32) {
     if e.global::<u32>(TES) == 0 || sky(e) == 0 {
         return;
     }
@@ -201,16 +208,14 @@ fn update_from_sky(e: &mut Engine) {
     ))
     .ptr();
     let fog_colour = typed_call!(FAMILY, 0x0089_1170, frame::member_at_20(e, fog));
-    e.with_stack(0xc, |e, colour| {
-        for word in [0, 4, 8] {
-            let bits = e.mem.u32(fog_colour + word);
-            e.mem.set_u32(colour.addr() + word, bits);
-        }
-        for index in 0..3 {
-            let material = billboard_material(e);
-            set_material_colour(e, index, material, colour.addr());
-        }
-    });
+    for word in [0, 4, 8] {
+        let bits = e.mem.u32(fog_colour + word);
+        e.mem.set_u32(colour + word, bits);
+    }
+    for index in 0..3 {
+        let material = billboard_material(e);
+        set_material_colour(e, index, material, colour);
+    }
 }
 
 fn billboard_material(e: &mut Engine) -> u32 {

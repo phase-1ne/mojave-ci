@@ -87,32 +87,6 @@ fn crt_sqrt<R: Real>(e: &mut Engine, value: R) -> R {
     spill(R::narrow(root))
 }
 
-fn transform_vertices_in<R: Real>(
-    e: &mut Engine,
-    m: u32,
-    t: u32,
-    count: u32,
-    source: u32,
-    destination: u32,
-) {
-    for index in 0..count {
-        let s = source.wrapping_add(index.wrapping_mul(12));
-        let d = destination.wrapping_add(index.wrapping_mul(12));
-        let x = ((ld::<R>(e, m) * ld::<R>(e, s) + ld::<R>(e, t))
-            + ld::<R>(e, m + 4) * ld::<R>(e, s + 4))
-            + ld::<R>(e, s + 8) * ld::<R>(e, m + 8);
-        fst(e, d, x);
-        let y = ((ld::<R>(e, m + 0xc) * ld::<R>(e, s) + ld::<R>(e, t + 4))
-            + ld::<R>(e, m + 0x10) * ld::<R>(e, s + 4))
-            + ld::<R>(e, m + 0x14) * ld::<R>(e, s + 8);
-        fst(e, d + 4, y);
-        let z = ((ld::<R>(e, m + 0x18) * ld::<R>(e, s) + ld::<R>(e, t + 8))
-            + ld::<R>(e, s + 4) * ld::<R>(e, m + 0x1c))
-            + ld::<R>(e, m + 0x20) * ld::<R>(e, s + 8);
-        fst(e, d + 8, z);
-    }
-}
-
 // Typed from 00a582f0
 pub fn transform_vertices(
     e: &mut Engine,
@@ -122,24 +96,23 @@ pub fn transform_vertices(
     source: Ptr,
     destination: Ptr,
 ) {
-    if float_precision() {
-        transform_vertices_in::<Main24>(
-            e,
-            matrix.addr(),
-            translation.addr(),
-            count,
-            source.addr(),
-            destination.addr(),
-        );
-    } else {
-        transform_vertices_in::<f64>(
-            e,
-            matrix.addr(),
-            translation.addr(),
-            count,
-            source.addr(),
-            destination.addr(),
-        );
+    let (m, t) = (matrix.addr(), translation.addr());
+    let op = |e: &Engine, at| Main24::operand(e.mem.u32(at));
+    for index in 0..count {
+        let s = source.addr().wrapping_add(index.wrapping_mul(12));
+        let d = destination.addr().wrapping_add(index.wrapping_mul(12));
+        let x = ((ld::<Main24>(e, m) * op(e, s) + op(e, t))
+            + ld::<Main24>(e, m + 4) * op(e, s + 4))
+            + ld::<Main24>(e, s + 8) * op(e, m + 8);
+        fst(e, d, x);
+        let y = ((ld::<Main24>(e, m + 0xc) * op(e, s) + op(e, t + 4))
+            + ld::<Main24>(e, m + 0x10) * op(e, s + 4))
+            + ld::<Main24>(e, m + 0x14) * op(e, s + 8);
+        fst(e, d + 4, y);
+        let z = ((ld::<Main24>(e, m + 0x18) * op(e, s) + op(e, t + 8))
+            + ld::<Main24>(e, s + 4) * op(e, m + 0x1c))
+            + ld::<Main24>(e, m + 0x20) * op(e, s + 8);
+        fst(e, d + 8, z);
     }
 }
 
@@ -221,7 +194,9 @@ pub fn to_angle_axis(e: &mut Engine, this: Ptr, angle: Ptr, x: Ptr, y: Ptr, z: P
     }
 }
 
-fn transpose_times_in<R: Real>(e: &mut Engine, a: u32, r: u32, b: u32) {
+// Typed from 00a588a0
+pub fn transpose_times(e: &mut Engine, this: Ptr, result: Ptr, other: Ptr) -> Ptr {
+    let (a, r, b) = (this.addr(), result.addr(), other.addr());
     type Product = (u32, u32);
     let entries: [(u32, [Product; 3]); 9] = [
         (0x00, [(b, a), (b + 0xc, a + 0xc), (b + 0x18, a + 0x18)]),
@@ -259,18 +234,12 @@ fn transpose_times_in<R: Real>(e: &mut Engine, a: u32, r: u32, b: u32) {
         ),
     ];
     for (offset, products) in entries {
-        let term = |(loaded, operand): Product| ld::<R>(e, loaded) * ld::<R>(e, operand);
+        // Only FLD quiets its input before the multiply, at either thread precision.
+        let term = |(loaded, operand): Product| {
+            ld::<Main24>(e, loaded) * Main24::operand(e.mem.u32(operand))
+        };
         let sum = (term(products[0]) + term(products[1])) + term(products[2]);
         fst(e, r + offset, sum);
-    }
-}
-
-// Typed from 00a588a0
-pub fn transpose_times(e: &mut Engine, this: Ptr, result: Ptr, other: Ptr) -> Ptr {
-    if float_precision() {
-        transpose_times_in::<Main24>(e, this.addr(), result.addr(), other.addr());
-    } else {
-        transpose_times_in::<f64>(e, this.addr(), result.addr(), other.addr());
     }
     result
 }

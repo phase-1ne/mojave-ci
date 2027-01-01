@@ -17,6 +17,7 @@ use crate::prelude::*;
 use crate::units::havok_sdk::hkakeyframehierarchyutility::{
     add4, mul4, rotate_and_move, rotate_half, splat, sub4, within_tolerance,
 };
+use crate::units::havok_sdk::hkatwojointsiksolver::inverse_rotate_half;
 use crate::units::havok_sdk::hkpsphereshape::{
     dot3, load_bits, load_vec, refined_reciprocal, shufps, store_vec, unpckhps, Vec4,
 };
@@ -156,14 +157,14 @@ fn xor_bits(v: Vec4, mask: [u32; 4]) -> Vec4 {
 }
 
 /// The three vectors that undo the transform at `transform` (translation, rotation, scale): the
-/// translation turned by the rotation, doubled and negated (all four sign bits flipped), the
-/// rotation with the sign bits of its three lowest lanes flipped, and the reciprocal of the scale
+/// translation rotated back and negated (all four sign bits flipped), the rotation with the sign
+/// bits of its three lowest lanes flipped, and the reciprocal of the scale
 /// (`RCPPS` of its lanes 0 to 2 and 1.0, one Newton step, then the three lowest lanes kept, so
 /// lane 3 is zero).
 pub(crate) fn inverse_transform(e: &Engine, transform: u32) -> [Vec4; 3] {
     let rotation = load_vec(e, transform + 0x10);
     let translation = load_vec(e, transform);
-    let half = rotate_half(e, rotation, translation);
+    let half = inverse_rotate_half(e, rotation, translation);
     let negated = xor_bits(add4(half, half), load_bits(e, SIGN_BITS));
     let inverse_rotation = xor_bits(rotation, load_bits(e, SIGN_BITS_XYZ));
     let scale = load_vec(e, transform + 0x20);

@@ -26,8 +26,6 @@ impl SearchDiff for Diff {
     fn pathing(self) -> Diff {
         self.family_with_doubles(&PATHING)
             .family(&leaf::LEAVES)
-            // The translations call the square root plainly.
-            .translation_calls_plainly(&[0x0040_19d0])
             .control_words(ROUNDING_BY_THREAD)
     }
 

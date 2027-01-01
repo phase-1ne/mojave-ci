@@ -311,7 +311,7 @@ pub fn bs_tree_manager_get_model_array(e: &mut Engine, this: Ptr<BSTreeManager>,
             e.mem.set_u32(found.addr(), array);
             let map = e.get(this, BSTreeManager::pModelMap).addr();
             e.call(MAP_SET_AT, &args![map, form, array]);
-            array
+            e.mem.u32(found.addr())
         })
     })
 }
@@ -610,12 +610,12 @@ pub fn fn_006652c0(e: &mut Engine, this: Ptr, value: u8) {
 /// `011d5d98`) and the clamped static (`00665520`, from `011d5d4c`) are set.
 pub fn fn_006652e0(e: &mut Engine, camera: u32, skip_update: u8) {
     e.with_stack(0x48, |e, block| {
-        let scratch_direction = block.addr();
-        let scratch_scaled = block.addr() + 0x0c;
-        let vector = block.addr() + 0x18;
-        let direction = block.addr() + 0x24;
-        let position = block.addr() + 0x30;
-        let colour = block.addr() + 0x3c;
+        let scratch_scaled = block.addr();
+        let scratch_direction = block.addr() + 0x0c;
+        let colour = block.addr() + 0x18;
+        let vector = block.addr() + 0x24;
+        let direction = block.addr() + 0x30;
+        let position = block.addr() + 0x3c;
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, vector));
         if skip_update == 0 {
             let frame_time = e.call(FRAME_TIME, &args![FRAME_TIME_SOURCE]).f64();

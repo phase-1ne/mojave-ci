@@ -8,7 +8,7 @@
 
 use super::conversation::node_is_empty;
 use super::conversation::node_next;
-use super::dialogue_item::word_at_0;
+use crate::setting::first_word;
 use engine_core::prelude::*;
 
 /// The audio object the precache is given (`00453a70`: the word at `011f6d98`).
@@ -26,9 +26,9 @@ pub fn fn_0083d130(e: &mut Engine, this: Ptr) {
     let mut node = this.addr();
     while node != 0 && !node_is_empty(e, node) {
         let item = item_of(e, node);
-        if word_at_0(e, item) != 0 {
+        if first_word(e, item) != 0 {
             let item = item_of(e, node);
-            let text = word_at_0(e, item);
+            let text = first_word(e, item);
             if engine_core::typed_call!(
                 crate::forms::FAMILY,
                 0x0044_a670,
@@ -37,7 +37,7 @@ pub fn fn_0083d130(e: &mut Engine, this: Ptr) {
             {
                 let item = e.mem.u32(node);
                 let member = item.wrapping_add(0x10);
-                let path = word_at_0(e, member);
+                let path = first_word(e, member);
                 let audio = e.mem.u32(AUDIO_OBJECT);
                 engine_core::typed_call!(
                     crate::audio::FAMILY,

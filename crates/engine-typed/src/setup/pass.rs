@@ -9,6 +9,7 @@
 
 use super::world::{child, flag, root, set_flag, MAIN_WORLD_ACCUM};
 use super::FAMILY;
+use crate::setting;
 use crate::{culling, dispatch, multibound, scene, scene_node, shader};
 use engine_core::ptr::Ptr;
 use engine_core::stage_time::{self, Column, Point};
@@ -970,8 +971,7 @@ pub fn world_pass(
         }
         timed(Column::ExtraPass1, || extra_pass(e, this, target, false));
         timed(Column::ExtraPass2, || extra_pass(e, this, target, true));
-        // `0043d4d0`: the setting's value at +4.
-        if e.mem.i32(SETTING_THREADS.wrapping_add(4)) > 1 {
+        if setting::integer(e, SETTING_THREADS).cast_signed() > 1 {
             typed_call!(
                 crate::ai::FAMILY,
                 0x008c_80e0,

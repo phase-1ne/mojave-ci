@@ -56,7 +56,7 @@ pub fn get_rtti(_e: &mut Engine) -> Ptr {
 }
 
 // Typed from 00a62b60
-pub fn destruct(e: &mut Engine, this: Ptr) {
+pub fn destruct(e: &mut Engine, this: Ptr) -> u32 {
     let base = this.addr();
     e.mem.set_u32(base, RENDERER_VTABLE);
     e.mem.set_u32(RENDERER_GLOBAL, 0);
@@ -69,7 +69,12 @@ pub fn destruct(e: &mut Engine, this: Ptr) {
             release_ref(e, object_ptr);
         }
     }
-    typed_call!(super::FAMILY, 0x00a5_d3d0, object::destruct(e, this.cast()));
+    typed_call!(
+        super::FAMILY,
+        0x00a5_d3d0,
+        object::destruct(e, this.cast()); registers this
+    )
+    .u32()
 }
 
 // Typed from 00a62be0
@@ -410,7 +415,7 @@ pub fn get_viewer_strings(e: &mut Engine, this: Ptr, strings: Ptr) {
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
         entry!(0x00a6_2b50, get_rtti() -> Ptr),
-        entry!(0x00a6_2b60, destruct(Ptr)),
+        entry!(0x00a6_2b60, destruct(Ptr) -> u32),
         entry!(
             0x00a6_2be0,
             build_frame_corners(Ptr, Ptr, Ptr, f32, Ptr, Ptr, Ptr) -> bool

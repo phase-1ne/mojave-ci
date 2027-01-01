@@ -90,10 +90,10 @@ pub fn add_change_flags(e: &mut Engine, map: u32, key: u32, flags: u32) {
                 .addr()
             };
             e.call(MAP_INSERT, &args![map, key, record]);
-        } else if e.mem.u32(record.wrapping_add(RECORD_CLOSED)) != 0 {
+        } else if crate::setting::first_word(e, record.wrapping_add(RECORD_CLOSED)) != 0 {
             return;
         }
-        let value = e.mem.u32(slot.addr());
+        let value = crate::setting::first_word(e, slot.addr());
         typed_call!(FAMILY, 0x0084_1100, or_bits(e, record, value));
     });
 }

@@ -1741,7 +1741,12 @@ pub fn setup_lights(
 
 // Typed from 00bbc610
 pub fn clear_textures(e: &mut Engine, _this: Ptr, pass: Ptr, first: u32) {
-    let pass = pass.addr();
+    clear_stages(e, pass.addr(), first);
+}
+
+/// Takes the texture out of every stage of a pass from `first` on. `00bbdcd0` and `00bbdda0` have
+/// this loop of their own and do not call `00bbc610`.
+fn clear_stages(e: &mut Engine, pass: u32, first: u32) {
     let mut index = first;
     while index < e.mem.u32(pass + 0x18) {
         let stage = e.mem.u32(e.mem.u32(pass + 0x24).wrapping_add(4 * index));
@@ -2047,11 +2052,7 @@ pub fn bind_diffuse(e: &mut Engine, this: Ptr, geometry: Ptr, pass: Ptr) {
         0x00e7_de90,
         crate::shader::state::set_address_modes(e, crate::word_as(stage), 3)
     );
-    typed_call!(
-        FAMILY,
-        0x00bb_c610,
-        clear_textures(e, Ptr::NULL, Ptr::new(pass), 2)
-    );
+    clear_stages(e, pass, 2);
     let second = e.mem.u32(object + 0x60);
     let second = typed_call!(
         FAMILY,
@@ -2092,11 +2093,7 @@ pub fn bind_normal(e: &mut Engine, this: Ptr, geometry: Ptr, pass: Ptr) {
         0x00e7_de90,
         crate::shader::state::set_address_modes(e, crate::word_as(stage), 3)
     );
-    typed_call!(
-        FAMILY,
-        0x00bb_c610,
-        clear_textures(e, Ptr::NULL, Ptr::new(pass), 1)
-    );
+    clear_stages(e, pass, 1);
     e.vcall(this.addr(), 0x108, &args![]);
     let value = e.mem.u32(object + 0x70);
     typed_call!(

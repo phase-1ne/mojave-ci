@@ -10,9 +10,9 @@
 //! Done in place: the `NiPointer` counts (`InterlockedIncrement` / `InterlockedDecrement` as direct
 //! import calls), the light queues' lock given back (the dispatch family's `0040fba0` body, as the
 //! exe inlines it), the objects' `IsNode` and `IsTriBasedGeom` slots and the lights' RTTI slot when
-//! they hold the exe's constant bodies ([`slot_word`]), and the point comparison of a moved light
-//! (`NiPoint3::operator!=` `00439090` and its `operator==` `004390c0`: three float compares), and
-//! the arrays' element moves (`00cb9930`: a 4-byte `memmove` per element).
+//! they hold the exe's constant bodies ([`slot_word`]), and the arrays' element moves
+//! (`00cb9930`: a 4-byte `memmove` per element).
+//! The moved light's point comparison (`00439090`) calls the cell references family.
 //! Typed calls: the queues' lock (`0040fbf0`, the dispatch family's), the counted list's add at the
 //! tail (`00a5a310`, the cell references family's), the object update (`00a59c60`, the scene
 //! family's), the cast (`00653290`, the dispatch family's), the shadow drop of the set-up family
@@ -975,7 +975,7 @@ pub fn make_dynamic(e: &mut Engine, this: Ptr, light: u32) -> u32 {
 /// A moved dynamic point light followed (`thiscall(node, light)`, `ret 4`): only for a dynamic point
 /// light without `bCastShadow`. With its `NiLight` culled (bit 0) the light's cull `00b9ef30` runs;
 /// otherwise, when `bPointPosition` differs from the `NiLight`'s world position (`NiPoint3`'s `!=`,
-/// in place: a component unequal or unordered) and `usFrustumCull` is not 0xff, the position is
+/// a component unequal or unordered) and `usFrustumCull` is not 0xff, the position is
 /// copied (`00b5a9d0`) and the light updated (`00b5d300`).
 pub fn follow_moved_light(e: &mut Engine, this: Ptr, light: u32) {
     if e.mem
@@ -997,17 +997,27 @@ pub fn follow_moved_light(e: &mut Engine, this: Ptr, light: u32) {
     }
     let point = light.wrapping_add(ShadowSceneLight::bPointPosition.off);
     let world = ni_light.wrapping_add(WORLD_TRANSLATE);
-    let [x, y, z] = [0u32, 4, 8].map(|i| e.mem.u32(world.wrapping_add(i)));
-    let same = [0u32, 4, 8]
-        .iter()
-        .all(|&i| e.mem.f32(point.wrapping_add(i)) == e.mem.f32(world.wrapping_add(i)));
-    if same
+    let differs = e.with_stack(0xc, |e, saved| {
+        let x = e.mem.u32(point);
+        let y = e.mem.u32(point.wrapping_add(4));
+        e.mem.set_u32(saved.addr(), x);
+        let z = e.mem.u32(point.wrapping_add(8));
+        e.mem.set_u32(saved.addr() + 8, z);
+        e.mem.set_u32(saved.addr() + 4, y);
+        typed_call!(
+            cell_refs::FAMILY,
+            0x0043_9090,
+            cell_refs::operations::multi_bound_marker_data_differs(e, saved, Ptr::new(world))
+        )
+    });
+    if !differs
         || e.mem
             .u16(light.wrapping_add(ShadowSceneLight::usFrustumCull.off))
             == 0xff
     {
         return;
     }
+    let [x, y, z] = [0u32, 4, 8].map(|i| e.mem.u32(world.wrapping_add(i)));
     typed_call!(
         FAMILY,
         0x00b5_a9d0,

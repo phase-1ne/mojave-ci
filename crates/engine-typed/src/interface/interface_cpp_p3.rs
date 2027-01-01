@@ -6,6 +6,7 @@
 //! read and written in place; the rest of the exe's calls stay by address, in its order.
 
 use super::interface_cpp::in_place;
+use crate::setting;
 use crate::{dispatch, pathing};
 use engine_core::prelude::*;
 use engine_core::typed_call;
@@ -40,7 +41,7 @@ const RENDERER_FLAG: u32 = 0x011c_70ed;
 const RENDERER_WIDTH: u32 = 0x0118_948c;
 const RENDERER_HEIGHT: u32 = 0x0118_9490;
 /// The float of the setting at `01203150` (`00403e20` on it: its `+4`).
-const FLOAT_SETTING: u32 = 0x0120_3154;
+const FLOAT_SETTING: u32 = 0x0120_3150;
 /// `NiCamera::SetViewFrustum` (Xbox PDB), taking a `const NiFrustum*`.
 const NI_CAMERA_SET_VIEW_FRUSTUM: u32 = 0x00a6_faf0;
 /// `00a6fb90` (the camera's), thiscall on the camera with a `float` and a
@@ -211,15 +212,16 @@ pub fn fn_00709d50(e: &mut Engine, camera: u32, scale: f32) {
     e.call(CAMERA_SET_UNIT, &args![camera, unit, 0u32]);
     let aspect = e.mem.f32(RENDERER_WIDTH) / e.mem.f32(RENDERER_HEIGHT);
     let limit = e.global::<f64>(ANGLE_LIMIT);
-    let product = times(
+    // Asked for once to compare and again for the value.
+    let product = |e: &mut Engine| {
+        let factor = setting::float(e, FLOAT_SETTING);
         times(
-            scale * e.mem.f32(FLOAT_SETTING),
-            e.global::<f64>(ANGLE_FACTOR_A),
-        ),
-        e.global::<f64>(ANGLE_FACTOR_B),
-    );
-    let angle = if f64::from(product) < limit {
-        product
+            times(scale * factor, e.global::<f64>(ANGLE_FACTOR_A)),
+            e.global::<f64>(ANGLE_FACTOR_B),
+        )
+    };
+    let angle = if f64::from(product(e)) < limit {
+        product(e)
     } else {
         super::narrow(limit)
     };

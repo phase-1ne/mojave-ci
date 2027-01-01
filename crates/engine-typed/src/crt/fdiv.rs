@@ -7,8 +7,8 @@
 //!
 //! **Registers.** The routines keep their operands on the x87 register stack ([`Registers`], the
 //! extended values) and hand them to each other through frame slots (`FSTP tbyte`, `FLD tbyte`,
-//! which keep every bit). Here they are handed over as values and no frame is built: the tests the
-//! exe makes on a slot's words (a divisor's significand and exponent words) read the value's. A
+//! which keep every bit). The slots are on the guest stack. The arithmetic uses the same values
+//! directly, including the original divisor when the routine rescales only the copy it tests. A
 //! fragment's `FXCH`es, `FLD ST0` and the slot at +0x20 around its `CALL 00ed62f0` leave the stack
 //! with one register replaced by the quotient and, for the popping forms, `ST0` gone: that is what
 //! the fragments do here.
@@ -157,20 +157,23 @@ impl RetVal for Registers {
 }
 
 /// An extended value as three words: the significand's low and high words, then the sign and
-/// exponent in the low half of the third (as `FSTP tbyte` leaves it in a slot of three words).
+/// exponent in the low half of the third. The high half is padding in the caller's frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Extended(pub X87Ext);
+pub struct Extended(pub X87Ext, pub u16);
 
 impl Arg for Extended {
     const WORDS: usize = 3;
     fn take(words: &[u32], i: &mut usize) -> Self {
         let significand = u64::take(words, i);
-        let sign_exponent = low_half(u32::take(words, i));
-        Extended(X87Ext::from_parts(sign_exponent, significand))
+        let last = u32::take(words, i);
+        Extended(
+            X87Ext::from_parts(low_half(last), significand),
+            low_half(last >> 16),
+        )
     }
     fn put(self, out: &mut Vec<u32>) {
         self.0.significand().put(out);
-        out.push(u32::from(self.0.sign_exponent()));
+        out.push(u32::from(self.0.sign_exponent()) | (u32::from(self.1) << 16));
     }
 }
 
@@ -252,9 +255,12 @@ fn integer_bit(value: X87Ext) -> bool {
 /// `FNSTCW` of the caller's word, then the word with every exception masked, 64-bit precision and
 /// rounding to nearest loaded (`OR 0x33f`, `AND 0xf3ff`, `FLDCW`); the caller's word, for the `FLDCW`
 /// that brings it back.
-fn guard(e: &mut Engine) -> u16 {
+fn guard(e: &mut Engine, frame: u32) -> u16 {
     let caller = x87_control_word(e);
-    set_x87_control_word(e, (caller | 0x33f) & 0xf3ff);
+    let guarded = (caller | 0x33f) & 0xf3ff;
+    e.mem.set_u16(frame + 0x18, caller);
+    e.mem.set_u32(frame + 0x1c, u32::from(guarded));
+    set_x87_control_word(e, guarded);
     caller
 }
 
@@ -274,7 +280,7 @@ fn guard(e: &mut Engine) -> u16 {
 ///   divisor, the caller's word comes back and the tests run again on it (`JMP 00ed62f8`); the
 ///   registers keep their operands;
 /// - every other divisor divides at once (with a denormal one, under the caller's word again).
-fn divide(e: &mut Engine, dividend: X87Ext, divisor: X87Ext) -> X87Ext {
+fn divide(e: &mut Engine, frame: u32, dividend: X87Ext, divisor: X87Ext) -> X87Ext {
     let mut tested = divisor;
     loop {
         // 00ed62f8: MOV EAX, [ESP+8]; ADD EAX, EAX; JNC 00ed638a.
@@ -288,7 +294,7 @@ fn divide(e: &mut Engine, dividend: X87Ext, divisor: X87Ext) -> X87Ext {
             if matches!(exponent(tested), 0 | EXPONENT) {
                 return x87_fdiv(dividend, divisor);
             }
-            let caller = guard(e);
+            let caller = guard(e, frame);
             let scale = if exponent(dividend) == 1 {
                 FDIV_SCALE_EXPONENT_ONE
             } else {
@@ -304,7 +310,7 @@ fn divide(e: &mut Engine, dividend: X87Ext, divisor: X87Ext) -> X87Ext {
         if tested.significand() == 0 || exponent(tested) != 0 {
             return x87_fdiv(dividend, divisor);
         }
-        let caller = guard(e);
+        let caller = guard(e, frame);
         let rescale = match exponent(dividend) {
             0 => !integer_bit(dividend),
             EXPONENT => false,
@@ -315,6 +321,7 @@ fn divide(e: &mut Engine, dividend: X87Ext, divisor: X87Ext) -> X87Ext {
             return x87_fdiv(dividend, divisor);
         }
         tested = x87_fmul(divisor, float_operand(e.mem.u32(FDIV_DENORMAL_SCALE)));
+        e.mem.write(frame, &tested.0);
         set_x87_control_word(e, caller);
     }
 }
@@ -328,10 +335,17 @@ pub fn fdiv_routine(
     e: &mut Engine,
     divisor: Extended,
     dividend: Extended,
-    _word_slot: u32,
-    _guarded_slot: u32,
+    word_slot: u32,
+    guarded_slot: u32,
 ) -> f64 {
-    divide(e, dividend.0, divisor.0).store64()
+    e.with_stack(0x20, |e, frame| {
+        let frame = frame.addr();
+        let slots = engine_core::args![divisor, dividend, word_slot, guarded_slot];
+        for (i, &word) in (0u32..).zip(slots.iter()) {
+            e.mem.set_u32(frame + 4 * i, word);
+        }
+        divide(e, frame, dividend.0, divisor.0).store64()
+    })
 }
 
 // ---- The register forms ------------------------------------------------------------------------
@@ -418,8 +432,22 @@ fn divide_registers(
     dividend: usize,
     divisor: usize,
 ) {
-    let quotient = divide(e, regs.st(dividend), regs.st(divisor));
-    regs.set(at, quotient);
+    e.with_stack(0x2c, |e, frame| {
+        let frame = frame.addr();
+        if at == 0 && divisor == 0 {
+            e.mem.write(frame, &regs.st(divisor).0);
+            e.mem.write(frame + 0xc, &regs.st(dividend).0);
+        } else {
+            e.mem.write(frame + 0xc, &regs.st(dividend).0);
+            e.mem.write(frame, &regs.st(divisor).0);
+        }
+        if at == dividend {
+            // Forms 0 and 4 reload the unscaled divisor from a separate slot.
+            e.mem.write(frame + 0x20, &regs.st(divisor).0);
+        }
+        let quotient = divide(e, frame, regs.st(dividend), regs.st(divisor));
+        regs.set(at, quotient);
+    });
 }
 
 // ---- The fragments (the table at 011c259e, in its order) ---------------------------------------
@@ -497,10 +525,8 @@ pub fn form4_st1(e: &mut Engine, mut regs: Registers) -> Written<1> {
 
 // Typed from 00ed649a
 /// Selector 0x0d, `FDIVP ST1, ST0`: `ST1 = ST1 / ST0`, then `ST0` popped through the routine.
-pub fn form5_st1(e: &mut Engine, mut regs: Registers) -> Written<0> {
-    divide_registers(e, &mut regs, 1, 1, 0);
-    regs.pop();
-    Written(regs)
+pub fn form5_st1(e: &mut Engine, regs: Registers) -> Written<0> {
+    Written(divide_popped(e, regs, 1, true))
 }
 
 // Typed from 00ed64aa
@@ -512,10 +538,8 @@ pub fn form6_st1(e: &mut Engine, mut regs: Registers) -> Written<1> {
 
 // Typed from 00ed64be
 /// Selector 0x0f, `FDIVRP ST1, ST0`: `ST1 = ST0 / ST1`, then `ST0` popped through the routine.
-pub fn form7_st1(e: &mut Engine, mut regs: Registers) -> Written<0> {
-    divide_registers(e, &mut regs, 1, 0, 1);
-    regs.pop();
-    Written(regs)
+pub fn form7_st1(e: &mut Engine, regs: Registers) -> Written<0> {
+    Written(divide_popped(e, regs, 1, false))
 }
 
 // Typed from 00ed64ce
@@ -541,10 +565,8 @@ pub fn form4_st2(e: &mut Engine, mut regs: Registers) -> Written<2> {
 
 // Typed from 00ed6532
 /// Selector 0x15, `FDIVP ST2, ST0`: `ST2 = ST2 / ST0`, then `ST0` popped through the routine.
-pub fn form5_st2(e: &mut Engine, mut regs: Registers) -> Written<1> {
-    divide_registers(e, &mut regs, 2, 2, 0);
-    regs.pop();
-    Written(regs)
+pub fn form5_st2(e: &mut Engine, regs: Registers) -> Written<1> {
+    Written(divide_popped(e, regs, 2, true))
 }
 
 // Typed from 00ed6546
@@ -556,10 +578,8 @@ pub fn form6_st2(e: &mut Engine, mut regs: Registers) -> Written<2> {
 
 // Typed from 00ed655e
 /// Selector 0x17, `FDIVRP ST2, ST0`: `ST2 = ST0 / ST2`, then `ST0` popped through the routine.
-pub fn form7_st2(e: &mut Engine, mut regs: Registers) -> Written<1> {
-    divide_registers(e, &mut regs, 2, 0, 2);
-    regs.pop();
-    Written(regs)
+pub fn form7_st2(e: &mut Engine, regs: Registers) -> Written<1> {
+    Written(divide_popped(e, regs, 2, false))
 }
 
 // Typed from 00ed6572
@@ -585,10 +605,8 @@ pub fn form4_st3(e: &mut Engine, mut regs: Registers) -> Written<3> {
 
 // Typed from 00ed65d6
 /// Selector 0x1d, `FDIVP ST3, ST0`: `ST3 = ST3 / ST0`, then `ST0` popped through the routine.
-pub fn form5_st3(e: &mut Engine, mut regs: Registers) -> Written<2> {
-    divide_registers(e, &mut regs, 3, 3, 0);
-    regs.pop();
-    Written(regs)
+pub fn form5_st3(e: &mut Engine, regs: Registers) -> Written<2> {
+    Written(divide_popped(e, regs, 3, true))
 }
 
 // Typed from 00ed65ea
@@ -600,10 +618,8 @@ pub fn form6_st3(e: &mut Engine, mut regs: Registers) -> Written<3> {
 
 // Typed from 00ed6602
 /// Selector 0x1f, `FDIVRP ST3, ST0`: `ST3 = ST0 / ST3`, then `ST0` popped through the routine.
-pub fn form7_st3(e: &mut Engine, mut regs: Registers) -> Written<2> {
-    divide_registers(e, &mut regs, 3, 0, 3);
-    regs.pop();
-    Written(regs)
+pub fn form7_st3(e: &mut Engine, regs: Registers) -> Written<2> {
+    Written(divide_popped(e, regs, 3, false))
 }
 
 // Typed from 00ed6616
@@ -629,10 +645,8 @@ pub fn form4_st4(e: &mut Engine, mut regs: Registers) -> Written<4> {
 
 // Typed from 00ed667a
 /// Selector 0x25, `FDIVP ST4, ST0`: `ST4 = ST4 / ST0`, then `ST0` popped through the routine.
-pub fn form5_st4(e: &mut Engine, mut regs: Registers) -> Written<3> {
-    divide_registers(e, &mut regs, 4, 4, 0);
-    regs.pop();
-    Written(regs)
+pub fn form5_st4(e: &mut Engine, regs: Registers) -> Written<3> {
+    Written(divide_popped(e, regs, 4, true))
 }
 
 // Typed from 00ed668e
@@ -644,10 +658,8 @@ pub fn form6_st4(e: &mut Engine, mut regs: Registers) -> Written<4> {
 
 // Typed from 00ed66a6
 /// Selector 0x27, `FDIVRP ST4, ST0`: `ST4 = ST0 / ST4`, then `ST0` popped through the routine.
-pub fn form7_st4(e: &mut Engine, mut regs: Registers) -> Written<3> {
-    divide_registers(e, &mut regs, 4, 0, 4);
-    regs.pop();
-    Written(regs)
+pub fn form7_st4(e: &mut Engine, regs: Registers) -> Written<3> {
+    Written(divide_popped(e, regs, 4, false))
 }
 
 // Typed from 00ed66ba
@@ -673,10 +685,8 @@ pub fn form4_st5(e: &mut Engine, mut regs: Registers) -> Written<5> {
 
 // Typed from 00ed671e
 /// Selector 0x2d, `FDIVP ST5, ST0`: `ST5 = ST5 / ST0`, then `ST0` popped through the routine.
-pub fn form5_st5(e: &mut Engine, mut regs: Registers) -> Written<4> {
-    divide_registers(e, &mut regs, 5, 5, 0);
-    regs.pop();
-    Written(regs)
+pub fn form5_st5(e: &mut Engine, regs: Registers) -> Written<4> {
+    Written(divide_popped(e, regs, 5, true))
 }
 
 // Typed from 00ed6732
@@ -688,10 +698,8 @@ pub fn form6_st5(e: &mut Engine, mut regs: Registers) -> Written<5> {
 
 // Typed from 00ed674a
 /// Selector 0x2f, `FDIVRP ST5, ST0`: `ST5 = ST0 / ST5`, then `ST0` popped through the routine.
-pub fn form7_st5(e: &mut Engine, mut regs: Registers) -> Written<4> {
-    divide_registers(e, &mut regs, 5, 0, 5);
-    regs.pop();
-    Written(regs)
+pub fn form7_st5(e: &mut Engine, regs: Registers) -> Written<4> {
+    Written(divide_popped(e, regs, 5, false))
 }
 
 // Typed from 00ed675e
@@ -717,10 +725,8 @@ pub fn form4_st6(e: &mut Engine, mut regs: Registers) -> Written<6> {
 
 // Typed from 00ed67c2
 /// Selector 0x35, `FDIVP ST6, ST0`: `ST6 = ST6 / ST0`, then `ST0` popped through the routine.
-pub fn form5_st6(e: &mut Engine, mut regs: Registers) -> Written<5> {
-    divide_registers(e, &mut regs, 6, 6, 0);
-    regs.pop();
-    Written(regs)
+pub fn form5_st6(e: &mut Engine, regs: Registers) -> Written<5> {
+    Written(divide_popped(e, regs, 6, true))
 }
 
 // Typed from 00ed67d6
@@ -732,10 +738,8 @@ pub fn form6_st6(e: &mut Engine, mut regs: Registers) -> Written<6> {
 
 // Typed from 00ed67ee
 /// Selector 0x37, `FDIVRP ST6, ST0`: `ST6 = ST0 / ST6`, then `ST0` popped through the routine.
-pub fn form7_st6(e: &mut Engine, mut regs: Registers) -> Written<5> {
-    divide_registers(e, &mut regs, 6, 0, 6);
-    regs.pop();
-    Written(regs)
+pub fn form7_st6(e: &mut Engine, regs: Registers) -> Written<5> {
+    Written(divide_popped(e, regs, 6, false))
 }
 
 // Typed from 00ed6802
@@ -761,10 +765,8 @@ pub fn form4_st7(e: &mut Engine, mut regs: Registers) -> Written<7> {
 
 // Typed from 00ed6866
 /// Selector 0x3d, `FDIVP ST7, ST0`: `ST7 = ST7 / ST0`, then `ST0` popped through the routine.
-pub fn form5_st7(e: &mut Engine, mut regs: Registers) -> Written<6> {
-    divide_registers(e, &mut regs, 7, 7, 0);
-    regs.pop();
-    Written(regs)
+pub fn form5_st7(e: &mut Engine, regs: Registers) -> Written<6> {
+    Written(divide_popped(e, regs, 7, true))
 }
 
 // Typed from 00ed687a
@@ -776,25 +778,30 @@ pub fn form6_st7(e: &mut Engine, mut regs: Registers) -> Written<7> {
 
 // Typed from 00ed6892
 /// Selector 0x3f, `FDIVRP ST7, ST0`: `ST7 = ST0 / ST7`, then `ST0` popped through the routine.
-pub fn form7_st7(e: &mut Engine, mut regs: Registers) -> Written<6> {
-    divide_registers(e, &mut regs, 7, 0, 7);
-    regs.pop();
-    Written(regs)
+pub fn form7_st7(e: &mut Engine, regs: Registers) -> Written<6> {
+    Written(divide_popped(e, regs, 7, false))
 }
 
 // ---- The register and memory-operand entries ---------------------------------------------------
 
-/// `SUB ESP, 0x2c`, `ST0` and `ST1` into the frame's slots and `CALL 00ed62f0`: both popped and the
-/// quotient pushed, `ST1 / ST0` when `ST0` went to the divisor slot, `ST0 / ST1` otherwise.
-fn divide_popped(e: &mut Engine, mut regs: Registers, st0_is_divisor: bool) -> Registers {
-    let st0 = regs.pop();
-    let st1 = regs.pop();
-    let quotient = if st0_is_divisor {
-        divide(e, st1, st0)
-    } else {
-        divide(e, st0, st1)
-    };
-    regs.push(quotient);
+/// Forms 5 and 7 and the two-register entries pop ST0 and replace ST(i) with the quotient.
+/// Neither needs the extra divisor copy at +0x20.
+fn divide_popped(e: &mut Engine, mut regs: Registers, i: usize, st0_is_divisor: bool) -> Registers {
+    let top = regs.pop();
+    let other = regs.st(i - 1);
+    e.with_stack(0x2c, |e, frame| {
+        let frame = frame.addr();
+        let quotient = if st0_is_divisor {
+            e.mem.write(frame, &top.0);
+            e.mem.write(frame + 0xc, &other.0);
+            divide(e, frame, other, top)
+        } else {
+            e.mem.write(frame + 0xc, &top.0);
+            e.mem.write(frame, &other.0);
+            divide(e, frame, top, other)
+        };
+        regs.set(i - 1, quotient);
+    });
     regs
 }
 
@@ -803,28 +810,28 @@ fn divide_popped(e: &mut Engine, mut regs: Registers, st0_is_divisor: bool) -> R
 /// dividend slot (`FSTP tbyte [ESP]; FSTP tbyte [ESP+0xc]`) and the routine: `ST0 = ST1 / ST0` with
 /// both popped.
 pub fn divide_st1_by_st0(e: &mut Engine, regs: Stack<2>) -> Registers {
-    divide_popped(e, regs.0, true)
+    divide_popped(e, regs.0, 1, true)
 }
 
 // Typed from 00ed68b9
 /// The reversed memory-operand entries' division (no Ghidra name): `ST0` into the dividend slot,
 /// `ST1` into the divisor slot and the routine: `ST0 = ST0 / ST1` with both popped.
 pub fn divide_st0_by_st1(e: &mut Engine, regs: Stack<2>) -> Registers {
-    divide_popped(e, regs.0, false)
+    divide_popped(e, regs.0, 1, false)
 }
 
 // Typed from 00ed6acc
 /// A register entry (no Ghidra name; `EAX` kept, `PUSH EAX` .. `POP EAX`): as `00ed68a6`, `ST0 = ST1
 /// / ST0` with both popped.
 pub fn divide_st1_by_st0_kept(e: &mut Engine, regs: Stack<2>) -> Registers {
-    divide_popped(e, regs.0, true)
+    divide_popped(e, regs.0, 1, true)
 }
 
 // Typed from 00ed6ae1
 /// A register entry (no Ghidra name; `EAX` kept; `exp`'s handler `00ed9301` calls it for `1 / x`
 /// with the flaw flag set): as `00ed68b9`, `ST0 = ST0 / ST1` with both popped.
 pub fn divide_st0_by_st1_kept(e: &mut Engine, regs: Stack<2>) -> Registers {
-    divide_popped(e, regs.0, false)
+    divide_popped(e, regs.0, 1, false)
 }
 
 /// Whether the stack-top field is 0 (`FNSTSW AX; AND EAX, 0x3800` gives 0): the engine keeps no
@@ -872,12 +879,14 @@ fn memory_form(
         return divide_top(e, regs);
     }
     regs.fxch(1);
-    let kept = regs.pop();
-    regs.push(operand);
-    let mut regs = divide_top(e, regs);
-    regs.push(kept);
-    regs.fxch(1);
-    regs
+    e.with_stack(0xc, |e, spill| {
+        e.mem.write(spill.addr(), &regs.pop().0);
+        regs.push(operand);
+        let mut regs = divide_top(e, regs);
+        regs.push(super::crt_c::load_extended(e, spill.addr()));
+        regs.fxch(1);
+        regs
+    })
 }
 
 /// `FILD word`: the operand word's low half as a signed integer.
@@ -1015,23 +1024,67 @@ pub fn fprem_body(
     kept: Extended,
     dividend: Extended,
 ) -> Remainder {
-    let (mut remainder, status) = x87_fprem(dividend.0, divisor.0);
+    e.with_stack(0x30, |e, frame| {
+        let frame = frame.addr();
+        let slots = engine_core::args![divisor, kept, dividend];
+        for (i, &word) in (0u32..).zip(slots.iter()) {
+            e.mem.set_u32(frame + 4 * i, word);
+        }
+        remainder(e, frame, edx, divisor.0, kept.0, dividend.0)
+    })
+}
+
+/// The remainder and its saved condition codes in the caller's frame.
+fn remainder(
+    e: &mut Engine,
+    frame: u32,
+    edx: u32,
+    divisor: X87Ext,
+    kept: X87Ext,
+    dividend: X87Ext,
+) -> Remainder {
+    let (mut remainder, status) = x87_fprem(dividend, divisor);
     let status = status & CONDITION_CODES;
-    let mut st1 = divisor.0;
+    let mut st1 = divisor;
     if edx & 3 != 0 {
+        e.mem.set_u16(frame + 0x2c, status);
         if edx & 1 != 0 {
             let word = x87_control_word(e);
+            e.mem.set_u16(frame + 0x24, word);
+            let slot = e.mem.u32(frame + 0x24);
+            e.mem.set_u32(frame + 0x28, slot | 0x300);
             set_x87_control_word(e, word | 0x300);
             let unscale = double_operand(e.mem.u64(FPREM_UNSCALE));
             remainder = x87_fmul(remainder, unscale);
             set_x87_control_word(e, word);
         }
-        st1 = kept.0;
+        st1 = kept;
     }
     Remainder {
         regs: Registers(vec![st1, remainder]),
         status,
     }
+}
+
+/// `CALL 00ed6af6` with the operands in the caller's frame. The uniform form rounds `ST0` to a
+/// double, so the body is called by address only when something replaced it.
+fn call_body(
+    e: &mut Engine,
+    frame: u32,
+    edx: u32,
+    divisor: X87Ext,
+    kept: X87Ext,
+    dividend: X87Ext,
+) -> Remainder {
+    if !e.is_replaced(0x00ed_6af6) {
+        return remainder(e, frame, edx, divisor, kept, dividend);
+    }
+    let mut words = vec![edx];
+    words.extend((0..9).map(|k| e.mem.u32(frame + 4 * k)));
+    let answer = e.call(0x00ed_6af6, &words);
+    let mut left = Remainder::from_ret(answer);
+    left.regs.0.insert(0, kept);
+    left
 }
 
 // Typed from 00ed6cfc
@@ -1050,51 +1103,44 @@ pub fn fprem_adjusted(e: &mut Engine, regs: Stack<2>) -> Remainder {
     let mut regs = regs.0;
     let dividend = regs.pop();
     let divisor = regs.pop();
-    let left = if exponent(divisor) != 0 {
-        fprem_body(
-            e,
-            0,
-            Extended(divisor),
-            Extended(divisor),
-            Extended(dividend),
-        )
-    } else if divisor.significand() == 0 {
-        // 00ed6da7: FPREM.
-        let (remainder, status) = x87_fprem(dividend, divisor);
-        Remainder {
-            regs: Registers(vec![divisor, remainder]),
-            status: status & CONDITION_CODES,
+    let left = e.with_stack(0x30, |e, frame| {
+        let frame = frame.addr();
+        e.mem.write(frame + 0x18, &dividend.0);
+        e.mem.write(frame, &divisor.0);
+        if exponent(divisor) != 0 {
+            return call_body(e, frame, 0, divisor, divisor, dividend);
         }
-    } else {
+        if divisor.significand() == 0 {
+            // 00ed6da7 has an FPREM of its own.
+            return remainder(e, frame, 0, divisor, divisor, dividend);
+        }
+        e.mem.write(frame + 0xc, &divisor.0);
         let caller = x87_control_word(e);
+        e.mem.set_u16(frame + 0x24, caller);
+        let slot = e.mem.u32(frame + 0x24);
+        e.mem.set_u32(frame + 0x28, slot | 0x33f);
         set_x87_control_word(e, caller | 0x33f);
         let scale = double_operand(e.mem.u64(FPREM_DENORMAL_SCALE));
         if exponent(dividend) <= 0x7fbe {
             let scaled_dividend = x87_fmul(dividend, scale);
+            e.mem.write(frame + 0x18, &scaled_dividend.0);
             let scaled_divisor = x87_fmul(divisor, scale);
+            e.mem.write(frame, &scaled_divisor.0);
             set_x87_control_word(e, caller);
-            fprem_body(
-                e,
-                3,
-                Extended(scaled_divisor),
-                Extended(divisor),
-                Extended(scaled_dividend),
-            )
+            call_body(e, frame, 3, scaled_divisor, divisor, scaled_dividend)
         } else {
-            // 00ed6d79: the changed word stored again, loaded with 64-bit precision and loaded back.
+            // 00ed6d79 saves the changed word again and leaves it in effect.
             let changed = x87_control_word(e);
+            e.mem.set_u16(frame + 0x24, changed);
+            let slot = e.mem.u32(frame + 0x24);
+            e.mem.set_u32(frame + 0x28, slot | 0x300);
             set_x87_control_word(e, changed | 0x300);
             let scaled_divisor = x87_fmul(divisor, scale);
+            e.mem.write(frame, &scaled_divisor.0);
             set_x87_control_word(e, changed);
-            fprem_body(
-                e,
-                2,
-                Extended(scaled_divisor),
-                Extended(divisor),
-                Extended(dividend),
-            )
+            call_body(e, frame, 2, scaled_divisor, divisor, dividend)
         }
-    };
+    });
     regs.0.extend(left.regs.0);
     Remainder {
         regs,

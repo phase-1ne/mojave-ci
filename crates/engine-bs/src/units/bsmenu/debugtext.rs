@@ -394,8 +394,8 @@ fn font_object(e: &mut Engine, number: i32) -> u32 {
 /// `sin` and `cos` of a `float` angle as `FSINCOS` leaves them, stored to
 /// `float`.
 fn sin_cos(angle: f32) -> (f32, f32) {
-    let angle = angle as f64;
-    (angle.sin() as f32, angle.cos() as f32)
+    let (sin, cos) = engine_core::x87::x87_fsincos32(angle.to_bits());
+    (f32::from_bits(sin), f32::from_bits(cos))
 }
 
 /// Rotation about the first axis, nine `float`s as the code lays them out:

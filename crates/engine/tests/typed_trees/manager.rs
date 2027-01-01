@@ -486,8 +486,6 @@ fn manager_switches_of_a_new_manager() {
         Diff::new(entry)
             .manager()
             .ignore_calls(LOCK_FREE_IN_PLACE)
-            // The trees setting's reader, done in place.
-            .ignore_calls(&[0x0040_8d60])
             .inputs(&[Input::Of(&[1, 0, 0x80]), Input::Of(&[0x0101_0100, 1, 0x80])])
             .setup(|e, case| {
                 construct_world(e, 0, case.word(1), 9);
@@ -558,6 +556,28 @@ fn array_world(e: &mut Engine, array: Array) -> Vec<u32> {
         no_block_of(e, 8);
     }
     vec![manager, if array == Array::NoForm { 0 } else { FORM }]
+}
+
+#[test]
+fn model_array_fills_the_lookup_slot_before_insertion() {
+    let mut e = Engine::new_untyped_for_test();
+    manager_world(&mut e);
+    let manager = manager(&mut e);
+    model_map(&mut e, manager, 5, &[]);
+    let block = e.mem.alloc(8);
+    stand_in(&mut e, 0x0040_1000, 1, move |_, _| block.into_ret());
+    stand_in(&mut e, 0x0085_3130, 3, |_, _| 0u32.into_ret());
+    stand_in(&mut e, 0x0084_4700, 3, move |e, a| {
+        let slot = logged_words(e, 0x0085_3130)[2];
+        // 00664aea skips the count and 00664b06 stores that pointer before SetAt.
+        assert_eq!(e.mem.u32(slot), block + 4);
+        assert_eq!(a[2], block + 4);
+        Ret::default()
+    });
+
+    let array = tree_manager::model_array(&mut e, Ptr::new(manager), FORM);
+    assert_eq!(array, block + 4);
+    assert_eq!(calls(&e, 0x0084_4700, 3), 1);
 }
 
 #[test]

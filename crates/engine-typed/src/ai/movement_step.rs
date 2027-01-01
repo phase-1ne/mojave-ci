@@ -746,13 +746,13 @@ fn resync_collision(e: &mut Engine, actor: u32, skeleton: u32, key: u32, second:
         );
     }
     typed_call!(crate::cell_refs::FAMILY, 0x0056_1580, crate::cell_refs::methods::tesobjectrefr_invoke_body_entity(e, crate::word_as(body), 1u8); words body, 1u32);
-    // `006815c0` and `00559450` (the list's node, its word at 0) and `00726070` (the next, +4) in
-    // place.
+    // `006815c0` (the list's node) and `00726070` (the next, +4) in place; the node's word
+    // (`00559450`) is asked for twice, for the test and for its use.
     while list != 0 {
-        let node = e.mem.u32(list);
-        if node == 0 {
+        if crate::setting::first_word(e, list) == 0 {
             break;
         }
+        let node = crate::setting::first_word(e, list);
         if !second {
             let found = cast_if(e, ENTRY_TABLE_B, node);
             if found != 0 {

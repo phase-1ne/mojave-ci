@@ -488,7 +488,6 @@ fn avoid_nearby() {
 #[test]
 fn intersect() {
     Diff::new(entry!(0x0098_99a0, group::intersect(Ptr) -> bool))
-        .translation_calls_plainly(&[0x0040_19d0])
         .family(&LEAVES)
         .family(&engine_typed::ai::AI)
         .family(&engine_typed::scripts::SCRIPTS)

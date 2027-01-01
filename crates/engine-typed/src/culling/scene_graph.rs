@@ -16,6 +16,7 @@
 use super::{camera, FAMILY};
 use crate::native::{float_precision, Real};
 use crate::scene;
+use crate::setting;
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, typed_call, Engine};
@@ -54,6 +55,10 @@ const SLOT_ATTACH_CHILD: u32 = 0xdc;
 const BS_FAR_DISTANCE: u32 = 0x00c5_2450;
 const GAME_FAR_DISTANCE: u32 = 0x0087_86b0;
 
+/// The settings the game's far distance asks for.
+const FAR_MIN_SETTING: u32 = 0x0120_3120;
+const FAR_MAX_SETTING: u32 = 0x0120_312c;
+const FAR_PCT_SETTING: u32 = 0x0120_3138;
 /// The settings' value words: `fNoLODFarDistanceMin`, `Max`, `Pct`, `fNearDistance`, `fDefaultFOV`,
 /// `bAutoViewDistance` (a byte), `iAutoViewLowFrameRate`, `iAutoViewHiFrameRate`,
 /// `iAutoViewMinDistance` (all `:Display`).
@@ -488,8 +493,8 @@ fn interior_distance(e: &mut Engine, tes: u32) -> Option<f32> {
 }
 
 /// A setting's value as the exe copies it.
-fn setting(e: &Engine, value: u32) -> f32 {
-    f32::from_bits(moved(e, value))
+fn setting_float(e: &mut Engine, setting: u32) -> f32 {
+    f32::from_bits(x87_quiet_bits(setting::float_bits(e, setting)))
 }
 
 // Typed from 008786b0
@@ -522,11 +527,11 @@ pub fn game_far_distance(e: &mut Engine, this: Ptr) -> f32 {
         };
     }
     let d = match interior_distance(e, tes) {
-        Some(d) if above_or_unordered(d, zero) && !(setting(e, FAR_MAX) < d) => d,
-        _ => setting(e, FAR_MAX),
+        Some(d) if above_or_unordered(d, zero) && !(setting_float(e, FAR_MAX_SETTING) < d) => d,
+        _ => setting_float(e, FAR_MAX_SETTING),
     };
-    let pct = setting(e, FAR_PCT);
-    let min = setting(e, FAR_MIN);
+    let pct = setting_float(e, FAR_PCT_SETTING);
+    let min = setting_float(e, FAR_MIN_SETTING);
     typed_call!(
         scene::FAMILY,
         0x004b_3ab0,

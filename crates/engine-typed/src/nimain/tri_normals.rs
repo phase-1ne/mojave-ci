@@ -5,7 +5,7 @@
 use super::helpers::low_u16;
 use super::layout::NiPoint3;
 use super::point3_xenon;
-use crate::native::{directed_rounding, float_precision, Main24, Real};
+use crate::native::{Main24, Real};
 use engine_core::ptr::Ptr;
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
@@ -40,7 +40,7 @@ enum AddOrder {
 }
 
 fn edge_diff<R: Real>(minuend: u32, subtrahend: u32) -> u32 {
-    (R::load(minuend) - R::load(subtrahend)).store()
+    (R::load(minuend) - R::operand(subtrahend)).store()
 }
 
 fn compute_triangle_normal<R: Real>(
@@ -76,10 +76,10 @@ fn compute_triangle_normal<R: Real>(
 fn add_normal<R: Real>(e: &mut Engine, at: u32, normal: [R; 3], order: [AddOrder; 3]) {
     for (axis, (value, form)) in normal.into_iter().zip(order).enumerate() {
         let slot = at.wrapping_add(u32::try_from(axis).unwrap_or(0) * 4);
-        let stored = R::load(e.mem.u32(slot));
+        let stored = e.mem.u32(slot);
         let sum = match form {
-            AddOrder::StoredFirst => stored + value,
-            AddOrder::ComponentFirst => value + stored,
+            AddOrder::StoredFirst => R::load(stored) + value,
+            AddOrder::ComponentFirst => value + R::operand(stored),
         };
         e.mem.set_u32(slot, sum.store());
     }
@@ -235,7 +235,12 @@ fn tri_strips_calculate_normals_in<R: Real>(e: &mut Engine, this: Ptr) {
                 let entry = |idx: u16| normals.wrapping_add(u32::from(idx) * VERTEX_STRIDE);
                 add_normal(e, entry(first), normal, [StoredFirst; 3]);
                 add_normal(e, entry(second), normal, [StoredFirst; 3]);
-                add_normal(e, entry(third), normal, [ComponentFirst; 3]);
+                add_normal(
+                    e,
+                    entry(third),
+                    normal,
+                    [StoredFirst, ComponentFirst, ComponentFirst],
+                );
             }
             j = j.wrapping_add(1);
         }
@@ -255,20 +260,12 @@ fn tri_strips_calculate_normals_in<R: Real>(e: &mut Engine, this: Ptr) {
 
 // Typed from 00a8ab40
 pub fn tri_strips_calculate_normals(e: &mut Engine, this: Ptr) {
-    if float_precision() || directed_rounding() {
-        tri_strips_calculate_normals_in::<Main24>(e, this);
-    } else {
-        tri_strips_calculate_normals_in::<f64>(e, this);
-    }
+    tri_strips_calculate_normals_in::<Main24>(e, this);
 }
 
 // Typed from 00a8ed40
 pub fn tri_shape_calculate_normals(e: &mut Engine, this: Ptr) {
-    if float_precision() || directed_rounding() {
-        tri_shape_calculate_normals_in::<Main24>(e, this);
-    } else {
-        tri_shape_calculate_normals_in::<f64>(e, this);
-    }
+    tri_shape_calculate_normals_in::<Main24>(e, this);
 }
 
 /// This unit's functions, by exe address.

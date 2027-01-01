@@ -63,10 +63,8 @@ const INLINED: &[u32] = &[
     0x0044_e010,
     0x0044_edb0,
     0x0044_ee20,
-    0x0044_f3e0,
     0x0052_9000,
     0x0053_7e90,
-    0x0055_9450,
     0x0066_65a0,
     0x006e_bde0,
     0x006e_cba0,
@@ -130,6 +128,8 @@ impl LockfreeCase for Diff {
         self.family(&lockfree::LOCKFREE)
             .family(&leaf::LEAVES)
             .ignore_calls(INLINED)
+            // The exe asks this for its own iterator and node pointers too.
+            .local_at(0x0055_9450, 0, 4)
             .max_calls(MAX_CALLS)
     }
 }
@@ -3828,34 +3828,6 @@ fn queue(e: &mut Engine, listed: u32, retired: u32, named: u32, batch: u32) -> Q
     }
 }
 
-/// [`INLINED`] less the queue's thread count (`0044f3e0`) and the leaf getter `00559450`, which the
-/// queue's typed code calls as functions.
-const QUEUE_INLINED: &[u32] = &[
-    0x0040_fbe0,
-    0x0044_b4b0,
-    0x0044_d7f0,
-    0x0044_ddc0,
-    0x0044_de20,
-    0x0044_de40,
-    0x0044_de80,
-    0x0044_dec0,
-    0x0044_df00,
-    0x0044_df20,
-    0x0044_dff0,
-    0x0044_e010,
-    0x0044_edb0,
-    0x0044_ee20,
-    0x0052_9000,
-    0x0053_7e90,
-    0x0066_65a0,
-    0x006e_bde0,
-    0x006e_cba0,
-    0x006e_cd40,
-    0x0072_6070,
-    0x0092_c870,
-    0x0096_a2d0,
-];
-
 /// [`INLINED`] less the count taken (`0092c870`), which [`holder::copy_pointer`] calls itself.
 const HOLDER_INLINED: &[u32] = &[
     0x0040_fbe0,
@@ -3872,10 +3844,8 @@ const HOLDER_INLINED: &[u32] = &[
     0x0044_e010,
     0x0044_edb0,
     0x0044_ee20,
-    0x0044_f3e0,
     0x0052_9000,
     0x0053_7e90,
-    0x0055_9450,
     0x0066_65a0,
     0x006e_bde0,
     0x006e_cba0,
@@ -3891,7 +3861,7 @@ trait QueueCases {
 impl QueueCases for Diff {
     fn queue_case(self) -> Diff {
         self.family(&lockfree::LOCKFREE)
-            .ignore_calls(QUEUE_INLINED)
+            .ignore_calls(INLINED)
             .max_calls(MAX_CALLS)
             .scope_local()
     }
@@ -4458,4 +4428,110 @@ fn construct_loader_queues() {
         .loader_queue()
         .run()
         .assert_same();
+}
+
+/// The keys of each bucket's nodes in order, with their marks, and the map's count.
+fn nodes(e: &Engine, w: &World) -> Vec<Vec<(u32, u32)>> {
+    let mut lists = vec![vec![(e.mem.u32(w.map + 0x18), 0)]];
+    for bucket in 0..NUM_BUCKETS {
+        let mut list = Vec::new();
+        let mut n = e.mem.u32(w.buckets + bucket * 4) & !1;
+        while n != 0 {
+            let next = e.mem.u32(n + 8);
+            list.push((e.mem.u32(n), next & 1));
+            n = next & !1;
+        }
+        lists.push(list);
+    }
+    lists
+}
+
+/// In play nothing sees the locals that the walks ask `00559450` for, unless a plugin replaces that
+/// function: the walks then go without their stack frame. They answer, leave behind and count in
+/// the thread's turn the same as with a stand-in that does what `00559450` does, and the stand-in
+/// is asked for locals by each walk.
+#[test]
+fn walks_without_a_frame_answer_as_those_with_one() {
+    // By key: the first node (which takes none), the search and the removal.
+    const BY_KEY: [u32; 3] = [0x0044_e550, 0x0052_9030, 0x0052_8ce0];
+    // By value: the find and the two removals, each against the value of the bucket's first and
+    // second node, the spare object (a miss in every bucket) and none.
+    const BY_VALUE: [u32; 3] = [0x0044_e820, 0x0044_d3f0, 0x0090_66d0];
+    // More calls than a walk makes: what is left of it afterwards tells how many counted.
+    const TURN: u64 = 1 << 32;
+    for walk in BY_KEY.into_iter().chain(BY_VALUE) {
+        let cases: &[u32] = match walk {
+            0x0044_e550 => &[0],
+            _ if BY_VALUE.contains(&walk) => &[0, 1, 2, 3],
+            _ => KEYS,
+        };
+        let mut locals = 0;
+        for bucket in 0..NUM_BUCKETS {
+            for &case in cases {
+                let [plain, asked] = [false, true].map(|replaced| {
+                    let mut e = Engine::new_untyped_for_test();
+                    e.typed_apply_for_test(&engine_core::typed::all_families(), "");
+                    let w = world(&mut e, true);
+                    let out = e.mem.alloc(4);
+                    let held = holder_of(&mut e, 0);
+                    let words = Rc::new(Cell::new(0));
+                    if replaced {
+                        let seen = words.clone();
+                        e.register_double(0x0055_9450, move |e, a| {
+                            if e.in_locals(a[0]) {
+                                seen.set(seen.get() + 1);
+                            }
+                            ret(e.mem.u32(a[0]))
+                        });
+                    }
+                    let args = match walk {
+                        0x0044_e550 => vec![w.face, bucket, out, held],
+                        _ if BY_VALUE.contains(&walk) => {
+                            let wanted = wanted_holder(&mut e, &w, bucket, case);
+                            vec![w.face, bucket, wanted]
+                        }
+                        _ => vec![w.face, bucket, case],
+                    };
+                    let direct =
+                        e.typed_direct(leaf::FAMILY, 0x0055_9450) && !e.typed_noting_direct();
+                    e.slice_hook = Some(|_, _| {});
+                    e.slice_left = TURN;
+                    let answer = e.call(walk, &args).u32() & 0xff;
+                    let calls = TURN - e.slice_left;
+                    let face: Vec<u32> = (0..0x24)
+                        .step_by(4)
+                        .map(|at| e.mem.u32(w.face + at))
+                        .collect();
+                    let left = (answer, e.mem.u32(out), e.mem.u32(held), face, nodes(&e, &w));
+                    (
+                        left,
+                        calls,
+                        words.get(),
+                        direct,
+                        e.guest_stack_region().is_some(),
+                    )
+                });
+                let at = format!("{walk:08x}, bucket {bucket}, case {case}");
+                assert!(
+                    plain.3,
+                    "{at}: 00559450 is not direct, so this run has the frame too"
+                );
+                assert!(!asked.3, "{at}: the stand-in does not replace 00559450");
+                assert!(asked.4, "{at}: no stack for the locals with the stand-in");
+                // `009066d0` calls `00906820`, which makes a stack for its own locals either way.
+                assert!(
+                    !plain.4 || walk == 0x0090_66d0,
+                    "{at}: a stack for locals was made without the stand-in"
+                );
+                assert_eq!(plain.0, asked.0, "{at}");
+                assert_eq!(plain.1, asked.1, "{at}: calls counted in the thread's turn");
+                assert_eq!(plain.2, 0, "{at}");
+                locals += asked.2;
+            }
+        }
+        assert!(
+            locals > 0,
+            "{walk:08x}: the stand-in was asked for no local"
+        );
+    }
 }

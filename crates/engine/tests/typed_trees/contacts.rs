@@ -549,13 +549,8 @@ const UPDATE_LOCALS: &[(u32, usize, u32)] = &[
     (PLAY_COLLISION_SOUND, 0, 0x24),
 ];
 
-/// What `UpdateBSTreeNode` and its callees do in place besides: the reads of counted pointers and of
-/// settings, the steps of the comparison of two velocities, and the C runtime's `sqrt`.
+/// What `UpdateBSTreeNode` and its callees do in place besides: the steps of the comparison of two velocities, and the C runtime's `sqrt`.
 const UPDATE_IN_PLACE: &[u32] = &[
-    0x0055_9450,
-    0x0040_3e20,
-    0x0040_8d60,
-    0x0043_d4d0,
     0x0045_8990,
     0x0045_89c0,
     0x0045_8a10,
@@ -565,7 +560,7 @@ const UPDATE_IN_PLACE: &[u32] = &[
 ];
 /// What the translations of its callees run without a call: the lock around the read of a phantom's
 /// collidable, and the square root under a point's length.
-const UPDATE_PLAIN: &[u32] = &[0x0043_b5b0, 0x0043_b5f0, 0x0043_b5d0, 0x0040_19d0];
+const UPDATE_PLAIN: &[u32] = &[0x0043_b5b0, 0x0043_b5f0, 0x0043_b5d0];
 
 trait Updates {
     /// What the comparisons of `UpdateBSTreeNode` have in common.

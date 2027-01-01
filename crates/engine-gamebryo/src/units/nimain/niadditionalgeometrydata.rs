@@ -544,7 +544,7 @@ pub fn fn_00a72eb0(
 /// each index below the array's size), the stream entries given back to the
 /// memory manager when present, the block array's storage freed
 /// (`00aa10f0`, after its base vtable), then `NiObject`'s destructor.
-pub fn fn_00a73080(e: &mut Engine, this: Ptr) {
+pub fn fn_00a73080(e: &mut Engine, this: Ptr) -> u32 {
     let base = this.addr();
     e.mem.set_u32(base, NI_ADDITIONAL_GEOMETRY_DATA_VTABLE);
     if e.mem.u16(base + BLOCKS_SIZE) != 0 {
@@ -564,7 +564,7 @@ pub fn fn_00a73080(e: &mut Engine, this: Ptr) {
     let storage = e.mem.u32(base + BLOCKS_BASE);
     e.mem.set_u32(base + BLOCKS, BLOCK_ARRAY_BASE_VTABLE);
     e.call(NI_FREE, &args![storage]);
-    e.call(NI_OBJECT_DESTRUCT, &args![this]);
+    e.call(NI_OBJECT_DESTRUCT, &args![this]).u32()
 }
 
 // Translated from 00a730e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1520,7 +1520,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         ),
         entry!(0x00a7_2cb0, fn_00a72cb0(Ptr, u32)),
         entry!(0x00a7_2eb0, fn_00a72eb0(Ptr, u32, u32, u32, u32, u16)),
-        entry!(0x00a7_3080, fn_00a73080(Ptr)),
+        entry!(0x00a7_3080, fn_00a73080(Ptr) -> u32),
         entry!(
             0x00a7_30e0,
             ni_additional_geometry_data_set_data_stream_count(Ptr, u32)

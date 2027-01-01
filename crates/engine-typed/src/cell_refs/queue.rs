@@ -32,8 +32,8 @@
 //!
 //! **Native.** The base form's type
 //! (`00401170`), the reference's flag word (`00444d00`), the task's priority (`0043cc60`: byte 2 of
-//! its key at +0x10), the task pointer's set-up with no task (`00528cb0`) and the task it holds
-//! (`00559450`) are done in place. The task pointer's assignment (`006f74f0`,
+//! its key at +0x10) and the task pointer's set-up with no task (`00528cb0`) are done in place. The
+//! task pointer's assignment (`006f74f0`,
 //! `NiPointer<QueuedFile>`'s `operator=`) and release (`0044cbf0`), the count taken (`0092c870`),
 //! the cell's two counters (`00444cc0`, `00444ce0`) and `TESObjectREFR::Is3DCritical` (`00572350`)
 //! are typed here and registered at their addresses (the first three are the counted-pointer bodies
@@ -400,10 +400,10 @@ pub fn queue_reference(e: &mut Engine, this: u32, reference: u32, priority: u32,
         e.mem.set_u32(holder, 0);
         let queued = e.mem.u32(this.wrapping_add(QUEUED_MAP));
         if map_find(e, queued, reference, holder) {
-            let task = e.mem.u32(holder);
+            let task = crate::setting::first_word(e, holder);
             let own = (e.mem.u32(task.wrapping_add(TASK_KEY)) >> 16) & 0xff;
             if own != priority {
-                let task = e.mem.u32(holder);
+                let task = crate::setting::first_word(e, holder);
                 e.vcall(task, SLOT_SET_PRIORITY, &args![priority]);
             }
         } else {
@@ -435,7 +435,7 @@ pub fn queue_reference(e: &mut Engine, this: u32, reference: u32, priority: u32,
                     let later_map = e.mem.u32(this.wrapping_add(LATER_MAP));
                     map_add(e, later_map, reference, holder, 1);
                 } else {
-                    let task = e.mem.u32(holder);
+                    let task = crate::setting::first_word(e, holder);
                     e.vcall(task, SLOT_QUEUE_ME, &args![]);
                 }
                 if parent_cell(e, reference) != 0 {

@@ -5,14 +5,15 @@
 //!
 //! The marked-pointer helpers the exe calls for each step (`0044dec0`, `0044df00`, `0044df20`,
 //! `0044dff0`, `00537e90`, `0044e010`, `006ecba0`, `0044ee20`) and the release of the slots at the
-//! end (`00529000`) are done in place here: they read and write the same words.
+//! end (`00529000`) are done in place here: they read and write the same words. `00559450`, which
+//! reads each word that is compared or swapped, is called.
 
 use super::layout::{
     BucketHead, HashListNode, Holder, InterfaceManager, LockFreeMap, MapInterface, Marked, NodeSlot,
 };
 use super::store::{
-    alloc, clear_word, free, holder_set, map_get, map_store, pointer_from_holder, store, store_for,
-    swap_link, tag,
+    alloc, clear_word, first_word, free, holder_set, local_word, map_get, map_store,
+    pointer_from_holder, store, store_for, swap_link, tag, with_locals,
 };
 use super::{
     field_ptr, holder, node, FAMILY, SCOPE_BEGIN, SCOPE_CONTEXT, SCOPE_END, SCOPE_MODE, SOURCE_FILE,
@@ -47,11 +48,56 @@ fn publish(e: &Engine, s: Store, slot: Ptr<NodeSlot>, node: Ptr<HashListNode>) {
     s.store_seq(e, field_ptr(slot, NodeSlot::node).addr(), node.addr());
 }
 
-/// The link at `link` read again after a [`publish`], to check the node published is still the one
-/// it names.
+/// `N` words of a block, one for each local the game asks `00559450` for in the function; all null
+/// without a block ([`with_locals`]).
 #[inline(always)]
-fn recheck(e: &Engine, s: Store, link: Ptr<BucketHead>) -> Marked {
-    Marked(s.load_seq(e, field_ptr(link, BucketHead::head).addr()))
+fn locals<const N: usize>(block: Ptr) -> [Ptr; N] {
+    if block.is_null() {
+        return [block; N];
+    }
+    std::array::from_fn(|i| Ptr::new(block.addr() + 4 * i as u32))
+}
+
+/// Whether the link at `link`, read again after a [`publish`], still names `node`, the node
+/// published. The game asks `00559450` for the link's word, then for the node, which it keeps in a
+/// local (`local`).
+#[inline(always)]
+fn still_names(
+    e: &mut Engine,
+    s: Store,
+    link: Ptr<BucketHead>,
+    local: Ptr,
+    node: Ptr<HashListNode>,
+) -> bool {
+    let named = first_word(e, s, field_ptr(link, BucketHead::head).addr());
+    named == local_word(e, s, local, node.addr())
+}
+
+/// Whether the current node's link, read again after a [`publish`], is still the next node the
+/// interface keeps (with its mark). The game asks `00559450` for the interface's word, then for the
+/// link's.
+#[inline(always)]
+fn next_unchanged(e: &mut Engine, s: Store, this: Ptr<MapInterface>) -> bool {
+    let next = first_word(e, s, field_ptr(this, MapInterface::next).addr());
+    let node = s.get(e, this, MapInterface::current).node();
+    let link = HashListNode::next_link(node);
+    next == first_word(e, s, field_ptr(link, BucketHead::head).addr())
+}
+
+/// The compare-and-swap of a link from `expected` to `new`, each with the local the game keeps it in
+/// and asks `00559450` for, `expected` first; `link` gives the link after them.
+#[inline(always)]
+fn swap_from_locals(
+    e: &mut Engine,
+    s: Store,
+    (expected, expected_local): (u32, Ptr),
+    (new, new_local): (u32, Ptr),
+    link: impl FnOnce(&mut Engine) -> Ptr<BucketHead>,
+) -> bool {
+    let expected = local_word(e, s, expected_local, expected);
+    let new = local_word(e, s, new_local, new);
+    let link = link(e);
+    swap_link(e, s, link.addr(), new, expected)
 }
 
 // Typed from 0044e550
@@ -102,8 +148,7 @@ fn first_node(
     take: impl Fn(&mut Engine, Ptr<HashListNode>),
 ) -> bool {
     let s = store(e);
-    let found;
-    loop {
+    let found = with_locals(e, s, 4, |e, local| loop {
         // A stable head: the one published is the one still there.
         loop {
             let map = s.get(e, this, MapInterface::map);
@@ -122,14 +167,13 @@ fn first_node(
             publish(e, s, slot, current);
             let seen = s.get(e, this, MapInterface::current).node();
             let link = s.get(e, this, MapInterface::previous);
-            if recheck(e, s, link).word() == seen.addr() {
+            if still_names(e, s, link, local, seen) {
                 break;
             }
         }
         let node = s.get(e, this, MapInterface::current).node();
         if node.is_null() {
-            found = false;
-            break;
+            break false;
         }
         let key = s.get(e, node, HashListNode::key);
         let map = s.get(e, this, MapInterface::map);
@@ -138,10 +182,9 @@ fn first_node(
         take(e, node);
         let node = s.get(e, this, MapInterface::current).node();
         if !s.get(e, node, HashListNode::next).is_marked() {
-            found = true;
-            break;
+            break true;
         }
-    }
+    });
     release_slots(e, this);
     found
 }
@@ -206,72 +249,80 @@ fn search_with<const RETIRE: u32>(
     let map = s.get(e, this, MapInterface::map);
     let buckets = map_get(e, s, map, LockFreeMap::pBuckets);
     let head_link = LockFreeMap::bucket(buckets, bucket);
-    'start: loop {
-        s.set(e, this, MapInterface::previous, head_link);
-        let link = s.get(e, this, MapInterface::previous);
-        let head = s.get(e, link, BucketHead::head);
-        s.set(e, this, MapInterface::current, head);
-        let current = s.get(e, this, MapInterface::current).node();
-        let slot = s.get(e, this, MapInterface::current_slot);
-        publish(e, s, slot, current);
-        let seen = s.get(e, this, MapInterface::current).node();
-        let link = s.get(e, this, MapInterface::previous);
-        if recheck(e, s, link).word() != seen.addr() {
-            continue 'start;
-        }
-        loop {
-            let node = s.get(e, this, MapInterface::current).node();
-            if node.is_null() {
-                return 0;
-            }
-            let next = s.get(e, node, HashListNode::next);
-            s.set(e, this, MapInterface::next, next);
-            let next = s.get(e, this, MapInterface::next).node();
-            let slot = s.get(e, this, MapInterface::next_slot);
-            publish(e, s, slot, next);
-            let next = s.get(e, this, MapInterface::next);
-            let node = s.get(e, this, MapInterface::current).node();
-            if next != recheck(e, s, HashListNode::next_link(node)) {
-                continue 'start;
-            }
-            let node_key = s.get(e, node, HashListNode::key);
+    with_locals(e, s, 12, |e, block| {
+        let [first, current_copy, next_copy] = locals(block);
+        'start: loop {
+            s.set(e, this, MapInterface::previous, head_link);
+            let link = s.get(e, this, MapInterface::previous);
+            let head = s.get(e, link, BucketHead::head);
+            s.set(e, this, MapInterface::current, head);
+            let current = s.get(e, this, MapInterface::current).node();
+            let slot = s.get(e, this, MapInterface::current_slot);
+            publish(e, s, slot, current);
             let seen = s.get(e, this, MapInterface::current).node();
             let link = s.get(e, this, MapInterface::previous);
-            if recheck(e, s, link).word() != seen.addr() {
+            if !still_names(e, s, link, first, seen) {
                 continue 'start;
             }
-            if !s.get(e, this, MapInterface::next).is_marked() {
-                let map = s.get(e, this, MapInterface::map);
-                if e.vcall(map.addr(), KEY_NOT_BELOW_SLOT, &args![node_key, key])
-                    .bool()
-                {
-                    let map = s.get(e, this, MapInterface::map);
-                    return e
-                        .vcall(map.addr(), KEY_EQUAL_SLOT, &args![node_key, key])
-                        .u32();
+            loop {
+                let node = s.get(e, this, MapInterface::current).node();
+                if node.is_null() {
+                    return 0;
                 }
-                let node = s.get(e, this, MapInterface::current).node();
-                s.set(
-                    e,
-                    this,
-                    MapInterface::previous,
-                    HashListNode::next_link(node),
-                );
-                let node = s.get(e, this, MapInterface::current).node();
-                let slot = s.get(e, this, MapInterface::previous_slot);
-                publish(e, s, slot, node);
-            } else {
+                let next = s.get(e, node, HashListNode::next);
+                s.set(e, this, MapInterface::next, next);
                 let next = s.get(e, this, MapInterface::next).node();
-                let link = s.get(e, this, MapInterface::previous);
-                if !swap_link(e, s, link.addr(), next.addr(), seen.addr()) {
+                let slot = s.get(e, this, MapInterface::next_slot);
+                publish(e, s, slot, next);
+                if !next_unchanged(e, s, this) {
                     continue 'start;
                 }
                 let node = s.get(e, this, MapInterface::current).node();
-                retire_by::<RETIRE>(e, this, node);
+                let node_key = s.get(e, node, HashListNode::key);
+                let seen = s.get(e, this, MapInterface::current).node();
+                let link = s.get(e, this, MapInterface::previous);
+                if !still_names(e, s, link, current_copy, seen) {
+                    continue 'start;
+                }
+                if !s.get(e, this, MapInterface::next).is_marked() {
+                    let map = s.get(e, this, MapInterface::map);
+                    if e.vcall(map.addr(), KEY_NOT_BELOW_SLOT, &args![node_key, key])
+                        .bool()
+                    {
+                        let map = s.get(e, this, MapInterface::map);
+                        return e
+                            .vcall(map.addr(), KEY_EQUAL_SLOT, &args![node_key, key])
+                            .u32();
+                    }
+                    let node = s.get(e, this, MapInterface::current).node();
+                    s.set(
+                        e,
+                        this,
+                        MapInterface::previous,
+                        HashListNode::next_link(node),
+                    );
+                    let node = s.get(e, this, MapInterface::current).node();
+                    let slot = s.get(e, this, MapInterface::previous_slot);
+                    publish(e, s, slot, node);
+                } else {
+                    let next = s.get(e, this, MapInterface::next).node();
+                    let swapped = swap_from_locals(
+                        e,
+                        s,
+                        (seen.addr(), current_copy),
+                        (next.addr(), next_copy),
+                        |e| s.get(e, this, MapInterface::previous),
+                    );
+                    if !swapped {
+                        continue 'start;
+                    }
+                    let node = s.get(e, this, MapInterface::current).node();
+                    retire_by::<RETIRE>(e, this, node);
+                }
+                step_to_next(e, this);
             }
-            step_to_next(e, this);
         }
-    }
+    })
 }
 
 // Typed from 005292a0
@@ -449,30 +500,41 @@ fn remove_from_bucket_with<const RETIRE: u32>(
     key: u32,
 ) -> bool {
     let s = store(e);
-    let removed = loop {
-        let hit: u32 = search_by::<RETIRE>(e, this, bucket, key);
-        if hit & 0xff == 0 {
-            break false;
-        }
-        let next = s.get(e, this, MapInterface::next).node();
-        let marked = next.addr() | 1;
-        let current = s.get(e, this, MapInterface::current).node();
-        let link = HashListNode::next_link(current);
-        if !swap_link(e, s, link.addr(), marked, next.addr()) {
-            continue;
-        }
-        let current = s.get(e, this, MapInterface::current).node();
-        let previous = s.get(e, this, MapInterface::previous);
-        if swap_link(e, s, previous.addr(), next.addr(), current.addr()) {
+    let removed = with_locals(e, s, 12, |e, block| {
+        let [next_copy, marked_copy, current_copy] = locals(block);
+        loop {
+            let hit: u32 = search_by::<RETIRE>(e, this, bucket, key);
+            if hit & 0xff == 0 {
+                break false;
+            }
+            let next = s.get(e, this, MapInterface::next).node();
+            let marked = next.addr() | 1;
+            let swapped =
+                swap_from_locals(e, s, (next.addr(), next_copy), (marked, marked_copy), |e| {
+                    HashListNode::next_link(s.get(e, this, MapInterface::current).node())
+                });
+            if !swapped {
+                continue;
+            }
             let current = s.get(e, this, MapInterface::current).node();
-            retire_by::<RETIRE>(e, this, current);
-        } else {
-            let _: u32 = search_by::<RETIRE>(e, this, bucket, key);
+            let unlinked = swap_from_locals(
+                e,
+                s,
+                (current.addr(), current_copy),
+                (next.addr(), next_copy),
+                |e| s.get(e, this, MapInterface::previous),
+            );
+            if unlinked {
+                let current = s.get(e, this, MapInterface::current).node();
+                retire_by::<RETIRE>(e, this, current);
+            } else {
+                let _: u32 = search_by::<RETIRE>(e, this, bucket, key);
+            }
+            let map = s.get(e, this, MapInterface::map);
+            e.vcall(map.addr(), DECREMENT_COUNT_SLOT, &[]);
+            break true;
         }
-        let map = s.get(e, this, MapInterface::map);
-        e.vcall(map.addr(), DECREMENT_COUNT_SLOT, &[]);
-        break true;
-    };
+    });
     release_slots(e, this);
     removed
 }
@@ -503,66 +565,74 @@ pub fn find_value(e: &mut Engine, this: Ptr<MapInterface>, bucket: u32, value: P
     let map = s.get(e, this, MapInterface::map);
     let buckets = map_get(e, s, map, LockFreeMap::pBuckets);
     let head_link = LockFreeMap::bucket(buckets, bucket);
-    'start: loop {
-        s.set(e, this, MapInterface::previous, head_link);
-        let link = s.get(e, this, MapInterface::previous);
-        let head = s.get(e, link, BucketHead::head);
-        s.set(e, this, MapInterface::current, head);
-        let current = s.get(e, this, MapInterface::current).node();
-        let slot = s.get(e, this, MapInterface::current_slot);
-        publish(e, s, slot, current);
-        let seen = s.get(e, this, MapInterface::current).node();
-        let link = s.get(e, this, MapInterface::previous);
-        if recheck(e, s, link).word() != seen.addr() {
-            continue 'start;
-        }
-        loop {
-            let node = s.get(e, this, MapInterface::current).node();
-            if node.is_null() {
-                return false;
-            }
-            let next = s.get(e, node, HashListNode::next);
-            s.set(e, this, MapInterface::next, next);
-            let next = s.get(e, this, MapInterface::next).node();
-            let slot = s.get(e, this, MapInterface::next_slot);
-            publish(e, s, slot, next);
-            let next = s.get(e, this, MapInterface::next);
-            let node = s.get(e, this, MapInterface::current).node();
-            if next != recheck(e, s, HashListNode::next_link(node)) {
-                continue 'start;
-            }
-            let node_value = s.get(e, node, HashListNode::value);
+    with_locals(e, s, 12, |e, block| {
+        let [first, current_copy, next_copy] = locals(block);
+        'start: loop {
+            s.set(e, this, MapInterface::previous, head_link);
+            let link = s.get(e, this, MapInterface::previous);
+            let head = s.get(e, link, BucketHead::head);
+            s.set(e, this, MapInterface::current, head);
+            let current = s.get(e, this, MapInterface::current).node();
+            let slot = s.get(e, this, MapInterface::current_slot);
+            publish(e, s, slot, current);
             let seen = s.get(e, this, MapInterface::current).node();
             let link = s.get(e, this, MapInterface::previous);
-            if recheck(e, s, link).word() != seen.addr() {
+            if !still_names(e, s, link, first, seen) {
                 continue 'start;
             }
-            if !s.get(e, this, MapInterface::next).is_marked() {
-                if node_value == e.get(value, KEY_WORD) {
-                    return true;
+            loop {
+                let node = s.get(e, this, MapInterface::current).node();
+                if node.is_null() {
+                    return false;
                 }
-                let node = s.get(e, this, MapInterface::current).node();
-                s.set(
-                    e,
-                    this,
-                    MapInterface::previous,
-                    HashListNode::next_link(node),
-                );
-                let node = s.get(e, this, MapInterface::current).node();
-                let slot = s.get(e, this, MapInterface::previous_slot);
-                publish(e, s, slot, node);
-            } else {
+                let next = s.get(e, node, HashListNode::next);
+                s.set(e, this, MapInterface::next, next);
                 let next = s.get(e, this, MapInterface::next).node();
-                let link = s.get(e, this, MapInterface::previous);
-                if !swap_link(e, s, link.addr(), next.addr(), seen.addr()) {
+                let slot = s.get(e, this, MapInterface::next_slot);
+                publish(e, s, slot, next);
+                if !next_unchanged(e, s, this) {
                     continue 'start;
                 }
                 let node = s.get(e, this, MapInterface::current).node();
-                typed_call!(FAMILY, 0x0066_6510, retire_other(e, this, node));
+                let node_value = s.get(e, node, HashListNode::value);
+                let seen = s.get(e, this, MapInterface::current).node();
+                let link = s.get(e, this, MapInterface::previous);
+                if !still_names(e, s, link, current_copy, seen) {
+                    continue 'start;
+                }
+                if !s.get(e, this, MapInterface::next).is_marked() {
+                    if node_value == e.get(value, KEY_WORD) {
+                        return true;
+                    }
+                    let node = s.get(e, this, MapInterface::current).node();
+                    s.set(
+                        e,
+                        this,
+                        MapInterface::previous,
+                        HashListNode::next_link(node),
+                    );
+                    let node = s.get(e, this, MapInterface::current).node();
+                    let slot = s.get(e, this, MapInterface::previous_slot);
+                    publish(e, s, slot, node);
+                } else {
+                    let next = s.get(e, this, MapInterface::next).node();
+                    let swapped = swap_from_locals(
+                        e,
+                        s,
+                        (seen.addr(), current_copy),
+                        (next.addr(), next_copy),
+                        |e| s.get(e, this, MapInterface::previous),
+                    );
+                    if !swapped {
+                        continue 'start;
+                    }
+                    let node = s.get(e, this, MapInterface::current).node();
+                    typed_call!(FAMILY, 0x0066_6510, retire_other(e, this, node));
+                }
+                step_to_next(e, this);
             }
-            step_to_next(e, this);
         }
-    }
+    })
 }
 
 /// The interface's insertion into a bucket (`thiscall(bucket, key, value, replace)`, bool).
@@ -726,27 +796,38 @@ pub fn remove_value_in_bucket(
     value: Ptr<u32>,
 ) -> bool {
     let s = store(e);
-    let removed = loop {
-        if !typed_call!(FAMILY, 0x0044_e820, find_value(e, this, bucket, value)) {
-            break false;
-        }
-        let next = s.get(e, this, MapInterface::next).node();
-        let marked = next.addr() | 1;
-        let current = s.get(e, this, MapInterface::current).node();
-        let link = HashListNode::next_link(current);
-        if !swap_link(e, s, link.addr(), marked, next.addr()) {
-            continue;
-        }
-        let current = s.get(e, this, MapInterface::current).node();
-        let previous = s.get(e, this, MapInterface::previous);
-        if swap_link(e, s, previous.addr(), next.addr(), current.addr()) {
+    let removed = with_locals(e, s, 12, |e, block| {
+        let [next_copy, marked_copy, current_copy] = locals(block);
+        loop {
+            if !typed_call!(FAMILY, 0x0044_e820, find_value(e, this, bucket, value)) {
+                break false;
+            }
+            let next = s.get(e, this, MapInterface::next).node();
+            let marked = next.addr() | 1;
+            let swapped =
+                swap_from_locals(e, s, (next.addr(), next_copy), (marked, marked_copy), |e| {
+                    HashListNode::next_link(s.get(e, this, MapInterface::current).node())
+                });
+            if !swapped {
+                continue;
+            }
             let current = s.get(e, this, MapInterface::current).node();
-            typed_call!(FAMILY, 0x0066_6510, retire_other(e, this, current));
-        } else {
-            let _: bool = typed_call!(FAMILY, 0x0044_e820, find_value(e, this, bucket, value));
+            let unlinked = swap_from_locals(
+                e,
+                s,
+                (current.addr(), current_copy),
+                (next.addr(), next_copy),
+                |e| s.get(e, this, MapInterface::previous),
+            );
+            if unlinked {
+                let current = s.get(e, this, MapInterface::current).node();
+                typed_call!(FAMILY, 0x0066_6510, retire_other(e, this, current));
+            } else {
+                let _: bool = typed_call!(FAMILY, 0x0044_e820, find_value(e, this, bucket, value));
+            }
+            break true;
         }
-        break true;
-    };
+    });
     release_slots(e, this);
     removed
 }
@@ -793,7 +874,8 @@ fn insert_node(
     values: Values,
 ) -> bool {
     let s = store(e);
-    e.with_stack(4, |e, scope| {
+    e.with_stack(12, |e, block| {
+        let [scope, current_copy, new_copy] = locals(block);
         e.call(
             SCOPE_BEGIN,
             &args![scope, SCOPE_CONTEXT, SCOPE_MODE, SOURCE_FILE, INSERT_LINE],
@@ -865,8 +947,14 @@ fn insert_node(
             // Linked before the current node, then swapped into the link that pointed at it.
             let current = s.get(e, this, MapInterface::current).node();
             s.set(e, node, HashListNode::next, Marked(current.addr()));
-            let previous = s.get(e, this, MapInterface::previous);
-            if swap_link(e, s, previous.addr(), node.addr(), current.addr()) {
+            let linked = swap_from_locals(
+                e,
+                s,
+                (current.addr(), current_copy),
+                (node.addr(), new_copy),
+                |e| s.get(e, this, MapInterface::previous),
+            );
+            if linked {
                 let map = s.get(e, this, MapInterface::map);
                 e.vcall(map.addr(), INCREMENT_COUNT_SLOT, &[]);
                 break;
@@ -921,7 +1009,7 @@ const SLOTS_PER_THREAD: u32 = 3;
 // Typed from 0044f220
 /// The scan of the nodes this thread is waiting to free (`thiscall`), in a memory-context scope:
 /// takes a copy of all threads' referenced-node slots (three a thread, the thread count read from
-/// the interface manager as `0044f3e0` does: `operator new`, `memcpy`), then takes each node off
+/// the interface manager by `0044f3e0`: `operator new`, `memcpy`), then takes each node off
 /// the waiting list: one a slot still names goes back on a new list, counted, and the others are
 /// cut loose and deleted (`0044dde0`). The copy is freed, and the new list and its count replace the
 /// old. The list links (`00726070`, `006ecd40`) are read and written in place.
@@ -954,8 +1042,16 @@ fn scan_deleted_with(e: &mut Engine, this: Ptr<MapInterface>, delete: Delete) {
             &args![scope, SCOPE_CONTEXT, SCOPE_MODE, SOURCE_FILE, SCAN_LINE],
         );
         let map = s.get(e, this, MapInterface::map);
-        let manager = map_get(e, s, map, LockFreeMap::pInterfaceManager);
-        let threads = s.get(e, manager, InterfaceManager::max_threads);
+        let threads = if s.is_guest() {
+            typed_call!(
+                FAMILY,
+                0x0044_f3e0,
+                super::queue::thread_count(e, map.cast())
+            )
+        } else {
+            let manager = map_get(e, s, map, LockFreeMap::pInterfaceManager);
+            s.get(e, manager, InterfaceManager::max_threads)
+        };
         let slots = threads.wrapping_mul(SLOTS_PER_THREAD);
         let into = store_for(e, this.addr());
         let bytes = slots.saturating_mul(NodeSlot::SIZE);
@@ -1178,7 +1274,8 @@ pub fn find_counted_value(
     let map = s.get(e, this, MapInterface::map);
     let buckets = map_get(e, s, map, LockFreeMap::pBuckets);
     let head_link = LockFreeMap::bucket(buckets, bucket);
-    e.with_stack(4, |e, local| loop {
+    e.with_stack(16, |e, block| loop {
+        let [local, first, current_copy, next_copy] = locals(block);
         s.set(e, this, MapInterface::previous, head_link);
         let link = s.get(e, this, MapInterface::previous);
         let head = s.get(e, link, BucketHead::head);
@@ -1188,22 +1285,23 @@ pub fn find_counted_value(
         publish(e, s, slot, current);
         let seen = s.get(e, this, MapInterface::current).node();
         let link = s.get(e, this, MapInterface::previous);
-        if recheck(e, s, link).word() != seen.addr() {
+        if !still_names(e, s, link, first, seen) {
             continue;
         }
-        if let Some(found) = walk_counted(e, this, local, wanted) {
+        if let Some(found) = walk_counted(e, this, [local, current_copy, next_copy], wanted) {
             return found;
         }
     })
 }
 
 /// The chain walk of [`find_counted_value`] from the bucket's head: `Some` with the answer, or
-/// `None` to start again from the head.
+/// `None` to start again from the head. `local` is the counted pointer, the
+/// others the copies of the current and the next node.
 #[inline(always)]
 fn walk_counted(
     e: &mut Engine,
     this: Ptr<MapInterface>,
-    local: Ptr,
+    [local, current_copy, next_copy]: [Ptr; 3],
     wanted: Ptr<Holder>,
 ) -> Option<bool> {
     let s = store(e);
@@ -1217,9 +1315,7 @@ fn walk_counted(
         let next = s.get(e, this, MapInterface::next).node();
         let slot = s.get(e, this, MapInterface::next_slot);
         publish(e, s, slot, next);
-        let next = s.get(e, this, MapInterface::next);
-        let node = s.get(e, this, MapInterface::current).node();
-        if next != recheck(e, s, HashListNode::next_link(node)) {
+        if !next_unchanged(e, s, this) {
             return None;
         }
         let node = s.get(e, this, MapInterface::current).node();
@@ -1227,7 +1323,7 @@ fn walk_counted(
         pointer_from_holder(e, s, local.addr(), held);
         let seen = s.get(e, this, MapInterface::current).node();
         let link = s.get(e, this, MapInterface::previous);
-        if recheck(e, s, link).word() != seen.addr() {
+        if !still_names(e, s, link, current_copy, seen) {
             e.call(POINTER_RELEASE, &args![local]);
             return None;
         }
@@ -1252,8 +1348,14 @@ fn walk_counted(
             publish(e, s, slot, node);
         } else {
             let next = s.get(e, this, MapInterface::next).node();
-            let link = s.get(e, this, MapInterface::previous);
-            if !swap_link(e, s, link.addr(), next.addr(), seen.addr()) {
+            let swapped = swap_from_locals(
+                e,
+                s,
+                (seen.addr(), current_copy),
+                (next.addr(), next_copy),
+                |e| s.get(e, this, MapInterface::previous),
+            );
+            if !swapped {
                 e.call(POINTER_RELEASE, &args![local]);
                 return None;
             }
@@ -1275,35 +1377,46 @@ pub fn remove_counted_value_in_bucket(
     wanted: Ptr<Holder>,
 ) -> bool {
     let s = store(e);
-    let removed = loop {
-        if !typed_call!(
-            FAMILY,
-            0x0090_6820,
-            find_counted_value(e, this, bucket, wanted)
-        ) {
-            break false;
-        }
-        let next = s.get(e, this, MapInterface::next).node();
-        let marked = next.addr() | 1;
-        let current = s.get(e, this, MapInterface::current).node();
-        let link = HashListNode::next_link(current);
-        if !swap_link(e, s, link.addr(), marked, next.addr()) {
-            continue;
-        }
-        let current = s.get(e, this, MapInterface::current).node();
-        let previous = s.get(e, this, MapInterface::previous);
-        if swap_link(e, s, previous.addr(), next.addr(), current.addr()) {
-            let current = s.get(e, this, MapInterface::current).node();
-            typed_call!(FAMILY, 0x0052_92a0, retire(e, this, current));
-        } else {
-            let _: bool = typed_call!(
+    let removed = with_locals(e, s, 12, |e, block| {
+        let [next_copy, marked_copy, current_copy] = locals(block);
+        loop {
+            if !typed_call!(
                 FAMILY,
                 0x0090_6820,
                 find_counted_value(e, this, bucket, wanted)
+            ) {
+                break false;
+            }
+            let next = s.get(e, this, MapInterface::next).node();
+            let marked = next.addr() | 1;
+            let swapped =
+                swap_from_locals(e, s, (next.addr(), next_copy), (marked, marked_copy), |e| {
+                    HashListNode::next_link(s.get(e, this, MapInterface::current).node())
+                });
+            if !swapped {
+                continue;
+            }
+            let current = s.get(e, this, MapInterface::current).node();
+            let unlinked = swap_from_locals(
+                e,
+                s,
+                (current.addr(), current_copy),
+                (next.addr(), next_copy),
+                |e| s.get(e, this, MapInterface::previous),
             );
+            if unlinked {
+                let current = s.get(e, this, MapInterface::current).node();
+                typed_call!(FAMILY, 0x0052_92a0, retire(e, this, current));
+            } else {
+                let _: bool = typed_call!(
+                    FAMILY,
+                    0x0090_6820,
+                    find_counted_value(e, this, bucket, wanted)
+                );
+            }
+            break true;
         }
-        break true;
-    };
+    });
     release_slots(e, this);
     removed
 }

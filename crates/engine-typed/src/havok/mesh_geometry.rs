@@ -1508,10 +1508,19 @@ fn grow_aabb(e: &mut Engine, aabb: u32, low: Vec4, high: Vec4) {
     store4(e, aabb + 0x10, new_high);
 }
 
-fn grow_by_scaled_corner(e: &mut Engine, first: u32, second: u32, transform: u32, aabb: u32) {
+fn grow_by_scaled_corner(
+    e: &mut Engine,
+    first: [u32; 3],
+    second: [u32; 3],
+    transform: u32,
+    aabb: u32,
+) {
     let products: [f32; 3] = std::array::from_fn(|lane| {
         let offset = 4 * u32::try_from(lane).unwrap();
-        x87_product(e.mem.f32(first + offset), e.mem.f32(second + offset))
+        x87_product(
+            e.mem.f32(first[lane] + offset),
+            e.mem.f32(second[lane] + offset),
+        )
     });
     let fourth = e.mem.u32(FOURTH_LANE);
     let moved = e.with_stack(0x20, |e, scratch| {
@@ -4334,7 +4343,7 @@ pub fn get_mesh_material(e: &mut Engine, this: Ptr<HkpExtendedMeshShape>, key: u
 
 // Typed from 00d55600
 pub fn expand_transformed_box(e: &mut Engine, first: u32, second: u32, aabb: u32, transform: u32) {
-    grow_by_scaled_corner(e, first, second, transform, aabb);
+    grow_by_scaled_corner(e, [first; 3], [second; 3], transform, aabb);
 }
 
 // Typed from 00d55680
@@ -4368,9 +4377,12 @@ pub fn box_triangle_subpart(e: &mut Engine, subpart: u32, scale: u32, aabb: u32)
                 ],
             };
             let corner = |index: u32| index.wrapping_mul(stride).wrapping_add(vertices);
-            grow_by_scaled_corner(e, corner(first), scale, EXTENDED_IDENTITY_TRANSFORM, aabb);
-            grow_by_scaled_corner(e, corner(second), scale, EXTENDED_IDENTITY_TRANSFORM, aabb);
-            grow_by_scaled_corner(e, scale, corner(third), EXTENDED_IDENTITY_TRANSFORM, aabb);
+            let identity = EXTENDED_IDENTITY_TRANSFORM;
+            grow_by_scaled_corner(e, [corner(first); 3], [scale; 3], identity, aabb);
+            grow_by_scaled_corner(e, [corner(second); 3], [scale; 3], identity, aabb);
+            // FLD quiets its operand. Only X of the third corner loads scale first.
+            let v = corner(third);
+            grow_by_scaled_corner(e, [scale, v, v], [v, scale, scale], identity, aabb);
             triangle += 1;
             if triangle >= e.mem.i32(subpart + 0x14) {
                 break;
@@ -5870,7 +5882,7 @@ pub fn optimize_box_basis(
 }
 
 // Typed from 00d5bb10
-pub fn two_point_sphere(e: &mut Engine, out: u32, a: u32, b: u32, margin: f32) {
+pub fn two_point_sphere(e: &mut Engine, out: u32, a: u32, b: u32, margin: f32) -> u32 {
     let va = load4(e, a);
     let vb = load4(e, b);
     let half = [e.mem.f32(HALF_FLOAT); 4];
@@ -5882,10 +5894,11 @@ pub fn two_point_sphere(e: &mut Engine, out: u32, a: u32, b: u32, margin: f32) {
     store4(e, out, add4(va, h));
     let radius = x.fstp_f32();
     e.mem.set_f32(out + 0xc, radius);
+    out
 }
 
 // Typed from 00d5bb80
-pub fn three_point_sphere(e: &mut Engine, out: u32, a: u32, b: u32, c: u32, margin: f32) {
+pub fn three_point_sphere(e: &mut Engine, out: u32, a: u32, b: u32, c: u32, margin: f32) -> u32 {
     let va = load4(e, a);
     let u = sub4(load4(e, b), va);
     let v = sub4(load4(e, c), va);
@@ -5922,10 +5935,19 @@ pub fn three_point_sphere(e: &mut Engine, out: u32, a: u32, b: u32, c: u32, marg
     store4(e, out, add4(va, offset));
     let result = x.fstp_f32();
     e.mem.set_f32(out + 0xc, result);
+    out
 }
 
 // Typed from 00d5bce0
-pub fn four_point_sphere(e: &mut Engine, out: u32, a: u32, b: u32, c: u32, d: u32, margin: f32) {
+pub fn four_point_sphere(
+    e: &mut Engine,
+    out: u32,
+    a: u32,
+    b: u32,
+    c: u32,
+    d: u32,
+    margin: f32,
+) -> u32 {
     let va = load4(e, a);
     let vb = load4(e, b);
     let vd = load4(e, d);
@@ -5990,6 +6012,7 @@ pub fn four_point_sphere(e: &mut Engine, out: u32, a: u32, b: u32, c: u32, d: u3
     store4(e, out, add4(va, offset));
     let result = x.fstp_f32();
     e.mem.set_f32(out + 0xc, result);
+    out
 }
 
 // Typed from 00d5beb0
@@ -6006,8 +6029,20 @@ pub fn enclose_points(
         let at = sphere.addr();
         let below = |n: u32| points.wrapping_sub(0x10 * n);
         if support > 3 {
-            typed_call!(crate::havok::FAMILY, 0x00d5_bce0, crate::havok::mesh_geometry::four_point_sphere(e, at, below(1), below(2), below(3), below(4), margin); inline);
-            copy_vec4(e, at, out);
+            let result: u32 = typed_call!(
+                crate::havok::FAMILY,
+                0x00d5_bce0,
+                crate::havok::mesh_geometry::four_point_sphere(
+                    e,
+                    at,
+                    below(1),
+                    below(2),
+                    below(3),
+                    below(4),
+                    margin
+                ); inline
+            );
+            copy_vec4(e, result, out);
             return;
         }
         let initial = match support {
@@ -6018,12 +6053,33 @@ pub fn enclose_points(
                 point
             }
             2 => {
-                typed_call!(crate::havok::FAMILY, 0x00d5_bb10, crate::havok::mesh_geometry::two_point_sphere(e, at, below(1), below(2), margin); inline);
-                load4(e, at)
+                let result: u32 = typed_call!(
+                    crate::havok::FAMILY,
+                    0x00d5_bb10,
+                    crate::havok::mesh_geometry::two_point_sphere(
+                        e,
+                        at,
+                        below(1),
+                        below(2),
+                        margin
+                    ); inline
+                );
+                load4(e, result)
             }
             _ => {
-                typed_call!(crate::havok::FAMILY, 0x00d5_bb80, crate::havok::mesh_geometry::three_point_sphere(e, at, below(1), below(2), below(3), margin); inline);
-                load4(e, at)
+                let result: u32 = typed_call!(
+                    crate::havok::FAMILY,
+                    0x00d5_bb80,
+                    crate::havok::mesh_geometry::three_point_sphere(
+                        e,
+                        at,
+                        below(1),
+                        below(2),
+                        below(3),
+                        margin
+                    ); inline
+                );
+                load4(e, result)
             }
         };
         store4(e, out, initial);
@@ -6046,13 +6102,19 @@ pub fn enclose_points(
                     store4(e, lower, moved);
                     cursor = lower;
                 }
-                typed_call!(crate::havok::FAMILY, 0x00d5_beb0, crate::havok::mesh_geometry::enclose_points(e,
-                    at,
-                    points.wrapping_add(0x10),
-                    index as u32,
-                    support.wrapping_add(1),
-                    margin); inline);
-                copy_vec4(e, at, out);
+                let result: u32 = typed_call!(
+                    crate::havok::FAMILY,
+                    0x00d5_beb0,
+                    crate::havok::mesh_geometry::enclose_points(
+                        e,
+                        at,
+                        points.wrapping_add(0x10),
+                        index as u32,
+                        support.wrapping_add(1),
+                        margin
+                    ); inline
+                );
+                copy_vec4(e, result, out);
             }
             index += 1;
             current = current.wrapping_add(0x10);
@@ -12525,9 +12587,9 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00d5_b440, orthonormalize_rows(u32, u32, u32, f32)),
         entry!(0x00d5_b640, minimize_along_line(u32, u32, u32, u32, f32, u32, i32) -> f32),
         entry!(0x00d5_b990, optimize_box_basis(u32, u32, u32, u32, u32, i32) -> f32),
-        entry!(0x00d5_bb10, two_point_sphere(u32, u32, u32, f32)),
-        entry!(0x00d5_bb80, three_point_sphere(u32, u32, u32, u32, f32)),
-        entry!(0x00d5_bce0, four_point_sphere(u32, u32, u32, u32, u32, f32)),
+        entry!(0x00d5_bb10, two_point_sphere(u32, u32, u32, f32) -> u32),
+        entry!(0x00d5_bb80, three_point_sphere(u32, u32, u32, u32, f32) -> u32),
+        entry!(0x00d5_bce0, four_point_sphere(u32, u32, u32, u32, u32, f32) -> u32),
         entry!(0x00d5_beb0, enclose_points(u32, u32, u32, u32, f32) -> u32),
         entry!(0x00d5_c060, hk_geometry_utility_create_min_bounding_sphere(u32, u32, f32) -> u32),
         entry!(

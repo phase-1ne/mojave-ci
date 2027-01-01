@@ -69,7 +69,7 @@ fn renderer_rtti_destruct_and_viewer_strings() {
         .run()
         .assert_same();
 
-    Diff::new(entry!(0x00a6_2b60, renderer::destruct(Ptr)))
+    Diff::new(entry!(0x00a6_2b60, renderer::destruct(Ptr) -> u32))
         .family(&NIMAIN)
         .control_words(&[MAIN_THREAD])
         .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1, 2])])

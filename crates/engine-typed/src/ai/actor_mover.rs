@@ -16,8 +16,7 @@
 //! `bHaveValidDeltaThisFrame`, `bStopCurrentMoveAnim`) and the failure timing (+0x7c, +0x80,
 //! +0x84).
 //!
-//! In place of a call (each read from the exe): an `NiPointer`'s held pointer (`00559450`, its word),
-//! a reference's process (`008d8520`, +0x68), parent cell (`008d6f30`, +0x40), base form
+//! In place of a call (each read from the exe): a reference's process (`008d8520`, +0x68), parent cell (`008d6f30`, +0x40), base form
 //! (`004181e0`, +0x20), form flag 0x10 (`0050d4a0`, +8) and +0x24 block (`00430830`); a process's
 //! level (`0045cd60`, +0x28) and form id (`0084e3a0`, +0xc); a request's origin (`0048d150`, +0xc),
 //! destination (`006a9540`, +0x34), holder (`00984230`, +0xb0), allow-incomplete, face-target and
@@ -52,7 +51,7 @@ use super::{
     actor_pathing, actor_reactions, actor_steps, actor_update, mobile_object, movement, word_as,
     FAMILY,
 };
-use crate::{animation, crt, dispatch, forms, pathing, save, scene};
+use crate::{animation, crt, dispatch, forms, pathing, save, scene, setting};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::x87_quiet_bits;
@@ -190,17 +189,24 @@ fn set_node(e: &mut Engine, mover: u32, offset: u32, value: u32) {
     e.mem.set_u16(mover.wrapping_add(offset), low_half(value));
 }
 
-/// The held request, path and handler, and the actor.
+/// The held request, path and message queue: the word of a smart pointer, which the exe asks
+/// `00559450` for at each use.
 #[inline]
-fn request(e: &Engine, mover: u32) -> u32 {
-    field(e, mover, REQUEST)
+fn request(e: &mut Engine, mover: u32) -> u32 {
+    setting::first_word(e, mover.wrapping_add(REQUEST))
 }
 
 #[inline]
-fn path(e: &Engine, mover: u32) -> u32 {
-    field(e, mover, PATH)
+fn path(e: &mut Engine, mover: u32) -> u32 {
+    setting::first_word(e, mover.wrapping_add(PATH))
 }
 
+#[inline]
+fn message_queue(e: &mut Engine, mover: u32) -> u32 {
+    setting::first_word(e, mover.wrapping_add(MESSAGE_QUEUE))
+}
+
+/// The handler and the actor.
 #[inline]
 fn handler(e: &Engine, mover: u32) -> u32 {
     field(e, mover, HANDLER)
@@ -401,8 +407,9 @@ fn new_simple_handler(e: &mut Engine, mover: u32, actor: u32) -> u32 {
 }
 
 /// A handler for the path (`operator new(size)`, then `construct` with the actor, the mover, the
-/// path's `NiPointer` and the request read after the allocation), or null.
-fn new_path_handler(e: &mut Engine, mover: u32, actor: u32, size: u32, construct: u32) -> u32 {
+/// path's `NiPointer` and the request, the request and then the actor read after the allocation),
+/// or null.
+fn new_path_handler(e: &mut Engine, mover: u32, size: u32, construct: u32) -> u32 {
     let block = typed_call!(
         crate::crt::FAMILY,
         0x0040_1000,
@@ -411,6 +418,7 @@ fn new_path_handler(e: &mut Engine, mover: u32, actor: u32, size: u32, construct
     .addr();
     if block != 0 {
         let request = request(e, mover);
+        let actor = actor(e, mover);
         if construct == 0x009e_0190 {
             engine_core::typed_call!(
                 super::FAMILY,
@@ -858,7 +866,7 @@ fn start_pathing_in_frame(e: &mut Engine, this: Ptr, given: u32, raw: u32) -> bo
     }
 
     let sleeping = player_sleeping(e);
-    if field(e, m, MESSAGE_QUEUE) == 0 {
+    if message_queue(e, m) == 0 {
         reset_message_queue(e, m);
     }
     if build_path(e, m, raw, !sleeping) {
@@ -1239,15 +1247,19 @@ pub fn fill_request(
 pub fn take_path(e: &mut Engine, this: Ptr, delta_time: f32) {
     debug_stub(e, this);
     let m = this.addr();
-    let actor = actor(e, m);
     let path = path(e, m);
     let detailed;
-    if second_count(e, path) != 0 {
-        if process_type(e, actor) != 0 {
+    let nodes = second_count(e, path);
+    let holder = actor(e, m);
+    if nodes != 0 {
+        if process_type(e, holder) != 0 {
             detailed = false;
+            let holder = actor(e, m);
             let held = request(e, m);
-            request_set_actor(e, held, actor);
-            let verdict = check_path(e, request(e, m), self::path(e, m));
+            request_set_actor(e, held, holder);
+            let path = self::path(e, m);
+            let held = request(e, m);
+            let verdict = check_path(e, held, path);
             if verdict == -1 || verdict == 0 {
                 set_field(e, m, STATE, STATE_FAILED);
                 typed_call!(FAMILY, 0x009d_e490, set_pathing_failed(e, this, true));
@@ -1256,16 +1268,20 @@ pub fn take_path(e: &mut Engine, this: Ptr, delta_time: f32) {
         } else {
             detailed = true;
         }
-    } else if process_type(e, actor) == 0 {
+    } else if process_type(e, holder) == 0 {
         detailed = true;
+        let holder = actor(e, m);
         let held = request(e, m);
-        request_set_actor(e, held, actor);
-        let verdict = check_path_from(e, request(e, m), self::path(e, m), 0);
+        request_set_actor(e, held, holder);
+        let path = self::path(e, m);
+        let held = request(e, m);
+        let verdict = check_path_from(e, held, path, 0);
         if verdict == -1 || verdict == 0 {
+            let holder = actor(e, m);
             typed_call!(
                 FAMILY,
                 0x0088_1860,
-                super::actor_core_packages::move_to_navmesh_point(e, crate::word_as(actor), true)
+                super::actor_core_packages::move_to_navmesh_point(e, crate::word_as(holder), true)
             );
             set_field(e, m, STATE, STATE_FAILED);
             typed_call!(FAMILY, 0x009d_e490, set_pathing_failed(e, this, true));
@@ -1276,21 +1292,20 @@ pub fn take_path(e: &mut Engine, this: Ptr, delta_time: f32) {
     }
 
     let new_handler = if detailed {
-        let path = self::path(e, m);
-        set_node(e, m, PREVIOUS_NODE, word(e, path + 0x18));
-        set_node(e, m, NEXT_NODE, word(e, path + 0x1c));
+        set_nodes_from_path(e, m);
         let previous = handler(e, m);
-        let new = new_path_handler(e, m, actor, 0xe4, DETAILED_HANDLER);
+        let new = new_path_handler(e, m, 0xe4, DETAILED_HANDLER);
         set_field(e, m, HANDLER, new);
         e.vcall(new, 0x58, &args![previous]);
         delete_handler(e, previous);
         new
     } else {
         set_node(e, m, PREVIOUS_NODE, 0);
-        let count = node_count(e, self::path(e, m));
+        let path = self::path(e, m);
+        let count = node_count(e, path);
         set_node(e, m, NEXT_NODE, count.wrapping_sub(1));
         delete_handler(e, handler(e, m));
-        let new = new_path_handler(e, m, actor, 0x20, VIRTUAL_HANDLER);
+        let new = new_path_handler(e, m, 0x20, VIRTUAL_HANDLER);
         set_field(e, m, HANDLER, new);
         new
     };
@@ -1325,10 +1340,25 @@ pub fn update(e: &mut Engine, this: Ptr, delta_time: f32) {
     debug_stub(e, this);
 }
 
+/// The held path's node count (`005a4320`).
+fn path_nodes(e: &mut Engine, m: u32) -> u32 {
+    let path = path(e, m);
+    node_count(e, path)
+}
+
 /// A path that is there and usable (`009dc530`).
 fn has_usable_path(e: &mut Engine, m: u32) -> bool {
+    if path(e, m) == 0 {
+        return false;
+    }
     let path = path(e, m);
-    path != 0 && typed_call!(FAMILY, 0x009d_c530, path_is_usable(e, path))
+    typed_call!(FAMILY, 0x009d_c530, path_is_usable(e, path))
+}
+
+/// The held request's byte +0x9b (`006a9560`).
+fn request_byte_9b(e: &mut Engine, m: u32) -> bool {
+    let request = request(e, m);
+    e.mem.u8(request + 0x9b) != 0
 }
 
 /// The middle of `Update`; a `return` is the code's jump to the move delta.
@@ -1372,7 +1402,7 @@ fn update_movement(e: &mut Engine, this: Ptr, actor: u32, delta_time: f32) {
                         crate::word_as(message)
                     )
                 );
-                let queue = field(e, m, MESSAGE_QUEUE);
+                let queue = message_queue(e, m);
                 let received = e.vcall(queue, 0x10, &args![message]).bool();
                 if received {
                     match e.mem.u32(message) {
@@ -1422,17 +1452,18 @@ fn update_movement(e: &mut Engine, this: Ptr, actor: u32, delta_time: f32) {
 /// destination, the current data cleared.
 fn path_message_error(e: &mut Engine, this: Ptr, delta_time: f32) {
     let m = this.addr();
-    if has_usable_path(e, m) && e.mem.u8(request(e, m) + 0x9b) != 0 {
+    if has_usable_path(e, m) && request_byte_9b(e, m) {
         set_field(e, m, STATE, STATE_MOVING);
         typed_call!(FAMILY, 0x009d_bdc0, take_path(e, this, delta_time));
         return;
     }
     set_field(e, m, STATE, STATE_FAILED);
     typed_call!(FAMILY, 0x009d_e490, set_pathing_failed(e, this, true));
-    let path = path(e, m);
-    if path != 0 {
+    if path(e, m) != 0 {
+        let path = path(e, m);
         let index = word(e, path + 0x1c);
-        if index != 0xffff_ffff && node_count(e, path) != 0 {
+        if index != 0xffff_ffff && path_nodes(e, m) != 0 {
+            let path = self::path(e, m);
             let node = path_node(e, path, index);
             if node != 0 {
                 let failed = m.wrapping_add(FAILED_DESTINATION);
@@ -1483,7 +1514,8 @@ pub fn handle_result(e: &mut Engine, this: Ptr, result: u32) {
         }
         5 | 6 => {
             let status = typed_call!(FAMILY, 0x009d_c980, advance_node(e, this));
-            if !path_flag_40(e, path(e, m)) {
+            let path = path(e, m);
+            if !path_flag_40(e, path) {
                 if result == 6 && field(e, m, STATE) != STATE_FAILED {
                     set_field(e, m, STATE, STATE_MOVING);
                 }
@@ -1493,7 +1525,8 @@ pub fn handle_result(e: &mut Engine, this: Ptr, result: u32) {
             if status == 1 {
                 return;
             }
-            let failed = second_count(e, path(e, m)) == 0 || path_end_is_too_far(e, m);
+            let path = self::path(e, m);
+            let failed = second_count(e, path) == 0 || path_end_is_too_far(e, m);
             if failed {
                 set_field(e, m, STATE, STATE_FAILED);
                 typed_call!(FAMILY, 0x009d_e490, set_pathing_failed(e, this, true));
@@ -1514,13 +1547,18 @@ fn path_end_is_too_far(e: &mut Engine, m: u32) -> bool {
     let horizontal = e.with_stack(0x34, |e, frame| {
         let scratch = frame.addr() + 0x18;
         let path = path(e, m);
-        let node = path_node(e, path, word(e, path + 0x1c));
+        let index = word(e, path + 0x1c);
+        let path = self::path(e, m);
+        let node = path_node(e, path, index);
         let node_position = position_of(e, node + 4, scratch);
         subtract(e, node_position, scratch + 12, position);
         f64::from(length_xy_squared(e, scratch + 12))
     });
-    let radius = target_radius(e, request(e, m));
-    let reach = (x87_step(radius) * radius).value();
+    let held = request(e, m);
+    let first = target_radius(e, held);
+    let held = request(e, m);
+    let radius = target_radius(e, held);
+    let reach = (x87_step(radius) * first).value();
     reach < horizontal || reach.is_nan() || horizontal.is_nan()
 }
 
@@ -1622,6 +1660,7 @@ pub fn advance_node(e: &mut Engine, this: Ptr) -> u32 {
     set_node(e, m, PREVIOUS_NODE, u32::from(next));
     let path = path(e, m);
     if second_count(e, path) != 0 {
+        let path = self::path(e, m);
         let element = typed_call!(
             pathing::FAMILY,
             0x006b_05a0,
@@ -1641,16 +1680,18 @@ pub fn advance_node(e: &mut Engine, this: Ptr) -> u32 {
                 typed_call!(FAMILY, 0x009d_d150, do_stop_moving(e, this));
                 return 2;
             }
+            let path = self::path(e, m);
             typed_call!(
                 pathing::FAMILY,
                 0x006c_93a0,
-                pathing::pathbuilder::clear_loaded_range(e, Ptr::new(self::path(e, m)))
+                pathing::pathbuilder::clear_loaded_range(e, Ptr::new(path))
             );
             return 1;
         }
     }
     let previous = u32::from(node(e, m, PREVIOUS_NODE));
-    let handler_path = word(e, handler(e, m) + 0x0c);
+    let held = handler(e, m) + 0x0c;
+    let handler_path = setting::first_word(e, held);
     if previous >= node_count(e, handler_path).wrapping_sub(1) {
         typed_call!(FAMILY, 0x009d_d150, do_stop_moving(e, this));
     }
@@ -1966,12 +2007,15 @@ fn rebuild_virtual_handler(e: &mut Engine, this: Ptr, actor: u32) {
         let rounded = typed_call!(crate::cell_refs::FAMILY, 0x004e_4450, crate::cell_refs::reference_updates::teswater_query_crt_ceil(e, crate::word_as(fpu_copy(steps))); registers fpu_copy(steps)).f64();
         previous.wrapping_add(crt::unsigned(ftol(e, rounded)))
     };
-    let last = node_count(e, path(e, m)).wrapping_sub(1);
+    let last = path_nodes(e, m).wrapping_sub(1);
     if target > last {
-        target = node_count(e, path(e, m)).wrapping_sub(1);
+        target = path_nodes(e, m).wrapping_sub(1);
     }
-    request_set_actor(e, request(e, m), actor);
-    let verdict = check_path(e, request(e, m), path(e, m));
+    let held = request(e, m);
+    request_set_actor(e, held, actor);
+    let path = path(e, m);
+    let held = request(e, m);
+    let verdict = check_path(e, held, path);
     if verdict >= -1 {
         if verdict <= 0 {
             set_field(e, m, STATE, STATE_FAILED);
@@ -1980,12 +2024,12 @@ fn rebuild_virtual_handler(e: &mut Engine, this: Ptr, actor: u32) {
         }
         if verdict == 1 {
             set_node(e, m, PREVIOUS_NODE, target);
-            let count = node_count(e, path(e, m));
+            let count = path_nodes(e, m);
             set_node(e, m, NEXT_NODE, count.wrapping_sub(1));
         }
     }
     delete_handler(e, handler(e, m));
-    let new = new_path_handler(e, m, actor, 0x20, VIRTUAL_HANDLER);
+    let new = new_path_handler(e, m, 0x20, VIRTUAL_HANDLER);
     set_field(e, m, HANDLER, new);
     let start = f32::from(node(e, m, PREVIOUS_NODE));
     e.vcall(new, 0x04, &args![start, 0.0f32]);
@@ -2001,14 +2045,15 @@ fn rebuild_detailed_handler(e: &mut Engine, this: Ptr, actor: u32) {
     } else {
         0
     };
-    let last = node_count(e, path(e, m)).wrapping_sub(1);
+    let last = path_nodes(e, m).wrapping_sub(1);
     if next_index >= last {
         // Past the last node: where the path ends reported, then finished. In the exe's frame
         // (0xbc bytes) the position lands at +0x5c when the thread test holds, else at +0x50.
         e.with_stack(0xbc, |e, frame| {
             let test = typed_call!(FAMILY, 0x008c_7aa0, actor_update::thread_is_special(e));
             let scratch = frame.addr() + if test { 0x5c } else { 0x50 };
-            let node = typed_call!(FAMILY, 0x009d_db30, last_node(e, path(e, m)));
+            let path = path(e, m);
+            let node = typed_call!(FAMILY, 0x009d_db30, last_node(e, path));
             let position = position_of(e, node + 4, scratch);
             if test {
                 let target = typed_call!(FAMILY, 0x0045_37b0, actor_update::current_object(e));
@@ -2029,12 +2074,17 @@ fn rebuild_detailed_handler(e: &mut Engine, this: Ptr, actor: u32) {
         typed_call!(FAMILY, 0x009d_d1c0, finish_moving(e, this, true));
         return;
     }
-    request_set_actor(e, request(e, m), actor);
-    let verdict = check_path_from(e, request(e, m), path(e, m), next_index);
+    let held = request(e, m);
+    request_set_actor(e, held, actor);
+    let path = path(e, m);
+    let held = request(e, m);
+    let verdict = check_path_from(e, held, path, next_index);
     if verdict == -1 || verdict == 0 {
-        let usable = path_flag_40(e, path(e, m))
-            && e.mem.u8(request(e, m) + 0x9b) != 0
-            && second_count(e, path(e, m)) != 0;
+        let path = self::path(e, m);
+        let usable = path_flag_40(e, path) && request_byte_9b(e, m) && {
+            let path = self::path(e, m);
+            second_count(e, path) != 0
+        };
         if !usable {
             typed_call!(
                 FAMILY,
@@ -2058,7 +2108,7 @@ fn rebuild_detailed_handler(e: &mut Engine, this: Ptr, actor: u32) {
         fraction = first_segment_fraction(e, m);
     }
     delete_handler(e, handler(e, m));
-    let new = new_path_handler(e, m, actor, 0xe4, DETAILED_HANDLER);
+    let new = new_path_handler(e, m, 0xe4, DETAILED_HANDLER);
     set_field(e, m, HANDLER, new);
     let result = e.vcall(new, 0x04, &args![fraction, 0.0f32]).u32();
     if result == 5 || result == 6 {
@@ -2071,6 +2121,7 @@ fn rebuild_detailed_handler(e: &mut Engine, this: Ptr, actor: u32) {
 fn set_nodes_from_path(e: &mut Engine, m: u32) {
     let path = path(e, m);
     set_node(e, m, PREVIOUS_NODE, word(e, path + 0x18));
+    let path = self::path(e, m);
     set_node(e, m, NEXT_NODE, word(e, path + 0x1c));
 }
 
@@ -2082,10 +2133,14 @@ fn first_segment_fraction(e: &mut Engine, m: u32) -> f32 {
     let length = e.with_stack(0xbc, |e, frame| {
         let frame = frame.addr();
         let path = path(e, m);
-        let node = path_node(e, path, word(e, path + 0x18));
+        let index = word(e, path + 0x18);
+        let path = self::path(e, m);
+        let node = path_node(e, path, index);
         let start = position_of(e, node + 4, frame + 0x80);
         let path = self::path(e, m);
-        let node = path_node(e, path, word(e, path + 0x1c));
+        let index = word(e, path + 0x1c);
+        let path = self::path(e, m);
+        let node = path_node(e, path, index);
         let end = position_of(e, node + 4, frame + 0x90);
         let difference = subtract(e, end, frame + 0x44, start);
         typed_call!(
@@ -2419,7 +2474,8 @@ fn usable_path_end(e: &mut Engine, m: u32) -> u32 {
     if !has_usable_path(e, m) {
         return 0;
     }
-    typed_call!(FAMILY, 0x009d_db30, last_node(e, path(e, m)))
+    let path = path(e, m);
+    typed_call!(FAMILY, 0x009d_db30, last_node(e, path))
 }
 
 // Typed from 009de2b0
@@ -2469,8 +2525,11 @@ pub fn is_path_valid(e: &mut Engine, this: Ptr) -> bool {
 // Typed from 009de420
 /// A path that is there with its byte +0x40 set.
 pub fn path_byte_40(e: &mut Engine, this: Ptr) -> bool {
+    if path(e, this.addr()) == 0 {
+        return false;
+    }
     let path = path(e, this.addr());
-    path != 0 && path_flag_40(e, path)
+    path_flag_40(e, path)
 }
 
 // Typed from 009de460
@@ -2505,7 +2564,8 @@ fn request_end_below_water(
             origin(request)
         }
     };
-    let position = position_of(e, end(request(e, m)), first);
+    let held = request(e, m);
+    let position = position_of(e, end(held), first);
     let tes = e.mem.u32(TES_POINTER);
     let height = f64::from(typed_call!(
         crate::game_update::FAMILY,
@@ -2517,15 +2577,18 @@ fn request_end_below_water(
             crate::word_as(cell)
         )
     ));
-    let position = position_of(e, end(request(e, m)), second);
+    let held = request(e, m);
+    let position = position_of(e, end(held), second);
     f64::from(e.mem.f32(position + 8)) < height
 }
 
 /// The held request's origin and destination both in a cell, exactly one of them below the water
 /// there. `slots` are the caller's four position locals (the origin's two, the destination's two).
 fn request_ends_differ_in_water(e: &mut Engine, m: u32, slots: [u32; 4]) -> bool {
-    let origin_cell = location_cell(e, origin(request(e, m)));
-    let destination_cell = location_cell(e, destination(request(e, m)));
+    let held = request(e, m);
+    let origin_cell = location_cell(e, origin(held));
+    let held = request(e, m);
+    let destination_cell = location_cell(e, destination(held));
     if origin_cell == 0 || destination_cell == 0 {
         return false;
     }
@@ -2650,10 +2713,12 @@ fn place_outside_nav_mesh(e: &mut Engine, m: u32, actor: u32, scratch: u32) {
     if info != 0 {
         return;
     }
-    let destination = destination(request(e, m));
-    let space = word(e, destination + 0x1c);
-    let word_18 = word(e, destination + 0x18);
-    let position = position_of(e, destination, scratch);
+    let held = request(e, m);
+    let space = word(e, destination(held) + 0x1c);
+    let held = request(e, m);
+    let word_18 = word(e, destination(held) + 0x18);
+    let held = request(e, m);
+    let position = position_of(e, destination(held), scratch);
     typed_call!(
         FAMILY,
         0x008a_d1c0,
@@ -2690,7 +2755,10 @@ fn unstick_in_frame(e: &mut Engine, this: Ptr, frame: u32) {
     let m = this.addr();
     let actor = actor(e, m);
     let handler = handler(e, m);
-    if handler != 0 && word(e, handler + 0x0c) != 0 && e.vcall(handler, 0x74, &[]).bool() {
+    if handler != 0
+        && setting::first_word(e, handler + 0x0c) != 0
+        && e.vcall(handler, 0x74, &[]).bool()
+    {
         debug_stub(e, this);
         return;
     }
@@ -2705,11 +2773,10 @@ fn unstick_in_frame(e: &mut Engine, this: Ptr, frame: u32) {
         actor_p6b::is_following(e, Ptr::new(actor), player)
     ) {
         let handler = self::handler(e, m);
-        if handler != 0
-            && path(e, m) != 0
-            && !e.vcall(handler, 0x34, &[]).bool()
-            && !path_flag_40(e, path(e, m))
-        {
+        if handler != 0 && path(e, m) != 0 && !e.vcall(handler, 0x34, &[]).bool() && {
+            let path = path(e, m);
+            !path_flag_40(e, path)
+        } {
             typed_call!(
                 FAMILY,
                 0x0089_85d0,
@@ -2725,7 +2792,8 @@ fn unstick_in_frame(e: &mut Engine, this: Ptr, frame: u32) {
             0x0058_9850,
             pathing::point::length_2d(e, Ptr::new(difference))
         ));
-        let radius = target_radius(e, request(e, m));
+        let held = request(e, m);
+        let radius = target_radius(e, held);
         if (x87_step(radius) + radius).value() < distance {
             stuck = true;
         }
@@ -2775,7 +2843,8 @@ fn replace_and_place(e: &mut Engine, this: Ptr, actor: u32, player: u32, frame: 
     let m = this.addr();
     let request = frame + 0x10c;
     request_construct(e, request);
-    let held_destination = destination(self::request(e, m));
+    let held = self::request(e, m);
+    let held_destination = destination(held);
     typed_call!(
         pathing::FAMILY,
         0x006d_3ac0,
@@ -3124,10 +3193,12 @@ pub fn save_game(e: &mut Engine, this: Ptr, buffer: Ptr) {
         e.mem.set_u8(frame + 0x17, flags);
         save_bytes(e, save, frame + 0x17, 1);
         if request(e, m) != 0 {
-            let kind = e.vcall(request(e, m), 0x10, &[]).u8();
+            let held = request(e, m);
+            let kind = e.vcall(held, 0x10, &[]).u8();
             e.mem.set_u8(frame + 0xf, kind);
             save_bytes(e, save, frame + 0xf, 1);
-            e.vcall(request(e, m), 0x18, &args![buffer]);
+            let held = request(e, m);
+            e.vcall(held, 0x18, &args![buffer]);
         }
         if path(e, m) != 0 {
             let path = path(e, m);
@@ -3192,10 +3263,10 @@ pub fn load_game(e: &mut Engine, this: Ptr, buffer: Ptr) {
         }
         let stale = flags & 2 != 0 && load_path(e, m, buffer, actor);
         if flags & 4 != 0 {
-            let new = new_path_handler(e, m, actor, 0x20, VIRTUAL_HANDLER);
+            let new = new_path_handler(e, m, 0x20, VIRTUAL_HANDLER);
             set_field(e, m, HANDLER, new);
         } else if flags & 8 != 0 {
-            let new = new_path_handler(e, m, actor, 0xe4, DETAILED_HANDLER);
+            let new = new_path_handler(e, m, 0xe4, DETAILED_HANDLER);
             set_field(e, m, HANDLER, new);
         }
         let handler = handler(e, m);
@@ -3224,7 +3295,8 @@ fn load_request(e: &mut Engine, m: u32, buffer: Ptr, actor: u32, kind_at: u32) {
     )
     .addr();
     set_pointer(e, m.wrapping_add(REQUEST), made);
-    e.vcall(request(e, m), 0x1c, &args![buffer]);
+    let held = request(e, m);
+    e.vcall(held, 0x1c, &args![buffer]);
     if actor != 0 && process_of(e, actor) != 0 {
         let process = process_of(e, actor);
         let answer = typed_call!(
@@ -3233,7 +3305,8 @@ fn load_request(e: &mut Engine, m: u32, buffer: Ptr, actor: u32, kind_at: u32) {
             super::actor_package::flag(e, Ptr::new(process + 4), 0)
         );
         if answer & 0xff == 0 {
-            request_set_actor(e, request(e, m), actor);
+            let held = request(e, m);
+            request_set_actor(e, held, actor);
         }
     }
 }
@@ -3264,10 +3337,12 @@ fn load_path(e: &mut Engine, m: u32, buffer: Ptr, actor: u32) -> bool {
         pathing::solution::load_game(e, Ptr::new(held), buffer)
     );
     let mut index = 0u32;
-    while index < node_count(e, path(e, m)) {
-        let node = path_node(e, path(e, m), index);
+    while index < path_nodes(e, m) {
+        let path = path(e, m);
+        let node = path_node(e, path, index);
         if e.mem.u32(node) & 1 != 0 {
-            let node = path_node(e, path(e, m), index);
+            let path = self::path(e, m);
+            let node = path_node(e, path, index);
             if engine_core::typed_call!(
                 crate::pathing::FAMILY,
                 0x006d_d540,
@@ -3300,7 +3375,8 @@ pub fn init_load_game(e: &mut Engine, this: Ptr, buffer: Ptr) {
     if request(e, m) == 0 {
         return;
     }
-    if e.vcall(request(e, m), 0x10, &[]).u32() == 5 {
+    let held = request(e, m);
+    if e.vcall(held, 0x10, &[]).u32() == 5 {
         let held = request(e, m);
         let object = e.vcall(actor, 0x428, &[]).u32();
         if object != 0
@@ -3344,8 +3420,10 @@ pub fn init_load_game(e: &mut Engine, this: Ptr, buffer: Ptr) {
             });
         }
     }
-    e.vcall(request(e, m), 0x20, &args![buffer]);
-    request_set_actor(e, request(e, m), actor);
+    let held = request(e, m);
+    e.vcall(held, 0x20, &args![buffer]);
+    let held = request(e, m);
+    request_set_actor(e, held, actor);
 }
 
 // Typed from 009dfa00
@@ -3359,10 +3437,12 @@ pub fn finish_load_game(e: &mut Engine, this: Ptr, _unused: u32) {
         return;
     }
     let mut give_up = false;
-    if e.vcall(request(e, m), 0x10, &[]).u32() == 5 && word(e, request(e, m) + 0xb0) == 0 {
-        give_up = true;
+    let held = request(e, m);
+    if e.vcall(held, 0x10, &[]).u32() == 5 {
+        let held = request(e, m);
+        give_up = setting::first_word(e, held + 0xb0) == 0;
     }
-    if field(e, m, MESSAGE_QUEUE) == 0 {
+    if message_queue(e, m) == 0 {
         reset_message_queue(e, m);
     }
     // The exe's frame (0x48 bytes) with the `BuildPath` arguments' 0xc bytes below it.

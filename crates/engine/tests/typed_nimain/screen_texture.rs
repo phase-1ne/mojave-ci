@@ -76,7 +76,7 @@ fn screen_texture_rtti_factory_realloc_destruct_and_register() {
     .run()
     .assert_same();
 
-    Diff::new(entry!(0x00a9_5590, screen_texture::destruct(Ptr)))
+    Diff::new(entry!(0x00a9_5590, screen_texture::destruct(Ptr) -> u32))
         .family(&NIMAIN)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, c| {

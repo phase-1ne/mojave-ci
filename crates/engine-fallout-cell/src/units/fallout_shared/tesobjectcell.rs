@@ -3670,138 +3670,138 @@ pub fn tes_object_cell_get_3d(e: &mut Engine, this: Ptr<TESObjectCELL>) -> Ptr {
 /// geometry node (`fn_00546930`), gets a new `NiNode` named "Shared Portal
 /// Geometry". The exception-unwinding frame is not translated.
 pub fn tes_object_cell_load_3d(e: &mut Engine, this: Ptr<TESObjectCELL>) -> Ptr {
-    let scope = Ptr::<()>::new(e.mem.alloc(4));
-    e.call(
-        SCOPE_ENTER,
-        &args![scope, 0x1au32, 1u32, SOURCE_FILE, 0xd84u32],
-    );
-    let mut root = e.call(0x0054_5cb0, &args![this]).ptr();
-    if root.is_null() {
-        e.call(CELL_SET_STATE, &args![this, 2u32]);
-        e.set(this, TESObjectCELL::bCellDetached, false);
-        root = new_ni_node(e);
-        e.call(NODE_SET_TRANSLATION, &args![root, ZERO_VECTOR]);
-        e.call(NODE_SET_ROTATION, &args![root, IDENTITY_MATRIX]);
-        e.call(0x0054_67c0, &engine_core::args![root, true]);
-        e.inline_helper().call(0x0054_6780, &args![root, 1u8]);
-        // Child 0.
-        let node = new_ni_node(e);
-        prepare_node(e, node);
-        let flag = e.call(0x005468f0, &engine_core::args![0]).bool();
-        e.call(NODE_SET_FLAG, &args![node, flag]);
-        attach_child(e, root, node);
-        // Child 1, the parent of the two markers.
-        let parent = new_ni_node(e);
-        prepare_node(e, parent);
-        e.call(0x0054_68b0, &engine_core::args![parent, true]);
-        let flag = e.call(0x005468f0, &engine_core::args![1]).bool();
-        e.call(NODE_SET_FLAG, &args![parent, flag]);
-        attach_child(e, root, parent);
-        // The light marker and the sound marker, kept in the cell's slots.
-        for (index, slot) in [
-            (9u8, TESObjectCELL::spLightMarkerNode),
-            (0xa, TESObjectCELL::spSoundMarkerNode),
-        ] {
+    e.with_stack(4, |e, scope| {
+        e.call(
+            SCOPE_ENTER,
+            &args![scope, 0x1au32, 1u32, SOURCE_FILE, 0xd84u32],
+        );
+        let mut root = e.call(0x0054_5cb0, &args![this]).ptr();
+        if root.is_null() {
+            e.call(CELL_SET_STATE, &args![this, 2u32]);
+            e.set(this, TESObjectCELL::bCellDetached, false);
+            root = new_ni_node(e);
+            e.call(NODE_SET_TRANSLATION, &args![root, ZERO_VECTOR]);
+            e.call(NODE_SET_ROTATION, &args![root, IDENTITY_MATRIX]);
+            e.call(0x0054_67c0, &engine_core::args![root, true]);
+            e.inline_helper().call(0x0054_6780, &args![root, 1u8]);
+            // Child 0.
             let node = new_ni_node(e);
             prepare_node(e, node);
-            let flag = e.call(0x005468f0, &engine_core::args![index]).bool();
+            let flag = e.call(0x005468f0, &engine_core::args![0]).bool();
             e.call(NODE_SET_FLAG, &args![node, flag]);
-            attach_child(e, parent, node);
-            slot_assign(e, this.byte_add(slot.off), node);
-        }
-        // Child 2, the parent of the multibound nodes.
-        let multi_bound_parent = new_ni_node(e);
-        prepare_node(e, multi_bound_parent);
-        let flag = e.call(0x005468f0, &engine_core::args![2]).bool();
-        e.call(NODE_SET_FLAG, &args![multi_bound_parent, flag]);
-        attach_child(e, root, multi_bound_parent);
-        for _ in 0..4 {
-            let block = e.call(NODE_ALLOCATE, &args![0xb4u32]).ptr::<()>();
-            let node = if block.is_null() {
-                Ptr::NULL
-            } else {
-                e.call(MULTI_BOUND_NODE_CONSTRUCT, &args![block])
-                    .ptr::<()>()
-            };
-            e.call(0x0054_68d0, &engine_core::args![node, 1u32]);
-            let block = e.call(NODE_ALLOCATE, &args![0x10u32]).ptr::<()>();
-            let bound = if block.is_null() {
-                Ptr::NULL
-            } else {
-                e.call(MULTI_BOUND_CONSTRUCT, &args![block]).ptr::<()>()
-            };
-            let block = e.call(NODE_ALLOCATE, &args![0x24u32]).ptr::<()>();
-            let shape = if block.is_null() {
-                Ptr::NULL
-            } else {
-                e.call(MULTI_BOUND_AABB_CONSTRUCT, &args![block])
-                    .ptr::<()>()
-            };
-            e.call(MULTI_BOUND_SET_PRIMITIVE, &args![bound, shape]);
-            e.call(MULTI_BOUND_SET_DATA, &args![node, bound]);
-            attach_child(e, multi_bound_parent, node);
-        }
-        // Children 3 to 8.
-        let node = new_ni_node(e);
-        prepare_node(e, node);
-        let flag = e.call(0x005468f0, &engine_core::args![3]).bool();
-        e.call(NODE_SET_FLAG, &args![node, flag]);
-        attach_child(e, root, node);
-        let node = new_ni_node(e);
-        prepare_node(e, node);
-        e.call(NODE_SET_FLAG, &args![node, 0u32]);
-        attach_child(e, root, node);
-        for (index, times) in [(5u8, 1), (6, 1), (7, 2), (8, 2)] {
+            attach_child(e, root, node);
+            // Child 1, the parent of the two markers.
+            let parent = new_ni_node(e);
+            prepare_node(e, parent);
+            e.call(0x0054_68b0, &engine_core::args![parent, true]);
+            let flag = e.call(0x005468f0, &engine_core::args![1]).bool();
+            e.call(NODE_SET_FLAG, &args![parent, flag]);
+            attach_child(e, root, parent);
+            // The light marker and the sound marker, kept in the cell's slots.
+            for (index, slot) in [
+                (9u8, TESObjectCELL::spLightMarkerNode),
+                (0xa, TESObjectCELL::spSoundMarkerNode),
+            ] {
+                let node = new_ni_node(e);
+                prepare_node(e, node);
+                let flag = e.call(0x005468f0, &engine_core::args![index]).bool();
+                e.call(NODE_SET_FLAG, &args![node, flag]);
+                attach_child(e, parent, node);
+                slot_assign(e, this.byte_add(slot.off), node);
+            }
+            // Child 2, the parent of the multibound nodes.
+            let multi_bound_parent = new_ni_node(e);
+            prepare_node(e, multi_bound_parent);
+            let flag = e.call(0x005468f0, &engine_core::args![2]).bool();
+            e.call(NODE_SET_FLAG, &args![multi_bound_parent, flag]);
+            attach_child(e, root, multi_bound_parent);
+            for _ in 0..4 {
+                let block = e.call(NODE_ALLOCATE, &args![0xb4u32]).ptr::<()>();
+                let node = if block.is_null() {
+                    Ptr::NULL
+                } else {
+                    e.call(MULTI_BOUND_NODE_CONSTRUCT, &args![block])
+                        .ptr::<()>()
+                };
+                e.call(0x0054_68d0, &engine_core::args![node, 1u32]);
+                let block = e.call(NODE_ALLOCATE, &args![0x10u32]).ptr::<()>();
+                let bound = if block.is_null() {
+                    Ptr::NULL
+                } else {
+                    e.call(MULTI_BOUND_CONSTRUCT, &args![block]).ptr::<()>()
+                };
+                let block = e.call(NODE_ALLOCATE, &args![0x24u32]).ptr::<()>();
+                let shape = if block.is_null() {
+                    Ptr::NULL
+                } else {
+                    e.call(MULTI_BOUND_AABB_CONSTRUCT, &args![block])
+                        .ptr::<()>()
+                };
+                e.call(MULTI_BOUND_SET_PRIMITIVE, &args![bound, shape]);
+                e.call(MULTI_BOUND_SET_DATA, &args![node, bound]);
+                attach_child(e, multi_bound_parent, node);
+            }
+            // Children 3 to 8.
             let node = new_ni_node(e);
             prepare_node(e, node);
-            let flag = e.call(0x005468f0, &engine_core::args![index]).bool();
+            let flag = e.call(0x005468f0, &engine_core::args![3]).bool();
             e.call(NODE_SET_FLAG, &args![node, flag]);
-            for _ in 0..times {
-                attach_child(e, root, node);
+            attach_child(e, root, node);
+            let node = new_ni_node(e);
+            prepare_node(e, node);
+            e.call(NODE_SET_FLAG, &args![node, 0u32]);
+            attach_child(e, root, node);
+            for (index, times) in [(5u8, 1), (6, 1), (7, 2), (8, 2)] {
+                let node = new_ni_node(e);
+                prepare_node(e, node);
+                let flag = e.call(0x005468f0, &engine_core::args![index]).bool();
+                e.call(NODE_SET_FLAG, &args![node, flag]);
+                for _ in 0..times {
+                    attach_child(e, root, node);
+                }
             }
-        }
-        // The root is updated with the 9-byte update data (time 0.0).
-        e.with_stack(12, |e, update| {
-            e.call(UPDATE_DATA_CONSTRUCT, &args![update, 0.0f32, 0u32, 0u32]);
-            e.call(NODE_UPDATE, &args![root, update]);
-        });
-        e.call(0x00544ce0, &engine_core::args![this]);
-        let loaded = loaded_data(e, this);
-        slot_assign(e, loaded.cast(), root);
-        e.call(0x00545a30, &engine_core::args![this]);
-        e.call(CELL_FINISH_3D, &args![this]);
-        let loader: u32 = e.global(GAME_LOADER_POINTER);
-        if !e.call(LOADER_FLAG_244_2, &args![loader]).bool() {
-            let previous = e.call(GAME_LOADER_FLAG_SETTER, &args![loader, 0u32]).u8();
-            e.call(SAVE_LOAD_CELL, &args![loader, this]);
-            if !e
-                .call(0x0054_6950, &engine_core::args![Ptr::<()>::new(loader)])
-                .bool()
-            {
-                e.call(LOADER_AFTER_LOAD, &args![loader, 0u32]);
+            // The root is updated with the 9-byte update data (time 0.0).
+            e.with_stack(12, |e, update| {
+                e.call(UPDATE_DATA_CONSTRUCT, &args![update, 0.0f32, 0u32, 0u32]);
+                e.call(NODE_UPDATE, &args![root, update]);
+            });
+            e.call(0x00544ce0, &engine_core::args![this]);
+            let loaded = loaded_data(e, this);
+            slot_assign(e, loaded.cast(), root);
+            e.call(0x00545a30, &engine_core::args![this]);
+            e.call(CELL_FINISH_3D, &args![this]);
+            let loader: u32 = e.global(GAME_LOADER_POINTER);
+            if !e.call(LOADER_FLAG_244_2, &args![loader]).bool() {
+                let previous = e.call(GAME_LOADER_FLAG_SETTER, &args![loader, 0u32]).u8();
+                e.call(SAVE_LOAD_CELL, &args![loader, this]);
+                if !e
+                    .call(0x0054_6950, &engine_core::args![Ptr::<()>::new(loader)])
+                    .bool()
+                {
+                    e.call(LOADER_AFTER_LOAD, &args![loader, 0u32]);
+                }
+                e.call(GAME_LOADER_FLAG_SETTER, &args![loader, previous]);
             }
-            e.call(GAME_LOADER_FLAG_SETTER, &args![loader, previous]);
+            e.call(CELL_SET_STATE, &args![this, 3u32]);
         }
-        e.call(CELL_SET_STATE, &args![this, 3u32]);
-    }
-    let graph: Ptr = e.call(0x0054_5b30, &engine_core::args![this]).ptr();
-    if e.call(0x0054_6930, &engine_core::args![graph])
-        .ptr::<()>()
-        .is_null()
-    {
-        let geometry = new_ni_node(e);
-        e.with_stack(4, |e, name| {
-            let name = e
-                .call(FIXED_STRING_CONSTRUCT, &args![name, PORTAL_GEOMETRY_NAME])
-                .ptr::<()>();
-            e.call(NODE_SET_NAME, &args![geometry, name]);
-            e.call(FIXED_STRING_DESTRUCT, &args![name]);
-        });
-        e.call(0x0054_6910, &engine_core::args![graph, geometry]);
-    }
-    e.call(SCOPE_LEAVE, &args![scope]);
-    e.mem.free(scope.addr());
-    root
+        let graph: Ptr = e.call(0x0054_5b30, &engine_core::args![this]).ptr();
+        if e.call(0x0054_6930, &engine_core::args![graph])
+            .ptr::<()>()
+            .is_null()
+        {
+            let geometry = new_ni_node(e);
+            e.with_stack(4, |e, name| {
+                let name = e
+                    .call(FIXED_STRING_CONSTRUCT, &args![name, PORTAL_GEOMETRY_NAME])
+                    .ptr::<()>();
+                e.call(NODE_SET_NAME, &args![geometry, name]);
+                e.call(FIXED_STRING_DESTRUCT, &args![name]);
+            });
+            e.call(0x0054_6910, &engine_core::args![graph, geometry]);
+        }
+        e.call(SCOPE_LEAVE, &args![scope]);
+        root
+    })
 }
 
 // Translated from 00546780 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -9386,6 +9386,28 @@ mod tests {
         assert_eq!(created.borrow().len(), 13);
         assert!(calls_to(&log, CELL_SET_STATE).is_empty());
         assert!(calls_to(&log, wide(0xdc)).is_empty());
+    }
+
+    #[test]
+    fn load_3d_uses_a_stack_guard_for_a_loaded_cell() {
+        let mut e = scene_engine();
+        quiet(&mut e, &[SCOPE_ENTER, SCOPE_LEAVE]);
+        let (cell, loaded) = loaded_cell(&mut e, false);
+        let root = wide_object(&mut e);
+        let graph = wide_object(&mut e);
+        let geometry = wide_object(&mut e);
+        e.set(loaded, LoadedCellData::spCell3D, root);
+        e.set(cell, TESObjectCELL::spPortalGraph, graph);
+        e.mem.set_u32(graph.addr() + 0x4c, geometry.addr());
+        // 00545d2c and 00546755 both address the same word at EBP-0x14.
+        let guard = e.next_stack_local(4);
+        let top = e.mem.heap_top();
+        e.call_log = Some(vec![]);
+        assert_eq!(tes_object_cell_load_3d(&mut e, cell), root);
+        let log = take_log(&mut e);
+        assert_eq!(calls_to(&log, SCOPE_ENTER)[0][0], guard);
+        assert_eq!(calls_to(&log, SCOPE_LEAVE), vec![vec![guard]]);
+        assert_eq!(e.mem.heap_top(), top);
     }
 
     #[test]

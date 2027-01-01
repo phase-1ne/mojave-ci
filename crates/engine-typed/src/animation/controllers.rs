@@ -142,7 +142,7 @@ pub fn dont_do_update(e: &mut Engine, this: Ptr, time: f32) -> bool {
 /// running thread's precision; each float store rounds as the exe's does.
 pub fn compute_scaled_time(e: &mut Engine, this: Ptr, time: f32) -> f32 {
     if float_precision() {
-        compute_scaled_time_in::<f32>(e, this, time)
+        compute_scaled_time_in::<crate::native::Main24>(e, this, time)
     } else {
         compute_scaled_time_in::<f64>(e, this, time)
     }

@@ -144,10 +144,10 @@ pub fn hkp_midphase_viewer_post_simulation_callback(e: &mut Engine, this: Ptr, w
         }
     }
     e.mem.set_u32(me + 8, 0);
-    e.with_stack(0x40, |e, frame| {
-        let low = frame.addr();
-        let high = frame.addr() + 0x10;
-        let pointers = frame.addr() + 0x20;
+    e.with_stack(0x50, |e, frame| {
+        let low = (frame.addr() + 15) & !15;
+        let high = low + 0x10;
+        let pointers = low + 0x20;
         for list_offset in [0x28u32, 0x34] {
             let list = w + list_offset;
             let mut entity_index = 0i32;
@@ -183,7 +183,7 @@ pub fn hkp_midphase_viewer_post_simulation_callback(e: &mut Engine, this: Ptr, w
             e.mem.set_u32(pointers + 8, 0x8000_0000);
         } else {
             // The allocator rounds the request and reports the bytes it granted.
-            let request = frame.addr() + 0x30;
+            let request = low + 0x30;
             e.mem.set_u32(request, (count as u32).wrapping_mul(4));
             let data = e.vcall(allocator, 0xc, &args![request]).u32();
             let granted = e.mem.u32(request) as i32;
@@ -756,6 +756,7 @@ mod a06_tests {
         e.register_double(DISPLAY_AABB_SET_EXTENTS, {
             let sink = Rc::clone(&log);
             move |e, a| {
+                assert_eq!((a[1] | a[2]) & 15, 0);
                 let mut row = vec![70, a[0]];
                 row.extend((0..4).map(|i| e.mem.u32(a[1] + 4 * i)));
                 row.extend((0..4).map(|i| e.mem.u32(a[2] + 4 * i)));
@@ -793,8 +794,8 @@ mod a06_tests {
         e.mem.set_u32(this + 0xc, 1);
         let handler = object_with_slot(&mut e, 0x38, HANDLER_SLOT);
         e.mem.set_u32(this - 0x10, handler);
-        // The world.
-        let world = e.mem.alloc(0x100);
+        // The world, including the post-simulation listener array at +0x164.
+        let world = e.mem.alloc(0x170);
         let transform = e.mem.alloc(0x80);
         for (lane, value) in [1.0f32, 2.0, 3.0, 0.0].into_iter().enumerate() {
             e.mem.set_f32(transform + 0x20 + 4 * lane as u32, value);
@@ -910,6 +911,41 @@ mod a06_tests {
         assert_eq!(c.e.mem.u32(c.stream + 0x20), LABEL_START);
         assert_eq!(c.e.mem.u32(c.stream + 0x2c), LABEL_END);
         assert_eq!(c.e.mem.u32(c.stream + 4), c.stream + 0x38);
+    }
+
+    #[test]
+    fn midphase_aligns_both_corners_on_an_eight_byte_stack() {
+        let mut c = callback_rig(true);
+        let e = &mut c.e;
+        let display = (e.mem.alloc(0x90) + 15) & !15;
+        e.mem.set_u32(c.this + 4, display);
+        e.mem.set_u32(c.this + 8, 0);
+        let island = e.mem.u32(e.mem.u32(c.world + 0x28));
+        let child = e.mem.u32(e.mem.u32(island + 0x48));
+        e.mem.set_u32(island + 0x4c, 1);
+        e.mem.set_u16(child + 0x50, 1);
+        e.mem.zero(e.mem.u32(child + 0x54), 0x20);
+        e.mem.set_u32(c.world + 0x38, 0);
+        let transform = e.mem.u32(c.world + 0x78);
+        e.mem.zero(transform + 0x20, 16);
+        for lane in 0..4 {
+            e.mem.set_f32(transform + 0x40 + lane * 4, 1.0);
+        }
+        let listeners = e.mem.alloc(4);
+        e.mem.set_u32(listeners, c.this);
+        e.mem.set_u32(c.world + 0x164, listeners);
+        e.mem.set_u32(c.world + 0x168, 1);
+        e.mem.set_u32(c.this, VTABLE_LISTENER);
+        e.mem.set_u32(VTABLE_LISTENER + 4, 0x00d6_a2f0);
+        // 00d6a2f3 aligns ESP so both MOVAPS loads at 00de1179 and 00de1183 are aligned.
+        let pad = 8 + (e.next_stack_local(16) & 15);
+        e.with_stack(pad, |e, frame| {
+            assert_eq!(frame.addr() & 15, 8);
+            e.call(0x00d0_1380, &args![c.world]);
+        });
+        let log = c.log.borrow();
+        assert_eq!(log[1], vec![70, display, 0, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(log[3], vec![80, 1, 3, 0xffff_a500, 0, 0x42, display]);
     }
 
     #[test]

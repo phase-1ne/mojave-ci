@@ -48,6 +48,4 @@ crates/engine-typed/src/crt/fdiv.rs	fdiv_registers	00ed6846	SKIP: The original j
 crates/engine-typed/src/crt/fdiv.rs	fdiv_registers	00ed6866	SKIP: The original jumps through jmp [eax*4+0x11c259e] with operands on the x87 stack. Verify the stack ABI first.
 crates/engine-typed/src/crt/fdiv.rs	fdiv_registers	00ed687a	SKIP: The original jumps through jmp [eax*4+0x11c259e] with operands on the x87 stack. Verify the stack ABI first.
 crates/engine-typed/src/crt/fdiv.rs	fdiv_registers	00ed6892	SKIP: The original jumps through jmp [eax*4+0x11c259e] with operands on the x87 stack. Verify the stack ABI first.
-crates/engine-typed/src/crt/fdiv.rs	fprem_adjusted	00ed6af6	A registered form loses the remainder in ST0 when it is below a double's range. Dispatch only when this address is replaced.
-crates/engine-typed/src/crt/fdiv.rs	fprem_adjusted	00ed6af6	A registered form loses the remainder in ST0 when it is below a double's range. Dispatch only when this address is replaced.
 crates/engine-typed/src/crt/fdiv.rs	fprem_adjusted_on	00ed6cfc	The loop at 00ec9146 to 00ec915d needs both registers at full width. Dispatch only when this address is replaced.

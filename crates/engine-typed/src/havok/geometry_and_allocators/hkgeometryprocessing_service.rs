@@ -1,6 +1,7 @@
 use crate::havok::FAMILY;
 use engine_core::prelude::*;
 use engine_core::typed_call;
+use engine_core::x87::x87_step;
 
 const BOX_TREE_VTABLE: u32 = 0x010d_40a4;
 
@@ -234,7 +235,7 @@ pub fn the_relaxation_without_iterations_only_samples_the_shape(
                 for index in 0..count {
                     let total_weight = e.mem.f32(point + 0xc);
 
-                    let inverse=crate::native::to_float(1.0/f64::from(x87_quiet(total_weight)));
+                    let inverse = (x87_step(1.0) / f64::from(x87_quiet(total_weight))).single();
                     let normalised = mul4([inverse; 4], load_vec4(e, point));
                     store_vec4(e, point, normalised);
                     let p = load_vec4(e, point);

@@ -34,6 +34,7 @@
 use super::leveled_list;
 use super::{tesform, FAMILY};
 use crate::scene;
+use crate::setting;
 use crate::{cell_refs, crt, extra_data};
 use engine_core::typed::leaf;
 use engine_core::x87::x87_step;
@@ -155,12 +156,6 @@ fn get_u16(e: &mut Engine, this: u32, offset: u32) -> u16 {
 
 fn set_u16(e: &mut Engine, this: u32, offset: u32, value: u16) {
     e.mem.set_u16(at(this, offset), value);
-}
-
-/// The value of a float setting, at +4 of the setting (`00403e20`'s pointer; it answers a shared
-/// scratch word only for a null setting, and these are the exe's own settings).
-fn setting_float(e: &mut Engine, setting: u32) -> f32 {
-    e.mem.f32(setting.wrapping_add(4))
 }
 
 /// The form's type, the byte at +4 (`00401170`).
@@ -308,17 +303,17 @@ pub fn destructor(e: &mut Engine, this: u32) {
 /// template-use or change flags.
 pub fn initialize_data_component(e: &mut Engine, this: u32) {
     e.mem.set_u32(at(this, BASE_FLAGS), 0);
-    let fatigue = setting_float(e, FATIGUE_DEFAULT_SETTING);
+    let fatigue = setting::float(e, FATIGUE_DEFAULT_SETTING);
     set_u16(e, this, FATIGUE, chopped_half(f64::from(fatigue)));
     set_u16(e, this, BARTERGOLD, 0);
     set_u16(e, this, LEVEL, 1);
     set_u16(e, this, CALC_LEVEL_MIN, 0);
     set_u16(e, this, CALC_LEVEL_MAX, 0);
     set_u16(e, this, SPEED_MULT, 100);
-    let karma = setting_float(e, KARMA_DEFAULT_SETTING);
+    let karma = setting::float(e, KARMA_DEFAULT_SETTING);
     e.mem.set_f32(at(this, KARMA), karma);
-    // The setting's value pointer (`0043d4d0`): +4.
-    let disposition = e.mem.u16(DISPOSITION_DEFAULT_SETTING.wrapping_add(4));
+    let disposition = setting::integer_at(e, DISPOSITION_DEFAULT_SETTING);
+    let disposition = e.mem.u16(disposition);
     set_u16(e, this, BASE_DISPOSITION, disposition);
     e.mem.set_u32(at(this, VOICE_TYPE), 0);
     e.mem.set_u32(at(this, DEATH_ITEM), 0);
@@ -1049,10 +1044,12 @@ fn resolve_field(
     }
 }
 
-/// `a - b` of two float settings, stored as the exe stores it.
+/// `a - b` of two float settings, stored as the exe stores it. Both are asked for before either is
+/// read.
 fn setting_difference(e: &mut Engine, a: u32, b: u32) -> f32 {
-    let a = setting_float(e, a);
-    let b = setting_float(e, b);
+    let a = setting::float_at(e, a);
+    let b = setting::float_at(e, b);
+    let (a, b) = (e.mem.f32(a), e.mem.f32(b));
     round_to_f32((x87_step(f64::from(a)) - f64::from(b)).value())
 }
 
@@ -1155,22 +1152,22 @@ pub fn init_item(e: &mut Engine, this: u32, form: u32) {
         )
     };
     let new_karma = if near_default(e, 1) {
-        let base = setting_float(e, KARMA_GOOD);
+        let base = setting::float(e, KARMA_GOOD);
         let gap = e.mem.f32(GAP_EVIL_TO_GOOD);
         Some((x87_step(f64::from(base)) - x87_step(f64::from(gap)) * half).value())
     } else if near_default(e, 0) {
-        let base = setting_float(e, KARMA_GOOD);
+        let base = setting::float(e, KARMA_GOOD);
         let gap = e.mem.f32(GAP_GOOD_TO_VERY_GOOD);
         Some((x87_step(f64::from(gap)) * half + f64::from(base)).value())
     } else if near_default(e, 2) {
-        let base = setting_float(e, KARMA_EVIL);
+        let base = setting::float(e, KARMA_EVIL);
         let gap = e.mem.f32(GAP_EVIL_TO_VERY_EVIL);
         Some((x87_step(f64::from(gap)) * half + f64::from(base)).value())
     } else if near_default(e, 3) {
-        let base = setting_float(e, KARMA_VERY_GOOD);
+        let base = setting::float(e, KARMA_VERY_GOOD);
         Some((x87_step(f64::from(base)) + hundred).value())
     } else if near_default(e, 4) {
-        let base = setting_float(e, KARMA_VERY_EVIL);
+        let base = setting::float(e, KARMA_VERY_EVIL);
         Some((x87_step(f64::from(base)) - hundred).value())
     } else {
         e.call(MESSAGE_LOG, &args![TEXT_INVALID_KARMA]);
@@ -1306,15 +1303,15 @@ pub fn set_fatigue(e: &mut Engine, this: u32, value: u16) {
 /// NaN), 0 when below `011c5090` (or NaN), else 3.
 pub fn alignment_for_karma(e: &mut Engine, karma: f32) -> i32 {
     let karma = f64::from(karma);
-    let first = f64::from(setting_float(e, KARMA_EVIL));
+    let first = f64::from(setting::float(e, KARMA_EVIL));
     if karma <= first {
-        let second = f64::from(setting_float(e, KARMA_VERY_EVIL));
+        let second = f64::from(setting::float(e, KARMA_VERY_EVIL));
         return if karma <= second { 4 } else { 2 };
     }
     // `threshold <= karma` is false for a NaN on either side, as the exe's compare.
-    let third = f64::from(setting_float(e, KARMA_GOOD));
+    let third = f64::from(setting::float(e, KARMA_GOOD));
     if third <= karma {
-        let fourth = f64::from(setting_float(e, KARMA_VERY_GOOD));
+        let fourth = f64::from(setting::float(e, KARMA_VERY_GOOD));
         if fourth <= karma {
             3
         } else {
@@ -1373,15 +1370,18 @@ pub fn set_karma(e: &mut Engine, this: u32, karma: f32) {
     let field = at(this, KARMA);
     // The exe's FLD/FSTP of the argument quiets a signalling NaN.
     e.mem.set_f32(field, x87_quiet(karma));
-    let upper = setting_float(e, KARMA_MAX_SETTING);
+    let upper = setting::float(e, KARMA_MAX_SETTING);
     let current = e.mem.f32(field);
+    // The setting that clamps is asked for again (`0047e1f0`, `0047e21f`).
     if upper < current {
-        e.mem.set_f32(field, upper);
+        let upper = setting::float(e, KARMA_MAX_SETTING);
+        e.mem.set_f32(field, x87_quiet(upper));
     } else {
-        let lower = setting_float(e, KARMA_MIN_SETTING);
+        let lower = setting::float(e, KARMA_MIN_SETTING);
         let current = e.mem.f32(field);
         if lower > current {
-            e.mem.set_f32(field, lower);
+            let lower = setting::float(e, KARMA_MIN_SETTING);
+            e.mem.set_f32(field, x87_quiet(lower));
         }
     }
     typed_call!(FAMILY, 0x0047_e2a0, mark_changed(e, this, 2));
@@ -1440,9 +1440,9 @@ pub fn clear_change_flags(e: &mut Engine, this: u32, mask: u32) {
     e.mem.set_u32(at(this, CHANGE_FLAGS), flags & !mask);
 }
 
-/// Whether the debug switch byte (`011de4e8 + 4`, through `00408d60`'s value pointer) is set.
+/// Whether the debug switch (`011de4e8`) is set.
 fn save_debug_enabled(e: &mut Engine) -> bool {
-    e.mem.u8(SAVE_DEBUG_SWITCH.wrapping_add(4)) != 0
+    setting::byte(e, SAVE_DEBUG_SWITCH) != 0
 }
 
 /// The debug line of the save size and the save: with a current save entry, its form id, its

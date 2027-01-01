@@ -36,8 +36,6 @@ fn compare(diff: Diff) -> Diff {
         .family(&distant_terrain::DISTANT_TERRAIN)
         .family(&crt::CRT)
         .family(&ai::AI)
-        // The native grid coordinate readers inline GetExteriorData.
-        .ignore_calls(&[0x0054_45d0])
 }
 
 fn table(e: &mut Engine, t: u32, at: u32, setting: u32, cells: &[u32]) -> u32 {

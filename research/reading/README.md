@@ -36,6 +36,12 @@ The results in the list of 30 December:
 - `reported`: a reader reported a fault that wasn't confirmed. For most of them
   the second reader found no way to reach it in the game.
 
+[repairs-2026-12-31.tsv](repairs-2026-12-31.tsv) lists what was repaired
+afterwards: the function, others corrected with it, what the original does
+there with the addresses of its instructions, and the tests. It has more
+functions than the `differs` rows, because readers also noted differences
+beside the function they were reading.
+
 Another pass on 30 December looked for calls that a plugin can replace and our
 code goes around. It isn't in the list. It found faults in `0055f5f0`,
 `0067ec40` and `00784710`, which are `match` here.

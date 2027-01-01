@@ -163,7 +163,7 @@ impl Removal {
             let Some(limit) = tolerance else {
                 break;
             };
-            if error > limit || error.is_nan() {
+            if error > limit || error.is_nan() || limit.is_nan() {
                 break;
             }
             let (mut i, mut j) = (first, end);
@@ -186,8 +186,11 @@ impl Removal {
                 copy(e, self.point(e, dst), self.point(e, src));
                 dst += 1;
             }
-            let size = e.mem.i32(self.controls.addr() + 4) - removed;
-            super::spline_arrays::resize(e, self.controls, size, 16);
+            // The payload shifts by successes, but both lengths shrink by the request.
+            for (array, width) in [(self.controls, 16), (self.knots, 4)] {
+                let size = e.mem.i32(array.addr() + 4).wrapping_sub(times);
+                super::spline_arrays::resize(e, array, size, width);
+            }
         }
         (removed, error)
     }

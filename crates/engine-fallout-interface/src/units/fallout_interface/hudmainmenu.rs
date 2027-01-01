@@ -5204,12 +5204,12 @@ pub fn blink_tile(e: &mut Engine, tile: Ptr, mut period: f32, amplitude: f32) {
     let alpha_down = e.mem.u32(0x011d_9e54);
     let state = e.call(0x00a0_11b0, &args![tile, alpha_down]).f32();
     let timing = if below_breakpoint {
-        let start = blink_setting(e, 0x011d_3c94);
         let end = blink_setting(e, 0x011d_30f0);
+        let start = blink_setting(e, 0x011d_3c94);
         blink_interpolate(e, start, end, breakpoint, minimum, period)
     } else {
-        let start = blink_setting(e, 0x011d_2bd4);
         let end = blink_setting(e, 0x011d_3c94);
+        let start = blink_setting(e, 0x011d_2bd4);
         blink_interpolate(e, start, end, maximum, breakpoint, period)
     };
     let max_alpha = e.mem.f32(0x011d_979c);
@@ -5236,12 +5236,12 @@ pub fn blink_tile(e: &mut Engine, tile: Ptr, mut period: f32, amplitude: f32) {
         hud_trait(e, tile.addr(), alpha_down, 3);
     } else if current_alpha < 0.0 {
         let delay = if below_breakpoint {
-            let start = blink_setting(e, 0x011d_46cc);
             let end = blink_setting(e, 0x011d_3924);
+            let start = blink_setting(e, 0x011d_46cc);
             blink_interpolate(e, start, end, breakpoint, minimum, period)
         } else {
-            let start = blink_setting(e, 0x011d_24f0);
             let end = blink_setting(e, 0x011d_46cc);
+            let start = blink_setting(e, 0x011d_24f0);
             blink_interpolate(e, start, end, maximum, breakpoint, period)
         };
         e.call(0x00a0_12d0, &args![tile, 0xfa9_u32, 0.0_f32, 1_u32]);
@@ -5440,7 +5440,7 @@ pub fn hud_main_menu_update_compass(
         let reference = e.mem.u32(record + 4);
         let marker_position = compass_position(e, reference);
         let distance = compass_distance_squared(e, marker_position, player_position);
-        if distance > landmark_limit_squared as f32 {
+        if f64::from(distance) > f64::from(landmark_limit_squared) {
             continue;
         }
         let map_data = e.mem.u32(record);
@@ -5747,8 +5747,8 @@ pub fn hud_main_menu_update_compass(
     let first_limit = e.mem.f32(first_limit);
     let first_limit_squared = (f64::from(first_limit) * f64::from(first_limit)) as f32;
     let second_scale = e.call(0x0040_3e20, &args![0x011c_dcbc_u32]).u32();
-    let second_scale = e.mem.f32(second_scale);
     let second_limit = blink_setting(e, 0x011c_d7d8);
+    let second_scale = e.mem.f32(second_scale);
     let second_limit = (f64::from(second_limit) * f64::from(second_scale)) as f32;
     let second_limit_squared = (f64::from(second_limit) * f64::from(second_limit)) as f32;
     let mut count = e.call(0x005a_e380, &args![vats]).u32();
@@ -5812,7 +5812,7 @@ pub fn hud_main_menu_update_compass(
             second_limit_squared
         };
         if distance > limit
-            || distance.partial_cmp(&(landmark_limit_squared as f32))
+            || f64::from(distance).partial_cmp(&f64::from(landmark_limit_squared))
                 != Some(std::cmp::Ordering::Less)
         {
             vats = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, vats));

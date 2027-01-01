@@ -471,7 +471,6 @@ impl Common for Diff {
         self.family(&culling::CULLING)
             .family(&leaf::LEAVES)
             .family(&dispatch::DISPATCH)
-            .translation_calls_plainly(&[0x0040_19d0])
             .max_calls(MAX_CALLS)
             .float_sweep(FLOAT_SWEEP)
     }
@@ -1557,6 +1556,44 @@ fn bound_update_words(e: &mut Engine, case: &Case) -> Vec<u32> {
     bound_transform_at(e, t, case, 4);
     let out = bound_of(e, 0, 0, 0, 0);
     vec![out, from, t]
+}
+
+#[test]
+fn bound_transforms_choose_the_larger_nan_significand() {
+    let mut e = Engine::new_untyped_for_test();
+    let t = e.mem.alloc(0x34);
+    let out = e.mem.alloc(0x10);
+    for word in [MAIN_THREAD, OTHER_THREADS] {
+        let b = bound_of(&mut e, ONE, 0xbf80_0000, 0x3fc0_0000, HALF_F);
+        let rotation = [0x7fc0_0000, 0x7f80_0000, 1, 0, ONE, 0, 0, 0, ONE];
+        // The dot gives 7fc00000. FMUL at 00a7fe37 and FADD at 00a7ff1d prefer the larger payload.
+        transform_at(&mut e, t, rotation, [0; 3], 0x7fff_ffff);
+        let x = under(&mut e, word, |e| {
+            update::bound_update(e, Ptr::new(out), Ptr::new(b), Ptr::new(t));
+            e.mem.u32(out)
+        });
+        assert_eq!(x, 0x7fff_ffff);
+        transform_at(&mut e, t, rotation, [0xffff_ffff, 0, 0], ONE);
+        let x = under(&mut e, word, |e| {
+            update::bound_transform(e, Ptr::new(b), Ptr::new(t));
+            e.mem.u32(b)
+        });
+        assert_eq!(x, 0xffff_ffff);
+
+        // Only the loaded operand is quieted before FMUL (00a7fe86 and 00a7ff4d).
+        e.mem.set_u32(b + 12, 0x7f80_0001);
+        e.mem.set_u32(t + 0x30, 0x7f80_0002);
+        let radius = under(&mut e, word, |e| {
+            update::bound_update(e, Ptr::new(out), Ptr::new(b), Ptr::new(t));
+            e.mem.u32(out + 12)
+        });
+        assert_eq!(radius, 0x7fc0_0001);
+        let radius = under(&mut e, word, |e| {
+            update::bound_transform(e, Ptr::new(b), Ptr::new(t));
+            e.mem.u32(b + 12)
+        });
+        assert_eq!(radius, 0x7fc0_0002);
+    }
 }
 
 #[test]
@@ -4079,13 +4116,7 @@ fn scene_graph_game_far_distance() {
         culling::scene_graph::game_far_distance(Ptr<_>) -> f32
     ))
     .scene_graph()
-    .ignore_calls(&[
-        0x004f_d3e0,
-        0x0045_4b70,
-        0x005f_36f0,
-        0x008d_8520,
-        0x0040_3e20,
-    ])
+    .ignore_calls(&[0x004f_d3e0, 0x0045_4b70, 0x005f_36f0, 0x008d_8520])
     .inputs(&[
         Input::Flag,
         Input::Of(&[0, 1, 2, 3]),
@@ -4468,6 +4499,27 @@ fn reallocate_world(e: &mut Engine, case: &Case, vt: u32, item: u32) -> Vec<u32>
     array_at(e, a, vt, reserved, size, item);
     let old = [size, reserved, 3][case.word(3) as usize];
     vec![a, case.word(2), old]
+}
+
+#[test]
+fn array_replacement_clears_the_freed_buffer() {
+    let mut e = Engine::new_untyped_for_test();
+    array_constants(&mut e, false);
+    let f = compound_of(&mut e, (16, 16), (40, 40));
+    for (array, count) in [(f + 4, 4), (f + 0x14, 10)] {
+        let this = Ptr::new(array);
+        e.mem.watch(array + 4, 4, false);
+        if count == 4 {
+            culling::compound_arrays::planes_reallocate_buffer(&mut e, this, count, count);
+        } else {
+            culling::compound_arrays::ops_reallocate_buffer(&mut e, this, count, count);
+        }
+        // 00c4a49f and 00c4a55f clear +4 before installing the allocation.
+        let hits = e.mem.take_watch_hits();
+        assert_eq!(hits.len(), 2);
+        assert_eq!(hits[0].new, 0);
+        assert_eq!(hits[1].new, u64::from(e.mem.u32(array + 4)));
+    }
 }
 
 #[test]

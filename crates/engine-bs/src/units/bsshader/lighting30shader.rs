@@ -3722,7 +3722,7 @@ pub fn fn_00bbdcd0(e: &mut Engine, this: Ptr, geometry: Ptr, pass: Ptr) {
     };
     e.mem.set_u32(stage + 8, texture);
     e.call(STAGE_SET_00E7DE90, &args![stage, 3u32]);
-    e.call(0x00bb_c610, &args![0u32, pass, 2u32]);
+    fn_00bbc610(e, Ptr::NULL, Ptr::new(pass), 2);
     let second = e.mem.u32(object + 0x60);
     let second = e.call(INDEX_MAP_00BA5060, &args![second]).u32();
     let first = e.mem.u32(object + 0x5c);
@@ -3751,7 +3751,7 @@ pub fn fn_00bbdda0(e: &mut Engine, this: Ptr, geometry: Ptr, pass: Ptr) {
     };
     e.mem.set_u32(stage + 8, texture);
     e.call(STAGE_SET_00E7DE90, &args![stage, 3u32]);
-    e.call(0x00bb_c610, &args![0u32, pass, 1u32]);
+    fn_00bbc610(e, Ptr::NULL, Ptr::new(pass), 1);
     e.vcall(this.addr(), 0x108, &args![]);
     let value = e.mem.u32(object + 0x70);
     e.call(RENDER_STATE_00B97F20, &args![4u32, value, 0u32]);
@@ -5869,6 +5869,36 @@ mod n070_tests {
         e.mem.set_u32(geometry + 0xdc, 0);
         e.call(0x00bb_dcd0, &args![this, geometry, pass]);
         assert_eq!(calls(&e, SLOTS + 0x108).len(), 3);
+    }
+
+    #[test]
+    fn lighting_passes_clear_unused_stages_without_calling_the_hook() {
+        let mut e = rig();
+        e.register(0x00bb_c610, |_, _| Ret::default());
+        e.register(STAGE_SET_00E7DE90, |_, _| Ret::default());
+        e.register(RENDER_STATE_00B97F20, |_, _| Ret::default());
+        e.register(RENDER_STATE_00B97FF0, |_, _| Ret::default());
+        e.register(INDEX_MAP_00BA5060, |_, _| Ret::default());
+        let this = object(&mut e, 4);
+        let (geometry, object) = textured(&mut e);
+        e.mem.set_u32(object + 0x70, 128);
+        let (single, _) = pass(&mut e, 1);
+        e.call(0x00bb_dda0, &args![this, geometry, single]);
+        assert!(calls(&e, 0x00bb_c610).is_empty());
+        // 00bbddd8 and 00bbdd3b start inline loops at stages 1 and 2, before slot +0x108.
+        for (bind, count) in [(0x00bb_dda0, 2), (0x00bb_dcd0, 3)] {
+            let (pass, stages) = pass(&mut e, count);
+            let last = *stages.last().unwrap();
+            e.mem.set_u32(last + 8, 0x1234);
+            e.register_double(SLOTS + 0x108, move |e, _| {
+                assert_eq!(e.mem.u32(last + 8), 0);
+                Ret::default()
+            });
+            e.call(bind, &args![this, geometry, pass]);
+        }
+        assert!(calls(&e, 0x00bb_c610).is_empty());
+        assert_eq!(calls(&e, SLOTS + 0x108).len(), 3);
+        assert_eq!(calls(&e, RENDER_STATE_00B97F20), vec![vec![4, 128, 0]; 2]);
     }
 
     #[test]

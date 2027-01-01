@@ -497,7 +497,7 @@ fn region_acos_and_normalized_vector_use_the_real_crt() {
         .family(&FORMS)
         .family(&engine_typed::cell_refs::CELL_REFS)
         .family(&engine_typed::pathing::PATHING)
-        .translation_calls_plainly(&[0x00ec_a228, 0x00ed_9b1e, 0x0040_19d0])
+        .translation_calls_plainly(&[0x00ec_a228, 0x00ed_9b1e])
         .ignore_calls(&[0x00ed_27c5, 0x00ec_605d])
         .control_words(&ROUNDING_BY_THREAD)
         .allow_nan_payloads()

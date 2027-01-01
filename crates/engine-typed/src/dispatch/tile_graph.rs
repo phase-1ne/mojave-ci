@@ -2012,10 +2012,8 @@ fn update_tile_position(e: &mut Engine, this: Ptr<Tile>, flag: bool, result: &mu
                     crate::word_as(TRAIT_ROTATE_ANGLE)
                 )
             );
-            let (sine, cosine) = (
-                crate::native::to_float((f64::from(angle)).sin()),
-                crate::native::to_float((f64::from(angle)).cos()),
-            );
+            let (sin_bits, cos_bits) = engine_core::x87::x87_fsincos32(angle.to_bits());
+            let (sine, cosine) = (f32::from_bits(sin_bits), f32::from_bits(cos_bits));
             let rotation = [cosine, 0.0, -sine, 0.0, 1.0, 0.0, sine, 0.0, cosine];
             if shape != 0 {
                 for (slot, value) in (0u32..).zip(rotation.iter()) {

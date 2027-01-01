@@ -391,9 +391,6 @@ const IN_PLACE: &[u32] = &[
     0x0042_ce30, // the buffer's revert flags
     0x0086_7da0, // Calendar::GetHour
     0x0052_6ac0, // a global's value
-    0x0040_3e20, // a float setting's value
-    0x0040_8d60, // a byte setting's value
-    0x0043_d4d0, // an integer setting's value
     0x0086_2110, // the save game blocks test
     0x0082_5c00, // the position
     0x004f_d3c0, // the record being loaded
@@ -455,7 +452,6 @@ const IN_PLACE: &[u32] = &[
     0x0045_0ff0,
     0x0050_d4a0,
     0x0041_81e0,
-    0x0055_9450, // the request's `NiPointer` (`ActorMover`'s, under the actor's pathing calls)
 ];
 
 /// The globals the code reads.

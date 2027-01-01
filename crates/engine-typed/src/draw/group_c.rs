@@ -8,6 +8,7 @@ use super::capture;
 use super::{own, packet};
 use crate::shader::{self, lighting, state};
 use engine_core::ptr::Ptr;
+use engine_core::x87::{x87_load32, x87_step};
 use engine_core::{args, typed_call, Engine};
 
 // Typed from 00714a40
@@ -447,23 +448,6 @@ const FIRST_FADE_FAR: u32 = 0x011f_9468;
 pub(crate) const SLOT_DISTANCE_FADE: u32 = 0x110;
 pub(crate) const DISTANCE_FADE: u32 = 0x00b6_6c40;
 
-/// The fade at `distance` between `near` and `far` (main-thread `f32`): 1.0 when `near` is above the distance
-/// (ordered), 0.0 when the distance is at least `far`, else `1 - min(ratio, 1)` with `ratio = (distance - near) /
-/// (far - near)` stored as a float.
-fn distance_fade_between(distance: f32, near: f32, far: f32) -> f32 {
-    if near > distance {
-        return 1.0;
-    }
-    if distance >= far {
-        return 0.0;
-    }
-    let ratio = (distance - near) / (far - near);
-    if 1.0 < ratio {
-        return 0.0;
-    }
-    1.0 - ratio
-}
-
 // Typed from 00b66c40
 /// A lighting property's distance fade (its vtable's slot 0x110, unnamed in the engine map), `thiscall(property)`,
 /// a float in `ST0`. With bit 0x800000 of its second flags (+0x24) clear: when its flags (+0x20) have bit 0x20000
@@ -471,7 +455,7 @@ fn distance_fade_between(distance: f32, near: f32, far: f32) -> f32 {
 /// distance (+0x34); otherwise when they have bit 0x80 and the second far distance (`011f9460`) is above 0, 1.0
 /// when `011f945c` is above the distance, 0.0 at `011f9460` or past it, else 1.0 less the smaller of 1.0 and the
 /// ratio (`0040ebd0`, the draw helpers'); otherwise 1.0. The second flags and the distance are the packet's (value
-/// packet B: the cut copies +0x24..+0x37); main-thread `f32`.
+/// packet B: the cut copies +0x24..+0x37). Only the ratio and the final fade are stored as floats.
 pub fn distance_fade(e: &mut Engine, this: Ptr) -> f32 {
     let base = this.addr();
     let flags = packet::property_flags(e, base);
@@ -482,8 +466,8 @@ pub fn distance_fade(e: &mut Engine, this: Ptr) -> f32 {
     let first = flags & 0x0002_0000 != 0 && unlocked(e) && first_far > 0.0;
     let distance = f32::from_bits(packet::property_distance(e, base));
     if first {
-        let near = f32::from_bits(e.global::<u32>(FIRST_FADE_NEAR));
-        return distance_fade_between(distance, near, first_far);
+        let near = e.global::<u32>(FIRST_FADE_NEAR);
+        return super::setups::fade_between(distance.to_bits(), near, first_far.to_bits());
     }
     if !second {
         return 1.0;
@@ -495,13 +479,16 @@ pub fn distance_fade(e: &mut Engine, this: Ptr) -> f32 {
     if distance >= second_far {
         return 0.0;
     }
-    let ratio = (distance - near) / (second_far - near);
+    let near = x87_load32(near.to_bits());
+    let numerator = x87_step(x87_load32(distance.to_bits())) - near;
+    let span = x87_step(x87_load32(second_far.to_bits())) - near;
+    let ratio = (numerator / span).single();
     let picked: f32 = typed_call!(
         crate::draw_f::FAMILY,
         0x0040_ebd0,
         crate::draw_f::helpers::float_min(e, 1.0, ratio)
     );
-    1.0 - picked
+    (x87_step(1.0) - f64::from(picked)).single()
 }
 
 /// A lighting property's slot 0x110 factor: [`distance_fade`] directly when the slot holds the exe's

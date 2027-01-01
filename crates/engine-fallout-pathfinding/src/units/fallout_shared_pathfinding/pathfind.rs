@@ -4608,8 +4608,8 @@ pub fn fn_006d5490(
                         .call(POINT3_SUBTRACT, &args![current, f.at(-0x23dc), previous])
                         .u32();
                     let length = e.call(POINT3_LENGTH, &args![step]).f64();
-                    let total = (x87_step(length) + e.mem.f32(out_length.addr()) as f64).value();
-                    e.mem.set_f32(out_length.addr(), total as f32);
+                    let total = (x87_step(length) + e.mem.f32(out_length.addr()) as f64).single();
+                    e.mem.set_f32(out_length.addr(), total);
                     copy_words(e, previous, current, 3);
                     index += 1;
                 }

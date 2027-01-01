@@ -1971,6 +1971,25 @@ const POINT_FLOATS: [u32; 8] = [
 ];
 
 #[test]
+fn facegen_files_point_nan_payloads() {
+    let mut e = Engine::new_untyped_for_test();
+    world(&mut e);
+    let this = Ptr::new(BUFFER);
+    let other = Ptr::new(BUFFER + 0x10);
+    let out = Ptr::new(BUFFER + 0x20);
+    e.mem
+        .write(BUFFER, &le(&[0x7fc0_0001, 0x7fc0_0002, 0x7fbf_ffff]));
+    e.mem
+        .write(other.addr(), &le(&[0x7fc0_0002, 0x7fc0_0001, 0]));
+    // FADD keeps the larger quiet payload. FMUL picks the quiet weight over a signalling NaN.
+    sdk_files::point_add(&mut e, this, out, other);
+    assert_eq!(e.mem.u32(out.addr()), 0x7fc0_0002);
+    assert_eq!(e.mem.u32(out.addr() + 4), 0x7fc0_0002);
+    sdk_files::point_scale(&mut e, this, out, f32::from_bits(0xffc0_0001));
+    assert_eq!(e.mem.u32(out.addr() + 8), 0xffc0_0001);
+}
+
+#[test]
 fn facegen_files_point_add() {
     Diff::new(entry!(
         0x00ac_10c0,
@@ -2281,6 +2300,29 @@ fn facegen_files_write_tri_file() {
     }))
     .run()
     .assert_same();
+}
+
+#[test]
+fn facegen_files_subnormal_morph_scale() {
+    let mut e = Engine::new_untyped_for_test();
+    world(&mut e);
+    open_fut(&mut e, 1, b"", 0x100);
+    e.mem.set_u32(W_MODEL, 1);
+    e.mem.zero(MESH, 0xf0);
+    vector(&mut e, MESH, &[0; 12]);
+    let morph = named(&mut e, 0x34, 0, b"X", &[]);
+    vector(&mut e, MESH + 0xc0, &morph);
+    let offsets = e.mem.u32(MESH + 0xcc) + 0x1c;
+    vector(&mut e, offsets, &le(&[0x047f_fe80, 0, 0]));
+
+    let previous = engine_core::x87::control_word();
+    engine_core::x87::set_control_word(0x007f);
+    let written = sdk_files::fff_write_tri_file_ov2(&mut e, Ptr::new(OBJECT), MESH);
+    engine_core::x87::set_control_word(previous);
+    assert!(written);
+    let scale = e.mem.u32(W_FILE_DATA) + 0x38 + 12 + 4 + 2;
+    // In units of 2^-149, FDIV by 32767 rounds to 65536.5 at 24 bits, then FSTP ties to even.
+    assert_eq!(e.mem.u32(scale), 0x0001_0000);
 }
 
 #[test]

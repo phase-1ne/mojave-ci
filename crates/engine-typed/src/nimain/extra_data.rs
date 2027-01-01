@@ -87,15 +87,20 @@ pub fn construct(e: &mut Engine, this: Ptr) -> Ptr {
 }
 
 // Typed from 00a7b300
-pub fn destruct(e: &mut Engine, this: Ptr) {
-    destruct_body(e, this);
+pub fn destruct(e: &mut Engine, this: Ptr) -> u32 {
+    destruct_body(e, this)
 }
 
-fn destruct_body(e: &mut Engine, this: Ptr) {
+fn destruct_body(e: &mut Engine, this: Ptr) -> u32 {
     e.mem.set_u32(this.addr(), EXTRA_DATA_VTABLE);
     let name = e.mem.u32(this.addr() + EXTRA_DATA_NAME);
     name_release(e, name);
-    typed_call!(super::FAMILY, 0x00a5_d3d0, object::destruct(e, this.cast()));
+    typed_call!(
+        super::FAMILY,
+        0x00a5_d3d0,
+        object::destruct(e, this.cast()); registers this
+    )
+    .u32()
 }
 
 // Typed from 00a7b330
@@ -239,7 +244,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a7_b290, register_streamables(Ptr, Ptr) -> bool),
         entry!(0x00a7_b2c0, save_binary(Ptr, Ptr)),
         entry!(0x00a7_b2e0, construct(Ptr) -> Ptr),
-        entry!(0x00a7_b300, destruct(Ptr)),
+        entry!(0x00a7_b300, destruct(Ptr) -> u32),
         entry!(0x00a7_b330, copy_members(Ptr, Ptr, u32)),
         entry!(0x00a7_b380, create_object() -> Ptr),
         entry!(0x00a7_b3b0, link_object(Ptr, Ptr)),

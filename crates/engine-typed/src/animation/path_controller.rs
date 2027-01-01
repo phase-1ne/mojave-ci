@@ -643,6 +643,7 @@ pub fn load_binary(e: &mut Engine, this: Ptr, stream: u32) {
     engine_core::typed_call!(crate::nimain::FAMILY, 0x00a6_d5e0, crate::nimain::time_controller::load_binary(e, crate::word_as(this), crate::word_as(stream)); registers this, stream);
     e.with_stack(8, |e, slots| {
         let local = slots.addr();
+        e.mem.set_u32(local, t);
         let count = local + 4;
         if e.mem.u32(stream + 0xd8) < 0x0a00_0102 {
             let flags = e.mem.u16(stream + 0x286) >> 5;

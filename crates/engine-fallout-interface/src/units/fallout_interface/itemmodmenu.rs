@@ -739,10 +739,11 @@ pub fn item_mod_menu_do_enter(e: &mut Engine, this: Ptr, id: i32, _unused_2: u32
         0
     };
     if e.global::<i32>(LAST_ROW) != row {
-        let step = e.call(SETTING_FLOAT, &args![KNOB_STEP_SETTING]).u32();
         let step = if e.global::<i32>(LAST_ROW) < row {
+            let step = e.call(SETTING_FLOAT, &args![KNOB_STEP_SETTING]).u32();
             x87_quiet_bits(e.mem.u32(step))
         } else {
+            let step = e.call(SETTING_FLOAT, &args![KNOB_STEP_SETTING]).u32();
             x87_store32(-x87_load32(e.mem.u32(step)))
         };
         let time = e.call(SETTING_FLOAT, &args![KNOB_TIME_SETTING]).u32();

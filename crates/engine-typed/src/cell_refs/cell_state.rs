@@ -3935,283 +3935,283 @@ pub fn tes_object_cell_attach_multi_bound_nodes(e: &mut Engine, this: Ptr<TESObj
 
 // Typed from 00545cf0
 pub fn tes_object_cell_load_3d(e: &mut Engine, this: Ptr<TESObjectCELL>) -> Ptr {
-    let scope = Ptr::<()>::new(e.mem.alloc(4));
-    engine_core::typed_call!(crate::scene::FAMILY, 0x0040_4eb0, crate::scene::helpers::scope_enter(e, crate::word_as(scope), 0x1au32, 1u8, crate::word_as(SOURCE_FILE), 0xd84u32); words scope, 0x1au32, 1u32, SOURCE_FILE, 0xd84u32);
-    let mut root = Ptr::new(typed_call!(
-        crate::multibound::FAMILY,
-        0x0054_5cb0,
-        crate::multibound::getters::cell_3d(e, this.cast())
-    ));
-    if root.is_null() {
-        e.call(CELL_SET_STATE, &args![this, 2u32]);
-        e.set(this, TESObjectCELL::bCellDetached, false);
-        root = new_ni_node(e);
-        engine_core::typed_call!(
-            crate::animation::FAMILY,
-            0x0044_0460,
-            crate::animation::bone::set_translate(
-                e,
-                crate::word_as(root),
-                crate::word_as(ZERO_VECTOR)
-            )
-        );
-        engine_core::typed_call!(crate::cell_refs::FAMILY, 0x0043fa80, crate::cell_refs::reference_lifecycle::modelloader_initialize_count(e, crate::word_as(root), crate::word_as(IDENTITY_MATRIX)); registers root, IDENTITY_MATRIX);
-        engine_core::typed_call!(crate::dispatch::FAMILY, 0x0054_67c0, crate::dispatch::forward::tesobjectcell_forward_node_set_flag_bits(e, crate::word_as(root), true); words root, true);
-        {
-            let parameters = args![root, 1];
-            e.inline_helper().call(0x0054_6780, &parameters);
-        };
-
-        let node = new_ni_node(e);
-        prepare_node(e, node);
-        let flag = typed_call!(
-            crate::cell_refs::FAMILY,
-            0x0054_68f0,
-            crate::cell_refs::cell_state::cell_static_flag(e, 0)
-        );
-        engine_core::typed_call!(crate::scene::FAMILY, 0x0045_0f90, crate::scene::trees::set_app_culled(e, crate::word_as(node), crate::word_as(flag)); words node, flag);
-        attach_child(e, root, node);
-
-        let parent = new_ni_node(e);
-        prepare_node(e, parent);
-        engine_core::typed_call!(crate::dispatch::FAMILY, 0x0054_68b0, crate::dispatch::forward::tesobjectcell_forward_node_set_flag_bits_2(e, crate::word_as(parent), true); words parent, true);
-        let flag = typed_call!(
-            crate::cell_refs::FAMILY,
-            0x0054_68f0,
-            crate::cell_refs::cell_state::cell_static_flag(e, 1)
-        );
-        engine_core::typed_call!(crate::scene::FAMILY, 0x0045_0f90, crate::scene::trees::set_app_culled(e, crate::word_as(parent), crate::word_as(flag)); words parent, flag);
-        attach_child(e, root, parent);
-
-        for (index, slot) in [
-            (9u8, TESObjectCELL::spLightMarkerNode),
-            (0xa, TESObjectCELL::spSoundMarkerNode),
-        ] {
-            let node = new_ni_node(e);
-            prepare_node(e, node);
-            let flag = typed_call!(
-                crate::cell_refs::FAMILY,
-                0x0054_68f0,
-                crate::cell_refs::cell_state::cell_static_flag(e, index)
-            );
-            engine_core::typed_call!(crate::scene::FAMILY, 0x0045_0f90, crate::scene::trees::set_app_culled(e, crate::word_as(node), crate::word_as(flag)); words node, flag);
-            attach_child(e, parent, node);
-            slot_assign(e, this.byte_add(slot.off), node);
-        }
-
-        let multi_bound_parent = new_ni_node(e);
-        prepare_node(e, multi_bound_parent);
-        let flag = typed_call!(
-            crate::cell_refs::FAMILY,
-            0x0054_68f0,
-            crate::cell_refs::cell_state::cell_static_flag(e, 2)
-        );
-        engine_core::typed_call!(crate::scene::FAMILY, 0x0045_0f90, crate::scene::trees::set_app_culled(e, crate::word_as(multi_bound_parent), crate::word_as(flag)); words multi_bound_parent, flag);
-        attach_child(e, root, multi_bound_parent);
-        for _ in 0..4 {
-            let block = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
-                crate::crt::FAMILY,
-                0x00aa_13e0,
-                crate::crt::ni_file::allocate(e, 0xb4u32)
-            ))
-            .ptr::<()>();
-            let node = if block.is_null() {
-                Ptr::NULL
-            } else {
-                engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
-                    crate::multibound::FAMILY,
-                    0x00c4_6970,
-                    crate::multibound::node::construct(e, crate::word_as(block))
-                ))
-                .ptr::<()>()
-            };
+    e.with_stack(4, |e, scope| {
+        engine_core::typed_call!(crate::scene::FAMILY, 0x0040_4eb0, crate::scene::helpers::scope_enter(e, crate::word_as(scope), 0x1au32, 1u8, crate::word_as(SOURCE_FILE), 0xd84u32); words scope, 0x1au32, 1u32, SOURCE_FILE, 0xd84u32);
+        let mut root = Ptr::new(typed_call!(
+            crate::multibound::FAMILY,
+            0x0054_5cb0,
+            crate::multibound::getters::cell_3d(e, this.cast())
+        ));
+        if root.is_null() {
+            e.call(CELL_SET_STATE, &args![this, 2u32]);
+            e.set(this, TESObjectCELL::bCellDetached, false);
+            root = new_ni_node(e);
             engine_core::typed_call!(
-                crate::cell_refs::FAMILY,
-                0x0054_68d0,
-                crate::cell_refs::fields::tesobjectcell_write_u32_at_b0(
+                crate::animation::FAMILY,
+                0x0044_0460,
+                crate::animation::bone::set_translate(
                     e,
-                    crate::word_as(node),
-                    1u32
+                    crate::word_as(root),
+                    crate::word_as(ZERO_VECTOR)
                 )
             );
-            let block = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
-                crate::crt::FAMILY,
-                0x00aa_13e0,
-                crate::crt::ni_file::allocate(e, 0x10u32)
-            ))
-            .ptr::<()>();
-            let bound = if block.is_null() {
-                Ptr::NULL
-            } else {
-                engine_core::typed_call!(crate::multibound::FAMILY, 0x00c3_5e00, crate::multibound::bsmultibound::bs_multi_bound_bs_multi_bound(e,crate::word_as(block)); registers block).ptr::<()>()
-            };
-            let block = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
-                crate::crt::FAMILY,
-                0x00aa_13e0,
-                crate::crt::ni_file::allocate(e, 0x24u32)
-            ))
-            .ptr::<()>();
-            let shape = if block.is_null() {
-                Ptr::NULL
-            } else {
-                engine_core::typed_call!(crate::multibound::FAMILY, 0x00c3_7ec0, crate::multibound::bsmultiboundaabb::bs_multi_bound_aabb_bs_multi_bound_aabb(e,crate::word_as(block)); registers block)
-                    .ptr::<()>()
-            };
-            engine_core::typed_call!(
-                crate::cell_refs::FAMILY,
-                0x004a_ddc0,
-                crate::cell_refs::components::ni_pointer_call_member_offset(
-                    e,
-                    crate::word_as(bound),
-                    crate::word_as(shape)
-                )
-            );
-            engine_core::typed_call!(
-                crate::facegen::FAMILY,
-                0x0043_9920,
-                crate::facegen::ninode::set_animation_data(
-                    e,
-                    crate::word_as(node),
-                    crate::word_as(bound)
-                )
-            );
-            attach_child(e, multi_bound_parent, node);
-        }
-
-        let node = new_ni_node(e);
-        prepare_node(e, node);
-        let flag = typed_call!(
-            crate::cell_refs::FAMILY,
-            0x0054_68f0,
-            crate::cell_refs::cell_state::cell_static_flag(e, 3)
-        );
-        engine_core::typed_call!(crate::scene::FAMILY, 0x0045_0f90, crate::scene::trees::set_app_culled(e, crate::word_as(node), crate::word_as(flag)); words node, flag);
-        attach_child(e, root, node);
-        let node = new_ni_node(e);
-        prepare_node(e, node);
-        engine_core::typed_call!(crate::scene::FAMILY, 0x0045_0f90, crate::scene::trees::set_app_culled(e, crate::word_as(node), 0u8); words node, 0u32);
-        attach_child(e, root, node);
-        for (index, times) in [(5u8, 1), (6, 1), (7, 2), (8, 2)] {
-            let node = new_ni_node(e);
-            prepare_node(e, node);
-            let flag = typed_call!(
-                crate::cell_refs::FAMILY,
-                0x0054_68f0,
-                crate::cell_refs::cell_state::cell_static_flag(e, index)
-            );
-            engine_core::typed_call!(crate::scene::FAMILY, 0x0045_0f90, crate::scene::trees::set_app_culled(e, crate::word_as(node), crate::word_as(flag)); words node, flag);
-            for _ in 0..times {
-                attach_child(e, root, node);
-            }
-        }
-
-        e.with_stack(12, |e, update| {
-            engine_core::typed_call!(crate::game_update::FAMILY, 0x0043_d410, crate::game_update::frame::update_data_new(e, crate::word_as(update), 0.0f32, 0u8, 0u8); words update, 0.0f32, 0u32, 0u32);
-            engine_core::typed_call!(crate::scene::FAMILY, 0x00a5_9c60, crate::scene::walk::update(e, crate::word_as(root), crate::word_as(update)));
-        });
-        typed_call!(
-            crate::cell_refs::FAMILY,
-            0x0054_4ce0,
-            crate::cell_refs::cell_state::sort_loaded_references(e, this)
-        );
-        let loaded = loaded_data(e, this);
-        slot_assign(e, loaded.cast(), root);
-        typed_call!(
-            crate::cell_refs::FAMILY,
-            0x0054_5a30,
-            crate::cell_refs::cell_state::tes_object_cell_attach_multi_bound_nodes(e, this)
-        );
-        engine_core::typed_call!(
-            crate::cell_refs::FAMILY,
-            0x0055_2dc0,
-            crate::cell_refs::cell_state::build_interior_world(e, crate::word_as(this))
-        );
-        let loader: u32 = e.global(GAME_LOADER_POINTER);
-        if !engine_core::typed_call!(
-            crate::extra_data::FAMILY,
-            0x0042_ce10,
-            crate::extra_data::classes::flag_2_of_244(e, crate::word_as(loader))
-        ) {
-            let previous = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
-                crate::forms::FAMILY,
-                0x0046_23f0,
-                crate::forms::inventory_updates::tesdatahandler_clear(
-                    e,
-                    crate::word_as(loader),
-                    crate::word_as(0u32)
-                )
-            ; words loader, 0u32))
-            .u8();
-            engine_core::typed_call!(
-                crate::save::FAMILY,
-                0x0084_9b10,
-                crate::save::game::bgssaveloadgame_load_cell(
-                    e,
-                    crate::word_as(loader),
-                    crate::word_as(this)
-                )
-            );
-            if !e
-                .call(0x0054_6950, &engine_core::args![Ptr::<()>::new(loader)])
-                .bool()
+            engine_core::typed_call!(crate::cell_refs::FAMILY, 0x0043fa80, crate::cell_refs::reference_lifecycle::modelloader_initialize_count(e, crate::word_as(root), crate::word_as(IDENTITY_MATRIX)); registers root, IDENTITY_MATRIX);
+            engine_core::typed_call!(crate::dispatch::FAMILY, 0x0054_67c0, crate::dispatch::forward::tesobjectcell_forward_node_set_flag_bits(e, crate::word_as(root), true); words root, true);
             {
-                e.call(LOADER_AFTER_LOAD, &args![loader, 0u32]);
+                let parameters = args![root, 1];
+                e.inline_helper().call(0x0054_6780, &parameters);
+            };
+
+            let node = new_ni_node(e);
+            prepare_node(e, node);
+            let flag = typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0054_68f0,
+                crate::cell_refs::cell_state::cell_static_flag(e, 0)
+            );
+            engine_core::typed_call!(crate::scene::FAMILY, 0x0045_0f90, crate::scene::trees::set_app_culled(e, crate::word_as(node), crate::word_as(flag)); words node, flag);
+            attach_child(e, root, node);
+
+            let parent = new_ni_node(e);
+            prepare_node(e, parent);
+            engine_core::typed_call!(crate::dispatch::FAMILY, 0x0054_68b0, crate::dispatch::forward::tesobjectcell_forward_node_set_flag_bits_2(e, crate::word_as(parent), true); words parent, true);
+            let flag = typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0054_68f0,
+                crate::cell_refs::cell_state::cell_static_flag(e, 1)
+            );
+            engine_core::typed_call!(crate::scene::FAMILY, 0x0045_0f90, crate::scene::trees::set_app_culled(e, crate::word_as(parent), crate::word_as(flag)); words parent, flag);
+            attach_child(e, root, parent);
+
+            for (index, slot) in [
+                (9u8, TESObjectCELL::spLightMarkerNode),
+                (0xa, TESObjectCELL::spSoundMarkerNode),
+            ] {
+                let node = new_ni_node(e);
+                prepare_node(e, node);
+                let flag = typed_call!(
+                    crate::cell_refs::FAMILY,
+                    0x0054_68f0,
+                    crate::cell_refs::cell_state::cell_static_flag(e, index)
+                );
+                engine_core::typed_call!(crate::scene::FAMILY, 0x0045_0f90, crate::scene::trees::set_app_culled(e, crate::word_as(node), crate::word_as(flag)); words node, flag);
+                attach_child(e, parent, node);
+                slot_assign(e, this.byte_add(slot.off), node);
             }
-            engine_core::typed_call!(
-                crate::forms::FAMILY,
-                0x0046_23f0,
-                crate::forms::inventory_updates::tesdatahandler_clear(
-                    e,
-                    crate::word_as(loader),
-                    crate::word_as(previous)
-                )
-            ; words loader, previous);
-        }
-        e.call(CELL_SET_STATE, &args![this, 3u32]);
-    }
-    let graph: Ptr = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
-        crate::cell_refs::FAMILY,
-        0x0054_5b30,
-        crate::cell_refs::components::tesobjectcell_query_node_allocate(e, crate::word_as(this))
-    ))
-    .ptr();
-    if engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
-        crate::cell_refs::FAMILY,
-        0x0054_6930,
-        crate::cell_refs::operations::tesobjectcell_address_of_offset(e, crate::word_as(graph))
-    ))
-    .ptr::<()>()
-    .is_null()
-    {
-        let geometry = new_ni_node(e);
-        e.with_stack(4, |e, name| {
-            let name = e
-                .call(FIXED_STRING_CONSTRUCT, &args![name, PORTAL_GEOMETRY_NAME])
+
+            let multi_bound_parent = new_ni_node(e);
+            prepare_node(e, multi_bound_parent);
+            let flag = typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0054_68f0,
+                crate::cell_refs::cell_state::cell_static_flag(e, 2)
+            );
+            engine_core::typed_call!(crate::scene::FAMILY, 0x0045_0f90, crate::scene::trees::set_app_culled(e, crate::word_as(multi_bound_parent), crate::word_as(flag)); words multi_bound_parent, flag);
+            attach_child(e, root, multi_bound_parent);
+            for _ in 0..4 {
+                let block = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                    crate::crt::FAMILY,
+                    0x00aa_13e0,
+                    crate::crt::ni_file::allocate(e, 0xb4u32)
+                ))
                 .ptr::<()>();
-            engine_core::typed_call!(crate::nimain::FAMILY, 0x00a5_b950, crate::nimain::object_net::set_name(e, crate::word_as(geometry), crate::word_as(name)); registers geometry, name);
+                let node = if block.is_null() {
+                    Ptr::NULL
+                } else {
+                    engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                        crate::multibound::FAMILY,
+                        0x00c4_6970,
+                        crate::multibound::node::construct(e, crate::word_as(block))
+                    ))
+                    .ptr::<()>()
+                };
+                engine_core::typed_call!(
+                    crate::cell_refs::FAMILY,
+                    0x0054_68d0,
+                    crate::cell_refs::fields::tesobjectcell_write_u32_at_b0(
+                        e,
+                        crate::word_as(node),
+                        1u32
+                    )
+                );
+                let block = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                    crate::crt::FAMILY,
+                    0x00aa_13e0,
+                    crate::crt::ni_file::allocate(e, 0x10u32)
+                ))
+                .ptr::<()>();
+                let bound = if block.is_null() {
+                    Ptr::NULL
+                } else {
+                    engine_core::typed_call!(crate::multibound::FAMILY, 0x00c3_5e00, crate::multibound::bsmultibound::bs_multi_bound_bs_multi_bound(e,crate::word_as(block)); registers block).ptr::<()>()
+                };
+                let block = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                    crate::crt::FAMILY,
+                    0x00aa_13e0,
+                    crate::crt::ni_file::allocate(e, 0x24u32)
+                ))
+                .ptr::<()>();
+                let shape = if block.is_null() {
+                    Ptr::NULL
+                } else {
+                    engine_core::typed_call!(crate::multibound::FAMILY, 0x00c3_7ec0, crate::multibound::bsmultiboundaabb::bs_multi_bound_aabb_bs_multi_bound_aabb(e,crate::word_as(block)); registers block)
+                        .ptr::<()>()
+                };
+                engine_core::typed_call!(
+                    crate::cell_refs::FAMILY,
+                    0x004a_ddc0,
+                    crate::cell_refs::components::ni_pointer_call_member_offset(
+                        e,
+                        crate::word_as(bound),
+                        crate::word_as(shape)
+                    )
+                );
+                engine_core::typed_call!(
+                    crate::facegen::FAMILY,
+                    0x0043_9920,
+                    crate::facegen::ninode::set_animation_data(
+                        e,
+                        crate::word_as(node),
+                        crate::word_as(bound)
+                    )
+                );
+                attach_child(e, multi_bound_parent, node);
+            }
+
+            let node = new_ni_node(e);
+            prepare_node(e, node);
+            let flag = typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0054_68f0,
+                crate::cell_refs::cell_state::cell_static_flag(e, 3)
+            );
+            engine_core::typed_call!(crate::scene::FAMILY, 0x0045_0f90, crate::scene::trees::set_app_culled(e, crate::word_as(node), crate::word_as(flag)); words node, flag);
+            attach_child(e, root, node);
+            let node = new_ni_node(e);
+            prepare_node(e, node);
+            engine_core::typed_call!(crate::scene::FAMILY, 0x0045_0f90, crate::scene::trees::set_app_culled(e, crate::word_as(node), 0u8); words node, 0u32);
+            attach_child(e, root, node);
+            for (index, times) in [(5u8, 1), (6, 1), (7, 2), (8, 2)] {
+                let node = new_ni_node(e);
+                prepare_node(e, node);
+                let flag = typed_call!(
+                    crate::cell_refs::FAMILY,
+                    0x0054_68f0,
+                    crate::cell_refs::cell_state::cell_static_flag(e, index)
+                );
+                engine_core::typed_call!(crate::scene::FAMILY, 0x0045_0f90, crate::scene::trees::set_app_culled(e, crate::word_as(node), crate::word_as(flag)); words node, flag);
+                for _ in 0..times {
+                    attach_child(e, root, node);
+                }
+            }
+
+            e.with_stack(12, |e, update| {
+                engine_core::typed_call!(crate::game_update::FAMILY, 0x0043_d410, crate::game_update::frame::update_data_new(e, crate::word_as(update), 0.0f32, 0u8, 0u8); words update, 0.0f32, 0u32, 0u32);
+                engine_core::typed_call!(crate::scene::FAMILY, 0x00a5_9c60, crate::scene::walk::update(e, crate::word_as(root), crate::word_as(update)));
+            });
+            typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0054_4ce0,
+                crate::cell_refs::cell_state::sort_loaded_references(e, this)
+            );
+            let loaded = loaded_data(e, this);
+            slot_assign(e, loaded.cast(), root);
+            typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0054_5a30,
+                crate::cell_refs::cell_state::tes_object_cell_attach_multi_bound_nodes(e, this)
+            );
             engine_core::typed_call!(
                 crate::cell_refs::FAMILY,
-                0x0043_81b0,
-                crate::cell_refs::operations::fixed_string_destruct(e, crate::word_as(name))
+                0x0055_2dc0,
+                crate::cell_refs::cell_state::build_interior_world(e, crate::word_as(this))
             );
-        });
-        engine_core::typed_call!(
+            let loader: u32 = e.global(GAME_LOADER_POINTER);
+            if !engine_core::typed_call!(
+                crate::extra_data::FAMILY,
+                0x0042_ce10,
+                crate::extra_data::classes::flag_2_of_244(e, crate::word_as(loader))
+            ) {
+                let previous = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                    crate::forms::FAMILY,
+                    0x0046_23f0,
+                    crate::forms::inventory_updates::tesdatahandler_clear(
+                        e,
+                        crate::word_as(loader),
+                        crate::word_as(0u32)
+                    )
+                ; words loader, 0u32))
+                .u8();
+                engine_core::typed_call!(
+                    crate::save::FAMILY,
+                    0x0084_9b10,
+                    crate::save::game::bgssaveloadgame_load_cell(
+                        e,
+                        crate::word_as(loader),
+                        crate::word_as(this)
+                    )
+                );
+                if !e
+                    .call(0x0054_6950, &engine_core::args![Ptr::<()>::new(loader)])
+                    .bool()
+                {
+                    e.call(LOADER_AFTER_LOAD, &args![loader, 0u32]);
+                }
+                engine_core::typed_call!(
+                    crate::forms::FAMILY,
+                    0x0046_23f0,
+                    crate::forms::inventory_updates::tesdatahandler_clear(
+                        e,
+                        crate::word_as(loader),
+                        crate::word_as(previous)
+                    )
+                ; words loader, previous);
+            }
+            e.call(CELL_SET_STATE, &args![this, 3u32]);
+        }
+        let graph: Ptr = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
             crate::cell_refs::FAMILY,
-            0x0054_6910,
-            crate::cell_refs::components::tesobjectcell_call_member_offset(
-                e,
-                crate::word_as(graph),
-                crate::word_as(geometry)
-            )
+            0x0054_5b30,
+            crate::cell_refs::components::tesobjectcell_query_node_allocate(e, crate::word_as(this))
+        ))
+        .ptr();
+        if engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0054_6930,
+            crate::cell_refs::operations::tesobjectcell_address_of_offset(e, crate::word_as(graph))
+        ))
+        .ptr::<()>()
+        .is_null()
+        {
+            let geometry = new_ni_node(e);
+            e.with_stack(4, |e, name| {
+                let name = e
+                    .call(FIXED_STRING_CONSTRUCT, &args![name, PORTAL_GEOMETRY_NAME])
+                    .ptr::<()>();
+                engine_core::typed_call!(crate::nimain::FAMILY, 0x00a5_b950, crate::nimain::object_net::set_name(e, crate::word_as(geometry), crate::word_as(name)); registers geometry, name);
+                engine_core::typed_call!(
+                    crate::cell_refs::FAMILY,
+                    0x0043_81b0,
+                    crate::cell_refs::operations::fixed_string_destruct(e, crate::word_as(name))
+                );
+            });
+            engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0054_6910,
+                crate::cell_refs::components::tesobjectcell_call_member_offset(
+                    e,
+                    crate::word_as(graph),
+                    crate::word_as(geometry)
+                )
+            );
+        }
+        engine_core::typed_call!(
+            crate::scene::FAMILY,
+            0x0040_4ee0,
+            crate::scene::helpers::scope_leave(e, crate::word_as(scope))
         );
-    }
-    engine_core::typed_call!(
-        crate::scene::FAMILY,
-        0x0040_4ee0,
-        crate::scene::helpers::scope_leave(e, crate::word_as(scope))
-    );
-    e.mem.free(scope.addr());
-    root
+        root
+    })
 }
 
 // Typed from 005468f0

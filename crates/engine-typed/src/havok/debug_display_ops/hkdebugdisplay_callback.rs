@@ -694,7 +694,7 @@ pub fn compose(
         crate::havok::debug_display_ops::hkdebugdisplay_callback::two_bones(
             e,
             this.cast(),
-            u16::from_le_bytes(count.to_le_bytes()[..2].try_into().unwrap()),
+            crate::word_as(count),
             parents,
             base,
             root,
@@ -702,8 +702,8 @@ pub fn compose(
             id_b,
             colour,
             x87_quiet(scale),
-            draw_root != 0
-        )
+            crate::word_as(draw_root)
+        ); words this, count, parents, base, root, id_a, id_b, colour, x87_quiet(scale), draw_root
     );
     let router = typed_call!(FAMILY, 0x00c8_5750, crate::havok::agents::memory_router(e));
     e.mem.set_u32(router, base);

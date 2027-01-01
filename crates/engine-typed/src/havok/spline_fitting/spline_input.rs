@@ -58,6 +58,9 @@ pub fn by_parameters(
         let params = Ptr::new(frame.addr() + 0xf4);
         let count = e.mem.i32(parameters.addr() + 4);
         allocate(e, params, count, 4, frame.addr() + 0x10c);
+        // The copy constructor takes its length from the source array.
+        let count = e.mem.i32(parameters.addr() + 4);
+        e.mem.set_u32(params.addr() + 4, count as u32);
         let src = e.mem.u32(parameters.addr());
         let dst = e.mem.u32(params.addr());
         for i in 0..count {
@@ -115,9 +118,9 @@ pub fn fit_arrays(
         let knots = Ptr::new(base + 28);
         let last = Ptr::new(frame.addr() + 0x310);
         let size = base + 80;
-        allocate(e, samples, count, 16, size);
+        let vectors = allocate(e, samples, count, 16, size);
         let vertices = e.mem.u32(samples.addr());
-        for i in 0..count {
+        for i in 0..vectors {
             let dst = Ptr::new(vertices + 16 * (i as u32));
             typed_call!(
                 FAMILY,

@@ -31,6 +31,7 @@
 //! is loaded the same way ([`x87_quiet_bits`]).
 
 use super::{actor_base, package_list, tesform, FAMILY};
+use crate::setting;
 use crate::slot_target;
 use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, typed_call, Engine};
@@ -82,8 +83,6 @@ const COPIED_SETTINGS: [(u32, u32); 5] = [
 const COPIED_SETTING_FLOATS: u32 = 0x011c_52a8;
 /// The byte setting `InitItem` checks before it resolves the packages.
 const INIT_ITEM_SETTING: u32 = 0x011c_5348;
-/// A setting's value: at +4 (`00403e20`, `00408d60`).
-const SETTING_VALUE: u32 = 4;
 
 /// The save/load game and its byte write and read (`ECX` = it; data, size).
 const SAVE_LOAD_GAME: u32 = 0x011d_e45c;
@@ -282,7 +281,7 @@ pub fn initialize_data_component(e: &mut Engine, this: u32) {
         return;
     }
     for (setting, copy) in COPIED_SETTINGS {
-        let bits = e.mem.u32(at(setting, SETTING_VALUE));
+        let bits = setting::float_bits(e, setting);
         e.mem.set_u32(copy, x87_quiet_bits(bits));
     }
     e.mem.set_u8(SETTINGS_COPIED, 1);
@@ -407,7 +406,7 @@ pub fn add_package(e: &mut Engine, this: u32, package: u32) {
 // Typed from 0047f4c0
 /// `TESAIForm::InitItem` (Xbox PDB): unless the setting's byte is set, the package list resolved.
 pub fn init_item(e: &mut Engine, this: u32, form: u32) {
-    if e.mem.u8(at(INIT_ITEM_SETTING, SETTING_VALUE)) != 0 {
+    if setting::byte(e, INIT_ITEM_SETTING) != 0 {
         return;
     }
     let list = at(this, PACKAGE_LIST);

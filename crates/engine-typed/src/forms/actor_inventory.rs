@@ -1926,7 +1926,7 @@ fn load_face(e: &mut Engine, this: Ptr<TESNPC>, buffer: Ptr, changed: &mut u8) {
                                 )
                             )
                             .addr();
-                            e.mem.set_f32(element, read);
+                            e.mem.set_f32(element, x87_quiet(read));
                             *changed |= 8;
                         }
                     }
@@ -6578,7 +6578,7 @@ pub fn best_weapon(
                 .call(0x004c_8c10, &args![this, 5, 0])
                 .u32();
             if worn != 0 {
-                let list = e.mem.u32(worn);
+                let list = crate::setting::first_word(e, worn);
                 let first = e.mem.u32(list);
                 if e.call(EXTRA_GET_CAN_NOT_WEAR, &args![first]).bool() {
                     return worn;
@@ -6899,7 +6899,7 @@ pub fn best_slot_armor(
                 .call(0x004c_8c10, &args![this, slot, 0])
                 .u32();
             if worn != 0 {
-                let list = e.mem.u32(worn);
+                let list = crate::setting::first_word(e, worn);
                 let first = e.mem.u32(list);
                 if e.call(EXTRA_GET_CAN_NOT_WEAR, &args![first]).bool() {
                     return worn;
@@ -7188,16 +7188,20 @@ pub fn visible_stack_count(e: &mut Engine, this: Ptr<InventoryChanges>, include_
         let mut advance = true;
         let mut listed_here = true;
         if entry != 0 {
-            let list = e.mem.u32(entry);
-            let leveled_head = list != 0 && {
-                let first = list_item(e, list);
-                first != 0
-                    && engine_core::typed_call!(
+            let leveled_head = crate::setting::first_word(e, entry) != 0
+                && {
+                    let list = crate::setting::first_word(e, entry);
+                    list_item(e, list) != 0
+                }
+                && {
+                    let list = crate::setting::first_word(e, entry);
+                    let first = list_item(e, list);
+                    engine_core::typed_call!(
                         crate::extra_data::FAMILY,
                         0x0041_8750,
                         crate::extra_data::access::has_leveled_item(e, crate::word_as(first))
                     )
-            };
+                };
             if leveled_head {
                 listed_here = true;
             } else {
@@ -7270,16 +7274,20 @@ pub fn visible_stack_count(e: &mut Engine, this: Ptr<InventoryChanges>, include_
                 count += 1;
             }
             if entry_number(e, entry) < 0 {
-                let list = e.mem.u32(entry);
-                let leveled = list != 0 && {
-                    let first = list_item(e, list);
-                    first != 0
-                        && engine_core::typed_call!(
+                let leveled = crate::setting::first_word(e, entry) != 0
+                    && {
+                        let list = crate::setting::first_word(e, entry);
+                        list_item(e, list) != 0
+                    }
+                    && {
+                        let list = crate::setting::first_word(e, entry);
+                        let first = list_item(e, list);
+                        engine_core::typed_call!(
                             crate::extra_data::FAMILY,
                             0x0041_8750,
                             crate::extra_data::access::has_leveled_item(e, crate::word_as(first))
                         )
-                };
+                    };
                 if !leveled {
                     let changes = e.get(this, InventoryChanges::pListofChanges).addr();
                     list_call_with_item(e, LIST_REMOVE, changes, entry);
@@ -11110,7 +11118,7 @@ pub fn load_legacy_face_data(e: &mut Engine, this: Ptr<TESNPC>, actor: Ptr) {
                                 )
                             )
                             .addr();
-                            e.mem.set_f32(element, read);
+                            e.mem.set_f32(element, x87_quiet(read));
                             changed = true;
                         }
                     }
@@ -11333,7 +11341,7 @@ pub fn load_legacy_face_data(e: &mut Engine, this: Ptr<TESNPC>, actor: Ptr) {
     if e.get(this, TESNPC::fHairLength) != length || e.get(this, TESNPC::iHairColor) != color {
         changed = true;
     }
-    e.set(this, TESNPC::fHairLength, length);
+    e.set(this, TESNPC::fHairLength, x87_quiet(length));
     e.set(this, TESNPC::iHairColor, color);
     let current_bit = engine_core::typed_call!(crate::forms::FAMILY, 0x0046_1580, crate::forms::methods::tesdatahandler_get_offset(e, crate::word_as(base + COMPONENT_ACTOR_BASE_DATA), 1u32); registers base + COMPONENT_ACTOR_BASE_DATA, 1u32)
         .u8();

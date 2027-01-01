@@ -606,9 +606,9 @@ fn world(e: &mut Engine, seed: u32) -> World {
     }
 }
 
-/// The callees the typed code does in place (the frame time, a setting's value, the empty
+/// The callees the typed code does in place (the frame time, the empty
 /// destructor): left out of the translations' calls.
-const IN_PLACE: &[u32] = &[0x0084_d030, 0x0040_3e20, 0x0048_3710];
+const IN_PLACE: &[u32] = &[0x0084_d030, 0x0048_3710];
 
 /// The common part of every test here, and the world every Diff runs over.
 trait Common {
@@ -729,13 +729,11 @@ fn update_flag_bit_0() {
 
 #[test]
 fn update_is_pathing() {
-    // The mover's pathing test (`009dcdb0`, typed) reads its word in place (`00559450`).
     Diff::new(entry!(
         0x008b_3bd0,
         actor_update::is_pathing(Ptr<_>) -> bool
     ))
     .on_world(&[], |w, _| vec![w.actor])
-    .ignore_calls(&[0x0055_9450])
     .run()
     .assert_same();
 }

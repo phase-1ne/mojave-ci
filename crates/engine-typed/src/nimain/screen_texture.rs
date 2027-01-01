@@ -105,7 +105,7 @@ pub fn rect_set_realloc(e: &mut Engine, this: Ptr, size: u32) {
 }
 
 // Typed from 00a95590
-pub fn destruct(e: &mut Engine, this: Ptr) {
+pub fn destruct(e: &mut Engine, this: Ptr) -> u32 {
     let base = this.addr();
     e.mem.set_u32(base, NI_SCREEN_TEXTURE_VTABLE);
     let renderer = e.mem.u32(RENDERER_SINGLETON);
@@ -118,7 +118,12 @@ pub fn destruct(e: &mut Engine, this: Ptr) {
     }
     let rects = e.mem.u32(base + FIELD_RECTS);
     ni_free(e, rects);
-    typed_call!(super::FAMILY, 0x00a5_d3d0, object::destruct(e, this.cast()));
+    typed_call!(
+        super::FAMILY,
+        0x00a5_d3d0,
+        object::destruct(e, this.cast()); registers this
+    )
+    .u32()
 }
 
 // Typed from 00a955f0
@@ -344,7 +349,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
         entry!(0x00a9_54f0, register_streamables(Ptr, Ptr) -> bool),
         entry!(0x00a9_5520, rect_set_realloc(Ptr, u32)),
-        entry!(0x00a9_5590, destruct(Ptr)),
+        entry!(0x00a9_5590, destruct(Ptr) -> u32),
         entry!(0x00a9_55f0, get_rtti() -> Ptr),
         entry!(0x00a9_5600, link_object(Ptr, Ptr)),
         entry!(0x00a9_5660, is_equal(Ptr, Ptr) -> bool),

@@ -2,12 +2,13 @@
 //! thread's plan, `measure/typed-draw/GROUP-C.md`) and the helpers they call: what the world draw
 //! reached as translations. Live reads go through [`super::packet`], the constants and states they
 //! leave through [`super::own`]. Main thread only (the drawing thread replays main's draw with main's
-//! control word): `f32` maths. Read in place, not routed: the shader's own words (its renderer +0x18,
+//! control word). Read in place, not routed: the shader's own words (its renderer +0x18,
 //! its passes and programs, its entries and constant maps, made at load) and the exe's constants.
 
 use super::{group_c, own, packet};
 use crate::shader::{self, accumulator, state};
 use engine_core::ptr::Ptr;
+use engine_core::x87::{x87_dot3_store32, x87_load32, x87_m32, x87_quiet_bits, x87_step};
 use engine_core::{args, typed_call, Engine};
 
 /// Bits of 1.0.
@@ -181,7 +182,7 @@ pub fn material_constants(e: &mut Engine, _this: Ptr, property: Ptr, material: P
 // Typed from 00bc7100
 /// The light fog constants, `thiscall(shader)`: for the pass types 0x2d8 to 0x2ef, the shader's entry
 /// +0x174 switched on and the fog constants the fog's far distance, three zeros, the fog plane and its
-/// dot product with the sun's vector (in the exe's order) less the plane's offset.
+/// dot product with the sun's vector (stored as a float after the x87 sums) less the plane's offset.
 pub fn light_fog(e: &mut Engine, this: Ptr) {
     let pass_type = packet::rendering_pass_type(e);
     if pass_type.wrapping_sub(0x2d8) > 0x17 {
@@ -189,12 +190,12 @@ pub fn light_fog(e: &mut Engine, this: Ptr) {
     }
     let entry = e.global::<u32>(this.addr().wrapping_add(0x174));
     own::set_entry_enabled(e, entry, true);
-    let sun = [0u32, 1, 2].map(|k| f32::from_bits(packet::sun_word(e, k)));
-    let plane = [0u32, 1, 2].map(|k| packet::fog_plane_word(e, k));
-    let far = packet::fog_far(e);
-    let offset = f32::from_bits(packet::fog_plane_offset(e));
-    let c = plane.map(f32::from_bits);
-    let dot = (c[0] * sun[0] + c[1] * sun[1]) + c[2] * sun[2];
+    let sun = [0u32, 1, 2].map(|k| x87_quiet_bits(packet::sun_word(e, k)));
+    let plane = [0u32, 1, 2].map(|k| x87_quiet_bits(packet::fog_plane_word(e, k)));
+    let far = x87_quiet_bits(packet::fog_far(e));
+    let offset = x87_m32(packet::fog_plane_offset(e));
+    let dot = x87_dot3_store32(plane, sun);
+    let distance = (x87_step(x87_load32(dot)) - offset).single();
     let words = [
         far,
         0,
@@ -203,7 +204,7 @@ pub fn light_fog(e: &mut Engine, this: Ptr) {
         plane[0],
         plane[1],
         plane[2],
-        (dot - offset).to_bits(),
+        distance.to_bits(),
     ];
     for (k, word) in (0u32..).zip(words) {
         own::set_constant_word(e, FOG + 4 * k, word);

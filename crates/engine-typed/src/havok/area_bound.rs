@@ -214,7 +214,7 @@ pub fn update(e: &mut Engine, this: Ptr<LoadedAreaBound>, cell: u32, grid: Ptr<G
         for wall in 0..WALLS {
             let current = e.get(this, LoadedAreaBound::pCurrentCell);
             let moves = is_interior(e, current) || wall == FLOOR;
-            let phantom = e.mem.u32(wall_pointer(this, wall));
+            let phantom = crate::setting::first_word(e, wall_pointer(this, wall));
             let phantom = wrapped(e, phantom);
             let overlaps = typed_call!(
                 crate::cell_refs::FAMILY,
@@ -842,7 +842,7 @@ pub fn build_walls(e: &mut Engine, this: Ptr<LoadedAreaBound>, cell: u32, bounds
                     0u32
                 )
             );
-            let word = e.mem.u32(word.addr());
+            let word = crate::setting::first_word(e, word.addr());
             e.mem.set_u32(info, word);
             let memory = typed_call!(
                 crate::crt::FAMILY,
@@ -864,7 +864,7 @@ pub fn build_walls(e: &mut Engine, this: Ptr<LoadedAreaBound>, cell: u32, bounds
                 .addr()
             };
             assign(e, pointer, phantom);
-            let phantom = e.mem.u32(pointer);
+            let phantom = crate::setting::first_word(e, pointer);
             typed_call!(
                 cell_refs::FAMILY,
                 0x0056_d2c0,
@@ -984,7 +984,7 @@ pub fn loaded_bounds(
             while index < size(e, bodies) {
                 let body = element(e, bodies, index);
                 let of = collidable(e, body);
-                if e.mem.u32(of.addr()) != 0 {
+                if crate::setting::first_word(e, of.addr()) != 0 {
                     collidable_box(e, world, of, boxes);
                     include(e, boxes);
                 }
@@ -1037,7 +1037,7 @@ fn mopp_boxes(e: &mut Engine, world: u32, cell: u32, boxes: Boxes) {
             0x0087_7a30,
             leaf::array_element(e, bodies, index)
         );
-        e.mem.u32(at)
+        crate::setting::first_word(e, at)
     };
     let mut index = 0;
     while index
@@ -1054,7 +1054,7 @@ fn mopp_boxes(e: &mut Engine, world: u32, cell: u32, boxes: Boxes) {
             dispatch::scene::loaded_handle(e, Ptr::new(wrapper))
         );
         // The exe reads `[of]` through `00559450`, address 0 for a wrapper without an object.
-        if e.mem.u32(of) != 0 {
+        if crate::setting::first_word(e, of) != 0 {
             let wrapper = body(e, index);
             if e.vcall(wrapper, SLOT_HAVOK_WORLD, &args![]).u32() != 0 {
                 collidable_box(e, world, Ptr::new(of), boxes);

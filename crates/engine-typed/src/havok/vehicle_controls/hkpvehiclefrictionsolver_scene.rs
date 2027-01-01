@@ -43,11 +43,11 @@ pub fn hk_vehicle_friction_description_init_values(e: &mut Engine, description: 
         .set_f32(p + 0xc4, crate::native::to_float(1.0 / load(e, d + 0xa0)));
     e.mem.set_f32(
         p + 0x50,
-        crate::native::to_float(load(e, d + 0x94) * load(e, p + 0x60)),
+        (x87_step(load(e, d + 0x94)) * load(e, p + 0x60)).single(),
     );
     e.mem.set_f32(
         p + 0xb4,
-        crate::native::to_float(load(e, d + 0x98) * load(e, p + 0xc4)),
+        (x87_step(load(e, d + 0x98)) * load(e, p + 0xc4)).single(),
     );
     e.mem
         .set_f32(p + 0x54, crate::native::to_float(1.0 / load(e, p + 0x50)));
@@ -65,17 +65,17 @@ pub fn hk_vehicle_friction_description_init_values(e: &mut Engine, description: 
     let damping = load(e, d + 0xa4);
     e.mem
         .set_f32(p + 0x64, crate::native::to_float(1.0 - damping));
-    let first_ratio = x87_quiet(crate::native::to_float(-f64::from(b) * f64::from(inverse))).abs();
+    let first_ratio = x87_quiet((x87_step(-f64::from(b)) * f64::from(inverse)).single()).abs();
     e.mem.set_f32(
         p + 0x68,
-        crate::native::to_float(f64::from(first_ratio) * damping),
+        (x87_step(f64::from(first_ratio)) * damping).single(),
     );
     e.mem
         .set_f32(p + 0xc8, crate::native::to_float(1.0 - damping));
-    let second_ratio = x87_quiet(crate::native::to_float(f64::from(a) * f64::from(inverse))).abs();
+    let second_ratio = x87_quiet((x87_step(f64::from(a)) * f64::from(inverse)).single()).abs();
     e.mem.set_f32(
         p + 0xcc,
-        crate::native::to_float(f64::from(second_ratio) * damping),
+        (x87_step(f64::from(second_ratio)) * damping).single(),
     );
 
     let cross_a = read_vec4(e, d + 0x30);
@@ -107,7 +107,7 @@ pub fn hk_vehicle_friction_description_init_values(e: &mut Engine, description: 
 
     for (j, total) in totals.iter().enumerate() {
         let base = p + 0x64 * u32::try_from(j).expect("index fits in a game word");
-        let u = crate::native::to_float(f64::from(*total) * load(e, base + 0x50));
+        let u = (x87_step(f64::from(*total)) * load(e, base + 0x50)).single();
         e.mem.set_f32(base + 0x58, u);
         let v = (x87_step(f64::from(u)) * SIXTEENTH).single();
         e.mem.set_f32(base + 0x4c, v);
@@ -132,7 +132,7 @@ pub fn hk_vehicle_friction_description_init_values(e: &mut Engine, description: 
                 base + 8 + 4 * k,
                 crate::native::to_float(1.0 - f64::from(q)),
             );
-            v_k = crate::native::to_float(f64::from(x) * f64::from(v_k));
+            v_k = (x87_step(f64::from(x)) * f64::from(v_k)).single();
         }
         e.mem.set_f32(base + 0x44, 1.0);
     }

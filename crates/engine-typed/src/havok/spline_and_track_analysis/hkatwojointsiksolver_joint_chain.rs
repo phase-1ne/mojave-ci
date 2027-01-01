@@ -478,7 +478,7 @@ fn flag_word(e: &Engine, pose: u32, bone: i32) -> u32 {
         .wrapping_add((bone as u32).wrapping_mul(4))
 }
 
-fn inverse_rotate_half(e: &Engine, q: Vec4, v: Vec4) -> Vec4 {
+pub(in crate::havok) fn inverse_rotate_half(e: &Engine, q: Vec4, v: Vec4) -> Vec4 {
     let dot = sum3(mul4(v, q));
     let cross = sub4(
         mul4(shufps(v, v, 0xc9), shufps(q, q, 0xd2)),

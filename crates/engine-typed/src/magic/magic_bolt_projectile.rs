@@ -423,19 +423,20 @@ fn flag_controller_filter(e: &mut Engine, this: Ptr) {
     });
 }
 
-/// The target reference's `"Bip01 Spine2"` node (slot +0x9C of its node), or null.
-fn spine_node(e: &mut Engine, node: u32) -> u32 {
+/// Use the target's `"Bip01 Spine2"` node (or null) while the lookup name is still held.
+fn with_spine_node<R>(e: &mut Engine, node: u32, f: impl FnOnce(&mut Engine, u32) -> R) -> R {
     e.with_stack(4, |e, name| {
         let name_pointer = e
             .call(FIXED_STRING_CONSTRUCT, &args![name, TEXT_SPINE])
             .u32();
         let child = e.vcall(node, 0x9c, &args![name_pointer]).u32();
+        let result = f(e, child);
         typed_call!(
             crate::cell_refs::FAMILY,
             0x0043_81b0,
             crate::cell_refs::operations::fixed_string_destruct(e, crate::word_as(name))
         );
-        child
+        result
     })
 }
 
@@ -1977,16 +1978,17 @@ pub fn fn_008133f0(
                 let target = e.mem.u32(base.wrapping_add(0xc4));
                 let target_node = e.vcall(target, 0x1d0, &[]).u32();
                 if target_node != 0 {
-                    let spine = spine_node(e, target_node);
-                    typed_call!(
-                        crate::scene::FAMILY,
-                        0x0066_b0d0,
-                        crate::scene::helpers::pointer_assign(
-                            e,
-                            crate::word_as(base.wrapping_add(0xbc)),
-                            crate::word_as(spine)
-                        )
-                    );
+                    with_spine_node(e, target_node, |e, spine| {
+                        typed_call!(
+                            crate::scene::FAMILY,
+                            0x0066_b0d0,
+                            crate::scene::helpers::pointer_assign(
+                                e,
+                                crate::word_as(base.wrapping_add(0xbc)),
+                                crate::word_as(spine)
+                            )
+                        );
+                    });
                 }
             }
         }
@@ -2262,7 +2264,7 @@ pub fn fn_008139f0(e: &mut Engine, this: Ptr, target: u32, item: u32) {
         0
     };
     let source = if current_node != 0 {
-        spine_node(e, current_node)
+        with_spine_node(e, current_node, |_, child| child)
     } else {
         0
     };
@@ -2271,7 +2273,7 @@ pub fn fn_008139f0(e: &mut Engine, this: Ptr, target: u32, item: u32) {
     if target_node == 0 {
         return;
     }
-    let mut destination = spine_node(e, target_node);
+    let mut destination = with_spine_node(e, target_node, |_, child| child);
     if destination == 0 {
         destination = target_node;
     }
@@ -3202,16 +3204,17 @@ pub fn magic_bolt_projectile_init_load_game(e: &mut Engine, this: Ptr, buffer: u
         if reference != 0 {
             let node = e.vcall(reference, 0x1d0, &[]).u32();
             if node != 0 {
-                let spine = spine_node(e, node);
-                typed_call!(
-                    crate::scene::FAMILY,
-                    0x0066_b0d0,
-                    crate::scene::helpers::pointer_assign(
-                        e,
-                        crate::word_as(base.wrapping_add(0xbc)),
-                        crate::word_as(spine)
-                    )
-                );
+                with_spine_node(e, node, |e, spine| {
+                    typed_call!(
+                        crate::scene::FAMILY,
+                        0x0066_b0d0,
+                        crate::scene::helpers::pointer_assign(
+                            e,
+                            crate::word_as(base.wrapping_add(0xbc)),
+                            crate::word_as(spine)
+                        )
+                    );
+                });
             }
         }
     }

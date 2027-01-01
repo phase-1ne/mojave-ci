@@ -39,11 +39,9 @@ const QUEUE_LOCK: u32 = 0x011f_9ea0;
 const RENDERER: u32 = 0x011f_91a8;
 /// The search's compare stand-in.
 const COMPARE: u32 = 0x00ff_3000;
-/// What the typed code does in place: `NiPoint3`'s `!=` and `==`, `NiPlane`'s constructor, the
-/// culling process's destructor, the arrays' move (with its `memmove`) and the renderer's getter.
-const IN_PLACE: [u32; 7] = [
-    0x0043_9090,
-    0x0043_90c0,
+/// What the typed code does in place: `NiPlane`'s constructor, the culling process's destructor,
+/// the arrays' move (with its `memmove`) and the renderer's getter.
+const IN_PLACE: [u32; 5] = [
     0x00a6_9940,
     0x00a6_93e0,
     0x00cb_9930,
@@ -669,9 +667,39 @@ fn scene_node_make_dynamic() {
 }
 
 #[test]
+fn stationary_point_light_compares_a_saved_position() {
+    for typed in [false, true] {
+        let mut e = Engine::new_untyped_for_test();
+        world(&mut e);
+        let position = [ONE, TWO, 3.0f32.to_bits()];
+        let ni = ni_light(&mut e, 2, position, 0);
+        let light = e.mem.alloc(0x250);
+        e.mem.set_u8(light + 0xf4, 1);
+        e.mem.set_u32(light + 0xf8, ni);
+        e.mem.set_u8(light + 0xfc, 1);
+        words(&mut e, light + 0x100, &position);
+        let saved = e.next_stack_local(0xc);
+        e.mem.watch(saved, 0xc, false);
+
+        if typed {
+            lists::follow_moved_light(&mut e, Ptr::NULL, light);
+        } else {
+            e.call(0x00b5_d930, &[0, light]);
+        }
+
+        // 00b5d98b..a4 stores x, z, y into the comparison point, even when it has not moved.
+        let writes: Vec<_> = e.mem.take_watch_hits().iter().map(|hit| hit.addr).collect();
+        assert_eq!(writes, [saved, saved + 8, saved + 4]);
+        assert_eq!([0, 4, 8].map(|i| e.mem.u32(saved + i)), position);
+    }
+}
+
+#[test]
 fn scene_node_follow_moved_light() {
     Diff::new(entry!(0x00b5_d930, lists::follow_moved_light(Ptr<_>, u32)))
         .node()
+        .local_at(0x0043_9090, 0, 0xc)
+        .local_at(0x0043_90c0, 0, 0xc)
         .inputs(&seeds_and(&[Input::Of(&[0, 1, 2, 3, 4])]))
         .max_cases(400)
         .setup(|e, case| {
@@ -1355,6 +1383,32 @@ fn scene_node_remove_all_jump() {
         .setup(remove_all_setup)
         .run()
         .assert_same();
+}
+
+#[test]
+fn default_sun_changes_revision_during_ambient_and_after_diffuse() {
+    for typed in [false, true] {
+        let mut e = Engine::new_untyped_for_test();
+        world(&mut e);
+        let scene = e.mem.alloc(0x200);
+        let light = e.mem.alloc(0xfc);
+        let shadow = e.mem.alloc(0x250);
+        set_allocations(&mut e, &[light, shadow]);
+        e.mem.set_u32(light + 0xa8, 1);
+        e.mem.watch(light + 0xa8, 0x38, false);
+
+        if typed {
+            node::set_sun_light(&mut e, Ptr::new(scene), 0);
+        } else {
+            e.call(0x00b5_aac0, &[scene, 0]);
+        }
+
+        // 00b5ab7c and 00b5abc0 raise 1 to 2 before ambient blue and to 3 after diffuse blue.
+        let writes = e.mem.take_watch_hits();
+        let offsets: Vec<_> = writes.iter().map(|hit| hit.addr - light).collect();
+        assert_eq!(offsets, [0xc8, 0xcc, 0xa8, 0xd0, 0xd4, 0xd8, 0xdc, 0xa8]);
+        assert_eq!([writes[2].new, writes[7].new], [2, 3]);
+    }
 }
 
 #[test]

@@ -506,7 +506,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     ]
 }
 
-/// The setting `uGridsToLoad` (`011c63cc`): its value is the word at +4 (`0043d4d0`, in place).
+/// The setting `uGridsToLoad` (`011c63cc`): its value is read through `0043d4d0`.
 const GRIDS_TO_LOAD: u32 = 0x011c_63cc;
 /// `TES`'s grid (+8) and loaded interior cell (+0x34, `TES::GetInteriorCell` `005f36f0`).
 const TES_GRID: u32 = 0x08;
@@ -520,10 +520,10 @@ const CELL_LOADED_DATA: u32 = 0xc4;
 const FORM_TYPE: u32 = 4;
 const REFERENCE_EXTRA_LIST: u32 = 0x44;
 
-/// `uGridsToLoad`'s value, read in place each time the exe asks.
+/// `uGridsToLoad`'s value.
 #[inline]
-fn grids_to_load(e: &Engine) -> u32 {
-    e.mem.u32(GRIDS_TO_LOAD + 4)
+fn grids_to_load(e: &mut Engine) -> u32 {
+    crate::setting::integer(e, GRIDS_TO_LOAD)
 }
 
 /// A form's type byte, as the exe's `00401170` answers it.

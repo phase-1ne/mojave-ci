@@ -421,6 +421,32 @@ fn set_object_pointers() {
 }
 
 #[test]
+fn downward_selection_keeps_the_first_object() {
+    let mut e = Engine::new_untyped_for_test();
+    e.map(0x0102_9790, 8);
+    e.mem.set_f64(0x0102_9790, 32767.0);
+    e.register(0x00ec_adb8, |_, _| 1057u32.into_ret());
+    let em = e.mem.alloc(0x70);
+    let slots = e.mem.alloc(31 * 4);
+    e.mem.set_u32(em + 0x58, 2);
+    e.mem.set_u32(em + 0x60, slots);
+    e.mem.set_u16(em + 0x66, 31);
+    for (offset, x) in [(0, 7.0), (4, 9.0)] {
+        let object = e.mem.alloc(0xa0);
+        e.mem.set_f32(object + 0x8c, x);
+        e.mem.set_u32(slots + offset, object);
+    }
+    let pos = e.mem.alloc(12);
+    let vel = e.mem.alloc(12);
+    let saved = engine_core::x87::control_word();
+    engine_core::x87::set_control_word(0x047f);
+    array_emitter::get_a_point(&mut e, Ptr::new(em), pos, vel);
+    engine_core::x87::set_control_word(saved);
+    // 1057/32767 rounds down to 0x3d042108. Multiplying by 31 gives 0x3f7fffff before FISTP.
+    assert_eq!(e.mem.f32(pos), 7.0);
+}
+
+#[test]
 fn get_a_point() {
     Diff::new(entry!(
         0x00c6_2390,
@@ -435,6 +461,32 @@ fn get_a_point() {
     })
     .run()
     .assert_same();
+}
+
+#[test]
+fn downward_object_point_rounds_the_reciprocal_before_scaling() {
+    let mut e = Engine::new_untyped_for_test();
+    e.map(0x0102_9790, 8);
+    e.mem.set_f64(0x0102_9790, 32767.0);
+    e.map(0x0101_2060, 0x18);
+    e.mem.set_f64(0x0101_2070, 1.0);
+    e.register(0x00ec_adb8, |_, _| 0u32.into_ret());
+    let em = e.mem.alloc(0x70);
+    let object = e.mem.alloc(0xa0);
+    let parent = e.mem.alloc(0xa0);
+    e.mem.set_u32(em + 0x58, 2);
+    e.mem.set_u32(em + 0x10, object);
+    e.mem.set_u32(object + 0x18, parent);
+    e.mem.set_f32(object + 0x98, 3.0);
+    e.mem.set_f32(parent + 0x8c, 1.0);
+    let pos = e.mem.alloc(12);
+    let vel = e.mem.alloc(12);
+    let saved = engine_core::x87::control_word();
+    engine_core::x87::set_control_word(0x047f);
+    array_emitter::object_point(&mut e, Ptr::new(em), object, pos, vel);
+    engine_core::x87::set_control_word(saved);
+    // A zero draw leaves x = 1. Truncating the repeating binary fraction 1/3 to 24 bits ends in AA.
+    assert_eq!(e.mem.u32(pos), 0x3eaa_aaaa);
 }
 
 #[test]

@@ -377,6 +377,8 @@ pub fn load_binary(e: &mut Engine, this: Ptr<NiPalette>, stream: Ptr) {
     );
     e.with_stack(0xc, |e, frame| {
         let (count, component, flag) = (frame.addr(), frame.addr() + 4, frame.addr() + 8);
+        // 00a8b2e4 reads the alpha byte into the incoming stream argument.
+        e.mem.set_u32(flag, stream.addr());
         read(e, stream, flag, 1, component, 1);
         let alpha = e.mem.u8(flag) != 0;
         e.mem.set_u8(palette + 8, u8::from(alpha));

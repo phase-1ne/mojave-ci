@@ -123,7 +123,7 @@ pub fn build_avoidance(e: &mut Engine, p: Ptr, out: Ptr) {
 use super::{actor_pathing, combat_utilities, process_tasks};
 use crate::{crt, interface};
 
-// As in actor_mover, read the avoid-array pointer (00559450), the
+// As in actor_mover, read the
 // space at +12 (0084e3a0) and the position address (006815c0) in place.
 struct MovePlan {
     p: Ptr,
@@ -207,7 +207,7 @@ impl MovePlan {
     }
 
     fn avoid_target(&self, e: &mut Engine, target: Ptr) {
-        if e.mem.u32(self.avoid.addr()) == 0 {
+        if crate::setting::first_word(e, self.avoid.addr()) == 0 {
             let block = typed_call!(crt::FAMILY, 0x00aa_13e0, crt::ni_file::allocate(e, 0x18u32));
             let nodes = if block == 0 {
                 Ptr::NULL
@@ -234,7 +234,7 @@ impl MovePlan {
                 a
             )
         );
-        let array = e.mem.u32(self.avoid.addr());
+        let array = crate::setting::first_word(e, self.avoid.addr());
         typed_call!(
             FAMILY,
             0x0090_5450,
@@ -355,7 +355,7 @@ impl MovePlan {
     ) -> bool {
         let negative = radius < 0.;
         let radius = if negative { -radius } else { radius };
-        let array = e.mem.u32(self.avoid.addr());
+        let array = crate::setting::first_word(e, self.avoid.addr());
         let current = self.p.byte_add(0x24).addr();
         let space = e.mem.u32(current + 12);
         let location = current;

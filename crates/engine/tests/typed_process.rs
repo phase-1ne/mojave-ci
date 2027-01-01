@@ -1484,7 +1484,6 @@ fn process_update_process_lists() {
             0x0068_15c0,
             0x0072_6070,
             0x0084_d030,
-            0x0043_d4d0,
             0x0052_5420,
             0x0096_d490,
             0x00ec_62c0,

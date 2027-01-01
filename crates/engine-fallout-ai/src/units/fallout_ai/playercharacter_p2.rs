@@ -1581,7 +1581,7 @@ pub fn player_character_return_to_last_known_good_position(
     let controller = e.call(0x0093_06d0, &args![player]).u32();
     if controller != 0 && !e.call(0x0088_b0c0, &args![controller]).bool() {
         let reference = e.call(0x0043_6aa0, &args![player]).u32();
-        let height = e.mem.u32(reference + 8);
+        let height = x87_quiet_bits(e.mem.u32(reference + 8));
         e.mem.set_u32(player + 0x7a8, height);
     }
     e.call(0x0057_5830, &args![player, player + 0x7a0]);
@@ -1600,9 +1600,9 @@ pub fn player_character_return_to_last_known_good_position(
         }
     }
     if target_world != 0 {
-        let x = e.mem.f32(player + 0x7a0);
+        let x = x87_quiet(e.mem.f32(player + 0x7a0));
         let x = e.call(0x0040_6d90, &args![x]).i32() >> 12;
-        let y = e.mem.f32(player + 0x7a4);
+        let y = x87_quiet(e.mem.f32(player + 0x7a4));
         let y = e.call(0x0040_6d90, &args![y]).i32() >> 12;
         let source = e.global::<u32>(0x011c_3f2c);
         target_cell = e
@@ -9501,6 +9501,27 @@ mod tests {
         player_character_return_to_last_known_good_position(&mut e, player, true);
         assert_eq!(calls_to(&e, 0x0093_c200).len(), 1);
         assert_eq!(calls_to(&e, 0x0093_cce0).len(), 1);
+    }
+
+    #[test]
+    fn returning_directly_quiets_the_reference_height_before_moving() {
+        let mut e = engine();
+        let player = new_player(&mut e);
+        e.mem.set_u32(player.addr() + 0x7ac, 0x6000);
+        e.mem.set_u32(player.addr() + 0x38, 0x7f80_0001);
+        double(&mut e, FORM_TYPE_OF, eax(0x39));
+        double(&mut e, 0x0093_06d0, eax(0x9100));
+        double(&mut e, 0x0088_b0c0, eax(0));
+        double(&mut e, 0x0043_6aa0, eax(player.addr() + 0x30));
+        slot(&mut e, player.addr(), 0x228, Ret::default());
+        double(&mut e, 0x0095_0bb0, eax(0xb100));
+        e.register(0x0057_5830, |e, a| {
+            // 0094dd84–87 load and store Z through the x87, setting the quiet bit.
+            assert_eq!(e.mem.u32(a[1] + 8), 0x7fc0_0001);
+            Ret::default()
+        });
+        player_character_return_to_last_known_good_position(&mut e, player, false);
+        assert_eq!(e.mem.u32(player.addr() + 0x7a8), 0x7fc0_0001);
     }
 
     #[test]

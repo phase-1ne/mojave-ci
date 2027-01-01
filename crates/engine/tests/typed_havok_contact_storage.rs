@@ -3293,6 +3293,36 @@ mod terrain_cast_havok {
         }
     }
 
+    #[test]
+    fn collector_sees_cell_conversion_after_the_hit() {
+        let mut world = World::new();
+        let e = &mut world.e;
+        values(e, world.shape + 0x30, &[1.; 4]);
+        values(e, world.shape + 0x40, &[0., 0.5, 0., 1.]);
+        values(e, world.ray, &[2., 8., 3., 0., 2., -8., 3., 0.]);
+        e.mem.set_f32(world.collector + 4, 1.);
+        let seen = Rc::new(Cell::new([0; 4]));
+        let snapshot = Rc::clone(&seen);
+        e.register_double(0x0200_0030, move |e, a| {
+            snapshot.set([0, 4, 8, 12].map(|k| e.mem.u32(a[2] + 0x50 + k)));
+            Ret::default()
+        });
+        terrain_cast_havok::cast(
+            e,
+            Ptr::new(world.shape),
+            Ptr::new(world.ray),
+            7,
+            0,
+            0.,
+            Ptr::new(world.collector),
+        );
+        // 00d24bae stores 196608 + bias + start. A vertical ray replaces neither x nor z.
+        assert_eq!(
+            seen.get(),
+            [196_610., 196_616.5, 196_611., 196_609.].map(f32::to_bits)
+        );
+    }
+
     // The native once walked the field its own way. It missed rays that start within a hundredth of a cell
     // of the far sides and named another triangle for rays along the lines.
     #[test]

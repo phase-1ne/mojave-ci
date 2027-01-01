@@ -387,13 +387,13 @@ pub fn fn_00a6d220(e: &mut Engine, this: Ptr<NiTimeController>) -> Ptr<NiTimeCon
 /// Unnamed in the engine map (unit `nitimecontroller.cpp`; destructor-shaped): stores the
 /// vtable `0109c874`, releases the next controller (when there is one; the word is left as
 /// it is) and runs the `NiObject` destructor body (`00a5d3d0`).
-pub fn fn_00a6d290(e: &mut Engine, this: Ptr<NiTimeController>) {
+pub fn fn_00a6d290(e: &mut Engine, this: Ptr<NiTimeController>) -> u32 {
     e.mem.set_u32(this.addr(), NI_TIME_CONTROLLER_VTABLE);
     let next = e.get(this, NiTimeController::m_spNext);
     if next != 0 {
         release(e, next);
     }
-    e.call(OBJECT_DESTRUCT, &args![this]);
+    e.call(OBJECT_DESTRUCT, &args![this]).u32()
 }
 
 // Translated from 00a6d2d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -937,7 +937,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
             0x00a6_d220,
             fn_00a6d220(Ptr<NiTimeController>) -> Ptr<NiTimeController>
         ),
-        entry!(0x00a6_d290, fn_00a6d290(Ptr<NiTimeController>)),
+        entry!(0x00a6_d290, fn_00a6d290(Ptr<NiTimeController>) -> u32),
         entry!(0x00a6_d2d0, ni_time_controller_start_animations(Ptr)),
         entry!(
             0x00a6_d450,

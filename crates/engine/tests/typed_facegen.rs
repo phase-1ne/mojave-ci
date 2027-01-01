@@ -16,8 +16,8 @@
 //! direct calls and the virtual calls are compared; weight arrays of the counts a face has (16
 //! phonemes, 15 expressions, 14 modifiers) with the weights a face takes and the awkward ones.
 //!
-//! Floats: the vertex steps are one operation on two floats each, plain `f32`; the keyframes' two
-//! chains run at the thread's precision (both control words run). Floats compare bit for bit,
+//! Floats: the vertex products and the keyframes' two chains run at the thread's precision
+//! (both control words run). Floats compare bit for bit,
 //! except NaN payloads (`allow_nan_payloads`: SSE and x87 pick a NaN's payload differently, which
 //! the game cannot see).
 
@@ -207,6 +207,36 @@ impl Common for Diff {
             .allow_nan_payloads()
             .max_calls(20_000)
     }
+}
+
+#[test]
+fn facegen_morph_rounds_subnormal_products_twice_on_main() {
+    let mut e = Engine::new_untyped_for_test();
+    stand_ins(&mut e);
+    let geometry = face(&mut e, 1, 12, 0, true);
+    let vertex = e.mem.u32(LOCKED_ARRAY);
+    let basis = e.mem.alloc(24);
+    let base = e.mem.alloc(0x10);
+    let m = e.mem.alloc(0x10);
+    let index = e.mem.alloc(4);
+    e.mem.set_u32(index, 0);
+    e.mem.zero(basis, 24);
+    e.mem.set_u32(basis + 12, 0x0080_0002);
+    e.mem.set_u32(base + 0xc, basis);
+    e.mem.set_u32(m + 8, 1);
+    e.mem.set_u32(m + 0xc, 1);
+    let weight = f32::from_bits(0x3f00_0003);
+    engine_core::units::crt::set_x87_control_word(&mut e, 0x007f);
+    // In units of 2^-149, FMUL rounds (2^23+2)(2^23+3)/2^24 to 4194306.5, FSTP to even.
+    e.mem.zero(vertex, 12);
+    e.mem.set_u32(m + 4, basis + 12);
+    morph::differential_apply(&mut e, Ptr::new(m), geometry, 0, weight);
+    assert_eq!(e.mem.u32(vertex), 0x0040_0002);
+    e.mem.zero(vertex, 12);
+    e.mem.set_u32(m + 4, index);
+    morph::statistical_apply(&mut e, Ptr::new(m), geometry, base, weight);
+    assert_eq!(e.mem.u32(vertex), 0x0040_0002);
+    engine_core::units::crt::set_x87_control_word(&mut e, 0x027f);
 }
 
 #[test]
@@ -704,7 +734,7 @@ fn facegen_keyframe_update_to_target() {
         keyframe::update_to_target(Ptr<_>, f32, u32) -> bool
     ))
     .keyframes()
-    // `fabs` (`00408860`) of the difference is done in place.
+    // The finite differences here take the inline absolute value.
     .ignore_calls(&[0x0040_8860])
     .inputs(&[
         Input::Of(&[0, 1, 2]),
@@ -733,8 +763,7 @@ fn facegen_keyframe_update_to_target() {
             _ => (case.f32(6), case.f32(7)),
         };
         scale_weights(e, first, case.f32(8));
-        // Finite weights only: the exe's `fabs` of a NaN difference goes on into the C runtime's
-        // error path (`errno`), which these engines lack and which the native version leaves out.
+        // The separate NaN target case supplies the CRT's errno slot.
         finite_only(e, first);
         finite_only(e, second);
         e.mem.set_f32(0x011d_57c8, offset);
@@ -818,14 +847,15 @@ fn facegen_keyframe_merge_morph_data_from() {
     .assert_same();
 }
 
-/// `UpdateToTarget` with a NaN target weight, which the Diff test leaves out (the exe's `fabs` of
-/// the NaN difference goes into the C runtime's `errno`, which these engines lack): the native
-/// version leaves that weight as it is (a NaN difference is neither reached, below nor above
-/// zero, as in the exe) and still moves the others.
+/// A NaN target reports a domain error and leaves that weight alone while the others move.
 #[test]
 fn facegen_keyframe_update_to_target_leaves_a_nan_target_alone() {
+    const ERRNO: u32 = TEST + 0x400;
     let mut e = Engine::new();
     keyframe_stand_ins(&mut e);
+    e.map(0x011c_2000, 0x1000);
+    e.mem.set_u32(0x011c_2b60, 1);
+    e.register(0x00ec_85e3, |_, _| ret(ERRNO));
     let first = keyframe_of(&mut e, OWN_VTABLE, 3, 2, 0, 0);
     let second = keyframe_of(&mut e, OWN_VTABLE, 3, 2, 0, 0);
     let (a, b) = (e.mem.u32(first + 0xc), e.mem.u32(second + 0xc));
@@ -835,8 +865,10 @@ fn facegen_keyframe_update_to_target_leaves_a_nan_target_alone() {
     e.mem.set_f32(b + 4, 0.8);
     e.mem.set_f32(0x011d_57c8, 0.2);
     e.mem.set_f32(0x011d_5780, 1.0);
-    let ran = e.call(0x0064_f900, &args![first, 0.5f32, second]).u8();
-    assert_eq!(ran, 1);
+    let ran = keyframe::update_to_target(&mut e, Ptr::new(first), 0.5, second);
+    assert!(ran);
+    // 0064fa37 calls fabs via 00408860. With _matherr skipped, 00ed587a writes EDOM.
+    assert_eq!(e.mem.u32(ERRNO), 0x21);
     assert_eq!(
         e.mem.u32(a),
         0.5f32.to_bits(),

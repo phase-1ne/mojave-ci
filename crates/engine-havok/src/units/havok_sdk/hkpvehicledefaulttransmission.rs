@@ -92,7 +92,7 @@ pub fn get_current_ratio(
         this,
         HkpVehicleDefaultTransmission::m_primary_transmission_ratio,
     )));
-    x87_quiet((primary * f64::from(ratio)) as f32)
+    x87_quiet((x87_step(primary) * f64::from(ratio)).single())
 }
 
 // Translated from 00e43c80 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -151,8 +151,10 @@ pub fn calc_transmission(
             let ratio = f64::from(x87_quiet(e.mem.f32(ratios.wrapping_add(wheel * 4))));
             let torques = e.mem.u32(out + 8);
             let main = f64::from(e.mem.f32(out + 4));
-            e.mem
-                .set_f32(torques.wrapping_add(wheel * 4), (ratio * main) as f32);
+            e.mem.set_f32(
+                torques.wrapping_add(wheel * 4),
+                (x87_step(ratio) * main).single(),
+            );
             wheel += 1;
             if wheel as i32
                 >= e.get(
@@ -190,7 +192,7 @@ pub fn calc_main_transmitted_torque(
     let ratio = e
         .vcall(this.addr(), SLOT_CURRENT_RATIO, &args![instance, output])
         .f32();
-    x87_quiet((f64::from(ratio) * f64::from(factor)) as f32)
+    x87_quiet((x87_step(f64::from(ratio)) * f64::from(factor)).single())
 }
 
 // Translated from 00e43d40 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -200,7 +202,7 @@ pub fn calc_main_transmitted_torque(
 /// unrolls the loop by four; the result is the same as one loop over the wheels `j` in `0..n`
 /// (nothing for `n <= 0`) with `a = float((infos[j].float(+0xC0) * 60.0) * c)`, `c` being the
 /// double `0x3fc45f3060000000` (1 / 2 pi, only 24 bits long) and
-/// `acc = float(a * m_wheelsTorqueRatio[j] + acc)` (double precision between the stores; the
+/// `acc = float(a * m_wheelsTorqueRatio[j] + acc)` (x87 precision between the stores; the
 /// ratio array's size is not checked). The answer is `float(getCurrentRatio * acc)` (slot
 /// `0x20` with `(instance, output)`), or `0.0` when that is below zero.
 pub fn calc_transmission_rpm(
@@ -232,7 +234,7 @@ pub fn calc_transmission_rpm(
     let ratio = e
         .vcall(this.addr(), SLOT_CURRENT_RATIO, &args![instance, output])
         .f32();
-    let rpm = x87_quiet((f64::from(ratio) * f64::from(x87_quiet(acc))) as f32);
+    let rpm = x87_quiet((x87_step(f64::from(ratio)) * f64::from(x87_quiet(acc))).single());
     if rpm < 0.0 {
         0.0
     } else {

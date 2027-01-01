@@ -1560,7 +1560,7 @@ pub fn player_character_return_to_last_known_good_position(
             crate::dispatch::refs::position(e, crate::word_as(player))
         )
         .addr();
-        let height = e.mem.u32(reference + 8);
+        let height = x87_quiet_bits(e.mem.u32(reference + 8));
         e.mem.set_u32(player + 0x7a8, height);
     }
     typed_call!(
@@ -1601,7 +1601,7 @@ pub fn player_character_return_to_last_known_good_position(
         }
     }
     if target_world != 0 {
-        let x = e.mem.f32(player + 0x7a0);
+        let x = x87_quiet(e.mem.f32(player + 0x7a0));
         let x = typed_call!(
             crate::crt::FAMILY,
             0x0040_6d90,
@@ -1610,7 +1610,7 @@ pub fn player_character_return_to_last_known_good_position(
         .into_ret()
         .i32()
             >> 12;
-        let y = e.mem.f32(player + 0x7a4);
+        let y = x87_quiet(e.mem.f32(player + 0x7a4));
         let y = typed_call!(
             crate::crt::FAMILY,
             0x0040_6d90,

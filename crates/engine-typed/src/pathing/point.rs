@@ -1,9 +1,8 @@
 //! The point helpers the pathing code calls on every node: differences, sums, scaling, lengths and
 //! the square root and absolute value wrappers under them.
 //!
-//! Native float maths (ADR-0014's float rule, [`super`]'s floats): a helper whose every result is one
-//! operation on two floats can use plain `f32` for finite operands rounded to nearest. Point sums
-//! and differences use x87 for directed rounding and NaNs. Squared lengths use [`Real`].
+//! Point sums and differences use x87 for directed rounding and nonfinite operands. Products
+//! keep the x87 exponent range until the float store. Squared lengths use [`Real`].
 
 use super::layout::Point2;
 use super::{float, FAMILY};
@@ -54,7 +53,7 @@ pub fn subtract(
 
 /// FLD `a`, FADD float `b`, FSTP float: rounded as the thread's control word says.
 #[inline(always)]
-fn sum(a: f32, b: f32) -> f32 {
+pub(crate) fn sum(a: f32, b: f32) -> f32 {
     if directed_rounding() || !a.is_finite() || !b.is_finite() {
         use engine_core::x87::{x87_add, x87_load32, x87_m32, x87_store32};
         f32::from_bits(x87_store32(x87_add(
@@ -87,17 +86,9 @@ pub fn scaled(
     scalar: f32,
     point: Ptr<NiPoint3>,
 ) -> Ptr<NiPoint3> {
-    let [x, y, z] = [NiPoint3::x, NiPoint3::y, NiPoint3::z].map(|f| {
-        let axis = e.get(point, f);
-        if directed_rounding() || !scalar.is_finite() || !axis.is_finite() {
-            use engine_core::x87::{x87_load32, x87_m32, x87_mul, x87_store32};
-            f32::from_bits(x87_store32(x87_mul(
-                x87_load32(scalar.to_bits()),
-                x87_m32(axis.to_bits()),
-            )))
-        } else {
-            scalar * axis
-        }
+    let [z, y, x] = [NiPoint3::z, NiPoint3::y, NiPoint3::x].map(|f| {
+        let axis = e.get(point, f).to_bits();
+        f32::from_bits(engine_core::x87::x87_mul_store32(scalar.to_bits(), axis))
     });
     new_point(e, out, x, y, z);
     out
@@ -205,12 +196,15 @@ pub fn abs(e: &mut Engine, value: f32) -> f32 {
 // Typed from 004579e0
 /// A float's square root (`cdecl(value)`), through `004019b0`.
 pub fn root_of(e: &mut Engine, value: f32) -> f32 {
+    let value = engine_core::x87::x87_quiet(value);
     typed_call!(FAMILY, 0x0040_19b0, root(e, value))
 }
 
 // Typed from 004019b0
-/// A float's square root (`cdecl(value)`), through `004019d0`.
+/// A float's square root (`cdecl(value)`), through `004019d0`. The exe's `FLD`/`FSTP` of the word it
+/// passes on quiets a signalling NaN.
 pub fn root(e: &mut Engine, value: f32) -> f32 {
+    let value = engine_core::x87::x87_quiet(value);
     typed_call!(FAMILY, 0x0040_19d0, root_rounded(e, value))
 }
 
@@ -260,4 +254,26 @@ pub fn member_b4(_e: &mut Engine, this: Ptr) -> Ptr {
 pub fn copy_member_point(e: &mut Engine, this: Ptr, out: Ptr<NiPoint3>) -> Ptr<NiPoint3> {
     super::copy_point(e, this.byte_add(0x3c).cast(), out);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine_core::x87::{control_word, set_control_word};
+
+    #[test]
+    fn scaled_rounds_the_product_before_the_point_constructor() {
+        let mut e = Engine::new_untyped_for_test();
+        e.typed_apply_for_test(&[&leaf::LEAVES], "");
+        let point = e.mem.alloc(12);
+        let out = e.mem.alloc(12);
+        e.mem.set_u32(point, 0x3f00_0004);
+        let saved = control_word();
+        set_control_word(0x007f);
+        let scale = f32::from_bits(0x0080_0001);
+        scaled(&mut e, Ptr::new(out), scale, Ptr::new(point));
+        set_control_word(saved);
+        // In units of 2^-149, FMUL gives 4194306.5 and FSTP rounds to the even integer.
+        assert_eq!(e.mem.u32(out), 0x0040_0002);
+    }
 }

@@ -156,10 +156,10 @@ fn check_menu_button(e: &mut Engine, button: u32) -> i32 {
 /// The first extra data list of an inventory entry: the first item of the list its first word
 /// points at, 0 for none.
 fn first_extra_data(e: &mut Engine, entry: u32) -> u32 {
-    let list = e.mem.u32(entry);
-    if list == 0 {
+    if crate::setting::first_word(e, entry) == 0 {
         0
     } else {
+        let list = crate::setting::first_word(e, entry);
         e.mem.u32(list)
     }
 }
@@ -216,7 +216,7 @@ pub fn hotkeys_wheel_initialize(e: &mut Engine, this: Ptr, parent: Ptr) {
             .set_u32(this.addr().wrapping_add(P_WHEEL), parent.addr());
         for index in 0..HOTKEY_COUNT {
             engine_core::typed_call!(crate::magic::FAMILY, 0x0040_6f60, crate::magic::methods::format_string(e, &args![text, ITEM_NAME_FORMAT, index]); words text, ITEM_NAME_FORMAT, index);
-            let name = e.mem.u32(text);
+            let name = crate::setting::first_word(e, text);
             let wheel = e.mem.u32(this.addr().wrapping_add(P_WHEEL));
             let tile = get_child_by_name(e, wheel, name);
             e.mem.set_u32(

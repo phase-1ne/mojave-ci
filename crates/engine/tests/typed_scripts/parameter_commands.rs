@@ -589,7 +589,6 @@ fn script_set_player_toddler() {
 fn script_square_root() {
     Diff::new(entry!(0x005d_c350, commands::script_square_root(ScriptArgs) -> bool))
         .family(&pathing::PATHING)
-        .translation_calls_plainly(&[0x0040_19d0])
         .control_words(ROUNDING_BY_THREAD)
         .inputs(CASES)
         .setup(|e, case| {

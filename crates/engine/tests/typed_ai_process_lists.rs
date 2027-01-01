@@ -793,7 +793,6 @@ impl Level0 for Diff {
             .ignore_calls(&[
                 0x008c_8bd0,
                 0x008c_8fd0,
-                0x0043_d4d0,
                 0x0052_5420,
                 0x004f_8960,
                 0x0045_cd60,
@@ -1121,13 +1120,8 @@ trait DetectionDiff {
 impl DetectionDiff for Diff {
     fn detection(self) -> Self {
         // The frame time, spread minimum, base data test and crouch byte are inlined.
-        self.common().ignore_calls(&[
-            0x0043_d4d0,
-            0x0084_d030,
-            0x0040_ebd0,
-            0x0047_c850,
-            0x0049_3bb0,
-        ])
+        self.common()
+            .ignore_calls(&[0x0084_d030, 0x0040_ebd0, 0x0047_c850, 0x0049_3bb0])
     }
 }
 
@@ -1525,7 +1519,6 @@ fn process_lists_remove_excess_dead() {
 /// reference's extra data list (`005d43c0`) of the actor's list.
 const EXCESS_DEAD_IN_PLACE: &[u32] = &[
     0x005d_43c0,
-    0x0043_d4d0,
     0x0052_5420,
     0x004f_8960,
     0x0045_cd60,
@@ -1637,7 +1630,6 @@ fn process_lists_close_to_player() {
         process_lists::insert_close_to_player(Ptr<_>, u32)
     ))
     .common()
-    .ignore_calls(&[0x0043_d4d0])
     .inputs(&[Input::Of(&SEEDS[..128]), Input::Of(&[0, 1, 2, 3, 5])])
     .setup(|e, case| {
         let lists = world(e, case.word(0));
@@ -1652,7 +1644,6 @@ fn process_lists_close_to_player() {
         process_lists::sort_close_to_player(Ptr<_>)
     ))
     .common()
-    .ignore_calls(&[0x0043_d4d0])
     .inputs(&[Input::Of(&SEEDS)])
     .setup(|e, case| {
         let lists = world(e, case.word(0));
@@ -1672,7 +1663,7 @@ fn process_lists_rebuild_close_to_player() {
         process_lists::rebuild_close_to_player(Ptr<_>)
     ))
     .common()
-    .ignore_calls(&[0x0043_d4d0, 0x0069_5390, 0x00ec_61c0])
+    .ignore_calls(&[0x0069_5390, 0x00ec_61c0])
     .inputs(&[Input::Of(&SEEDS)])
     .setup(|e, case| {
         let lists = world_at_the_game_lists(e, case.word(0));

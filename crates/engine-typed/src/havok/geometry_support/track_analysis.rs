@@ -1,8 +1,9 @@
-use super::shared::{maxps, minps, router};
+use super::shared::{maxps, minps, router, sum3};
 
 use engine_core::prelude::*;
 
-use engine_core::x87::rsqrt_estimate;
+use engine_core::sse;
+use engine_core::x87::{rsqrt_estimate, x87_step};
 
 fn read(e: &Engine, p: u32) -> [f32; 4] {
     [0, 4, 8, 12].map(|i| e.mem.f32(p + i))
@@ -31,11 +32,26 @@ pub fn analyze(e: &mut Engine, block: u32, flags: u32, out: u32, report: u8) {
                 hi = maxps(hi, v);
             }
         }
+        let extent = sse::subps(hi, lo);
+        let extent_sq = sum3(sse::mulps(extent, extent));
+        let mut largest = extent[0];
+        for &axis in &extent[1..3] {
+            if axis.abs() > largest.abs() {
+                largest = axis;
+            }
+        }
+        let epsilon = e.mem.f32(0x0104_da4c);
         let mut cursor = out;
         for t in 0..n {
             let [absolute, relative, rotation, scale] =
                 [12, 24, 36, 48].map(|off| e.mem.f32(e.mem.u32(block + off) + 4 * t));
-            let omit_w = e.mem.u8(e.mem.u32(block + 60) + t) != 0;
+            let relative_sq = (x87_step(f64::from(relative)) * f64::from(relative)).single();
+            let relative = if extent_sq > 0. && extent_sq * relative_sq < epsilon {
+                0.
+            } else {
+                relative
+            };
+            let check_range = e.mem.u8(e.mem.u32(block + 60) + t) != 0;
             let mut avg = [[0.; 4]; 3];
             let mut min_w = f32::MAX;
             let mut max_w = f32::MIN;
@@ -55,26 +71,29 @@ pub fn analyze(e: &mut Engine, block: u32, flags: u32, out: u32, report: u8) {
                     }
                 }
             }
-            let inv = 1. / m as f32;
-            for g in [0, 2] {
-                avg[g] = avg[g].map(|x| x * inv);
-            }
-            let norm = dot(avg[1], avg[1]);
-            avg[1] = if norm <= e.mem.f32(0x0104_da4c) {
-                [0., 0., 0., 1.]
+            if m == 0 {
+                avg[1] = [0., 0., 0., 1.];
+                avg[2] = [1.; 4];
             } else {
-                let est = rsqrt_estimate(norm);
-                let factor = 0.5 * est * (3. - norm * est * est);
-                avg[1].map(|x| x * factor)
-            };
-            if omit_w {
-                avg[1][3] = if min_w > 0.1 {
-                    2.
-                } else if max_w < -0.1 {
-                    -2.
+                let inv = 1. / m as f32;
+                for g in [0, 2] {
+                    avg[g] = avg[g].map(|x| x * inv);
+                }
+                let norm = dot(avg[1], avg[1]);
+                avg[1] = if norm < epsilon {
+                    [0., 0., 0., 1.]
                 } else {
-                    avg[1][3]
+                    let est = rsqrt_estimate(norm);
+                    let factor = 0.5 * est * (3. - norm * est * est);
+                    avg[1].map(|x| x * factor)
                 };
+                if sum3(sse::mulps(avg[2], avg[2])) < epsilon {
+                    avg[2] = [1.; 4];
+                }
+            }
+            let omit_w = check_range && rotation > 0. && (min_w >= 0.1 || max_w <= -0.1);
+            if omit_w {
+                avg[1][3] = if max_w <= -0.1 { -2. } else { 2. };
             }
             let mut bits = 0u16;
             for g in 0..3 {
@@ -86,14 +105,15 @@ pub fn analyze(e: &mut Engine, block: u32, flags: u32, out: u32, report: u8) {
                 };
                 let tol = [absolute, rotation, scale][g];
                 let within_tolerance = |k: usize, d: f32| {
-                    let relative_ok = g == 0 && relative > 0. && d <= relative * (hi[k] - lo[k]);
+                    let relative_ok = g == 0 && relative > 0. && d <= relative * extent[k];
                     if g == 0 && relative > 0. && absolute > 0. {
                         relative_ok && d <= absolute
                     } else {
                         relative_ok || (tol > 0. && d <= tol)
                     }
                 };
-                let mut mask = 0u32;
+                let enabled = tol > 0. || (g == 0 && relative > 0.);
+                let mut mask = if enabled { 0u32 } else { (1 << width) - 1 };
                 for i in 0..m {
                     let v = read(
                         e,
@@ -108,14 +128,24 @@ pub fn analyze(e: &mut Engine, block: u32, flags: u32, out: u32, report: u8) {
                         }
                     }
                 }
-                if g == 1 && omit_w && min_w < -0.1 && max_w > 0.1 {
-                    mask = 15;
-                }
+                let half = |v: f32| x87_step(f64::from(v)) * 0.5;
+                let is_identity = || match g {
+                    0 => {
+                        let fits = |limit: f32| avg[0][..3].iter().all(|v| v.abs() <= limit);
+                        // One tolerance must cover the whole vector, even on the short axes.
+                        (absolute > 0. && fits(half(absolute).single()))
+                            || (relative > 0.
+                                && fits((half(largest) * f64::from(relative)).single()))
+                    }
+                    1 => avg[1][3].abs() == 1.,
+                    _ => {
+                        let limit = half(scale).single();
+                        avg[2][..3].iter().all(|v| (v - 1.).abs() <= limit)
+                    }
+                };
                 if mask != 0 {
                     bits |= u16::from(e.mem.u8(0x011b_e718 + mask)) << [5, 9, 12][g];
-                } else if !(g == 1 && omit_w && avg[1][3].abs() == 2.)
-                    && (0..width).all(|k| within_tolerance(k, 2. * (avg[g][k] - id[k]).abs()))
-                {
+                } else if is_identity() {
                     bits |= 2 << (2 * g);
                     avg[g] = id;
                 } else {

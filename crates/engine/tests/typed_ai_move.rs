@@ -869,8 +869,6 @@ const IN_PLACE: &[u32] = &[
     0x008a_5170,
     0x0089_d600,
     0x0045_8b20,
-    0x0040_3e20,
-    0x0043_d4d0,
     0x0043_0830,
     0x0043_6aa0,
     0x0045_bb80,
@@ -902,7 +900,6 @@ const IN_PLACE: &[u32] = &[
     0x0049_3bb0,
     0x0087_eeb0,
     0x0045_0ff0,
-    0x0055_9450,
     0x0072_6070,
     0x008d_0360,
     0x0047_c850,
@@ -933,7 +930,7 @@ impl Common for Diff {
     fn plain(self) -> Diff {
         self.family(&AI)
             .family(&leaf::LEAVES)
-            .ignore_calls(&[0x0062_1270, 0x0062_9670, 0x0055_9450])
+            .ignore_calls(&[0x0062_1270, 0x0062_9670])
             .max_calls(8000)
     }
 }

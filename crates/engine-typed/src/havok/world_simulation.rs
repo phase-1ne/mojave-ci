@@ -3779,8 +3779,10 @@ pub fn collide_entities_of_one_island_narrow_phase_continuous_toi_only(
             crate::word_as(island_size)
         )
     );
-    e.with_stack(0x30c8, |e, output| {
-        let output = output.addr();
+    e.with_stack(0x30e0, |e, raw| {
+        let frame = (raw.addr() + 0xf) & !0xf;
+        let local = frame + 0x20;
+        let output = frame + 0x40;
         e.mem.set_u32(
             output + OUTPUT_TOI_TIME,
             x87_quiet_bits(e.mem.u32(TOI_TIME_NOT_SET)),
@@ -3789,7 +3791,6 @@ pub fn collide_entities_of_one_island_narrow_phase_continuous_toi_only(
         e.mem.set_u32(output + OUTPUT_PROPERTIES + 4, 0);
         e.mem.set_u32(output + 4, island);
         profile_record(e, PROFILE_TT_NARROW_PHASE_TOI);
-        let local = e.mem.alloc(12);
         let mut i = 0;
         'bodies: while i < count {
             let body = e.mem.u32(entities + 4 * i as u32);
@@ -3868,7 +3869,6 @@ pub fn collide_entities_of_one_island_narrow_phase_continuous_toi_only(
             release_array(e, local, 8);
             i += 1;
         }
-        e.mem.free(local);
     });
     profile_record(e, PROFILE_END);
     stack_release(e, flags);

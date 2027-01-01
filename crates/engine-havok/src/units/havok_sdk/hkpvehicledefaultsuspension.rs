@@ -30,7 +30,7 @@ const MOTION_GET_MASS: u32 = 0x00c8_6430;
 /// (stored as a `float`). For wheel `j` the record is the 0x60 bytes at `records + 0x48 +
 /// 0x60 * j - 0x24` (so `+0x24` is a word, `+0x48` the compression `c`, `+0x4C` the speed `v`,
 /// `+0x50` a factor `f`); a record whose word at `+0x24` is zero gives a force of `0.0`, any
-/// other gives (every `-` and `*` in double precision, stored as `float` where marked):
+/// other gives (every `-` and `*` at x87 precision, stored as `float` where marked):
 /// `t = float(length - c)`, `a = float(t * strength * f)`, with `d` = the relaxing damping
 /// when `v` is not below zero (also for a NaN) and the compressing damping otherwise,
 /// `r = float(a - v * d)` and the force `float(r * mass)` written to `forces[j]`.
@@ -86,7 +86,7 @@ pub fn calc_suspension(
             let net = (x87_step(f64::from(spring))
                 - x87_step(f64::from(speed)) * f64::from(damping))
             .single();
-            let force = (f64::from(x87_quiet(net)) * mass) as f32;
+            let force = (x87_step(f64::from(x87_quiet(net))) * mass).single();
             e.mem.set_f32(force_at, force);
         }
         wheel += 1;

@@ -36,7 +36,7 @@ pub const FAMILY: FamilyId = FamilyId::new(6);
 /// Its members are game-wide helpers, not the topic list's alone: the case-insensitive compare `00404dc0`
 /// (which animation, scripts, models and AI call too), the priority `00526ae0`
 /// and the editor id `00618660` run typed for every caller. So `topic_order:off` changes more than the topic
-/// order, and while the family is on a trace shows no CRT calls (`00ec68e4`, `00ec67d6`) under `00404dc0`.
+/// order.
 pub static TOPIC_ORDER: Family = Family {
     name: "topic_order",
     id: FAMILY,
@@ -54,9 +54,8 @@ const EMPTY_STRING: u32 = 0x0101_1584;
 /// float check is given as its epsilon.
 const PRIORITY_LIMIT: u32 = 0x0103_0f28;
 const PRIORITY_EPSILON: u32 = 0x0101_7d00;
-/// The CRT's `_stricmp` (`00ec68e4`) and its "the locale was changed" word.
+/// The CRT's `_stricmp`.
 const CRT_STRICMP: u32 = 0x00ec_68e4;
-const LOCALE_CHANGED: u32 = 0x0126_fdf4;
 
 // Typed from 00618660
 /// `TESTopic`'s editor id (its vtable slot 0x130): the text of the string at +0x40 (`00559450`,
@@ -79,30 +78,12 @@ pub fn priority(e: &mut Engine, this: u32) -> f32 {
 }
 
 // Typed from 00404dc0
-/// The case-insensitive compare of two strings (cdecl): the CRT's `_stricmp` (`00ec68e4`). With
-/// the locale unchanged and both strings there, that is the ASCII compare (`00ec67d6`), done here:
-/// each byte with A-Z folded to a-z, until a zero or a difference, whose signed value it answers.
-/// Otherwise (a changed locale, a null string, which the CRT reports) the CRT's by address.
+/// The case-insensitive compare of two strings (cdecl): the CRT's `_stricmp` (`00ec68e4`), called by
+/// address as the exe calls it, so a replaced one is reached. (The CRT's typed version is in a crate
+/// above this one.)
+#[inline]
 pub fn stricmp(e: &mut Engine, left: u32, right: u32) -> i32 {
-    if e.mem.u32(LOCALE_CHANGED) != 0 || left == 0 || right == 0 {
-        return e.call(CRT_STRICMP, &args![left, right]).i32();
-    }
-    let (mut a, mut b) = (left, right);
-    loop {
-        let mut x = u32::from(e.mem.u8(a));
-        a = a.wrapping_add(1);
-        if x.wrapping_sub(0x41) <= 0x19 {
-            x += 0x20;
-        }
-        let mut y = u32::from(e.mem.u8(b));
-        b = b.wrapping_add(1);
-        if y.wrapping_sub(0x41) <= 0x19 {
-            y += 0x20;
-        }
-        if x == 0 || x != y {
-            return i32::from_ne_bytes(x.wrapping_sub(y).to_ne_bytes());
-        }
-    }
+    e.call(CRT_STRICMP, &args![left, right]).i32()
 }
 
 /// A form's editor id through its vtable slot 0x130: `TESTopic`'s (`00618660`) as a typed call,
@@ -200,6 +181,9 @@ mod tests {
         e.mem.set_u8(p + u32::try_from(text.len()).unwrap(), 0);
         p
     }
+
+    /// The CRT's "the locale was changed" word.
+    const LOCALE_CHANGED: u32 = 0x0126_fdf4;
 
     /// Maps the words the compare and its callees read: the empty string, the limit, the epsilon,
     /// the zero and the locale word (`locale` its value).
@@ -352,13 +336,11 @@ mod tests {
             .assert_same();
     }
 
-    /// With the locale unchanged and both strings there: the ASCII compare, done in the body (the
-    /// CRT's calls are the translation's only).
+    /// With the locale unchanged and both strings there: the CRT's ASCII compare.
     #[test]
     fn stricmp_as_translated() {
         Diff::new(entry!(0x0040_4dc0, stricmp(u32, u32) -> i32))
             .family(&TOPIC_ORDER)
-            .ignore_calls(&[CRT_STRICMP])
             .inputs(&[Input::Of(NAME_INDEXES), Input::Of(NAME_INDEXES)])
             .setup(|e, case| {
                 globals(e, 0);
@@ -399,6 +381,27 @@ mod tests {
             .assert_same();
     }
 
+    /// A replaced `_stricmp` is reached with both strings there and the locale unchanged.
+    #[test]
+    fn a_replaced_stricmp_is_reached() {
+        for typed in [false, true] {
+            let mut e = Engine::new_untyped_for_test();
+            if typed {
+                e.typed_apply_for_test(&[&TOPIC_ORDER, &leaf::LEAVES, &shared::SHARED], "");
+            }
+            globals(&mut e, 0);
+            let left = c_string(&mut e, b"Topic");
+            let right = c_string(&mut e, b"topic");
+            assert_eq!(e.call(0x0040_4dc0, &args![left, right]).i32(), 0);
+            e.register(CRT_STRICMP, |e, a| engine_core::abi::Ret {
+                eax: u32::from(e.mem.u8(a[0])) + 0x100 * u32::from(e.mem.u8(a[1])),
+                ..Default::default()
+            });
+            let answer = e.call(0x0040_4dc0, &args![left, right]).u32();
+            assert_eq!(answer, 0x7454, "typed: {typed}");
+        }
+    }
+
     /// By name: every pair of the names (and a topic without one), the priorities equal, so with
     /// the flag too the names decide.
     #[test]
@@ -406,7 +409,6 @@ mod tests {
         Diff::new(entry!(0x0061_a450, compare(u32, u32, u8) -> bool))
             .family(&TOPIC_ORDER)
             .family(&leaf::LEAVES)
-            .ignore_calls(&[CRT_STRICMP])
             // Every combination: 13 x 13 names x 3 flags.
             .max_cases(1024)
             .inputs(&[
@@ -443,7 +445,6 @@ mod tests {
         Diff::new(entry!(0x0061_a450, compare(u32, u32, u8) -> bool))
             .family(&TOPIC_ORDER)
             .family(&leaf::LEAVES)
-            .ignore_calls(&[CRT_STRICMP])
             // Every combination: 4 x 4 names x 7 priority pairs x 3 flags.
             .max_cases(1024)
             .inputs(&[
@@ -471,7 +472,6 @@ mod tests {
         Diff::new(entry!(0x0061_a450, compare(u32, u32, u8) -> bool))
             .family(&TOPIC_ORDER)
             .family(&leaf::LEAVES)
-            .ignore_calls(&[CRT_STRICMP])
             .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1])])
             .setup(|e, case| {
                 globals(e, 0);

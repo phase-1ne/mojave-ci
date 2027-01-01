@@ -19,6 +19,7 @@
 
 use super::lists;
 use super::FAMILY;
+use crate::setting;
 use crate::{lights, scene, scene_node};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -90,12 +91,6 @@ fn restart_fade(e: &mut Engine, light: u32, restart: u8) {
     );
 }
 
-/// The value of a byte setting (`00408d60` on a setting that is never null).
-#[inline(always)]
-fn setting_byte(e: &Engine, setting: u32) -> u8 {
-    e.mem.u8(setting.wrapping_add(4))
-}
-
 /// Flag 1 of a node's `m_uFlags` (`00456610`).
 #[inline(always)]
 fn flag(e: &Engine, node: u32) -> bool {
@@ -125,14 +120,14 @@ fn set_stage(e: &mut Engine, thread: u32, stage: u32) {
 }
 
 /// The shadow-caster limit: the interior setting when the world's +0x34 is set, else the exterior one.
-fn caster_limit(e: &Engine) -> u32 {
+fn caster_limit(e: &mut Engine) -> u32 {
     let world = e.mem.u32(WORLD);
     let setting = if e.mem.u32(world.wrapping_add(0x34)) != 0 {
         SETTING_LIMIT_INTERIOR
     } else {
         SETTING_LIMIT_EXTERIOR
     };
-    e.mem.u32(setting.wrapping_add(4))
+    setting::integer(e, setting)
 }
 
 /// The texture manager's shadow-map count call with the renderer and `count`.
@@ -348,7 +343,7 @@ fn casters_and_lights(e: &mut Engine, scene: u32, limit: i32) {
     let mut saved_flag = 0u8;
     if saved != 0 {
         saved_flag = u8::from(flag(e, saved));
-        if setting_byte(e, SETTING_KEEP_SAVED) == 0 {
+        if setting::byte(e, SETTING_KEEP_SAVED) == 0 {
             set_flag(e, saved, 1);
         }
     }
@@ -479,7 +474,7 @@ fn shadow_light(e: &mut Engine, light: u32, target: u32, limit: i32, processed: 
                     0x00b5_d300,
                     lights::update::update_light(e, Ptr::new(scene), shadow_light)
                 );
-                if setting_byte(e, SETTING_ADD_OBJECTS) != 0 {
+                if setting::byte(e, SETTING_ADD_OBJECTS) != 0 {
                     let source = e.mem.u32(source_at);
                     typed_call!(
                         crate::lights::FAMILY,

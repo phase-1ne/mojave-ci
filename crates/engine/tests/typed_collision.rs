@@ -300,14 +300,8 @@ trait Common {
     fn by(self, run: fn(Diff) -> Diff) -> Diff;
 }
 
-/// The quaternion's comparisons run twice, split by thread (ADR-0014): under the other threads' control
-/// word bit for bit (NaN payloads aside: the family copies floats plain where the exe moved them
-/// through the x87), and under the main thread's within one ulp (plain `f32` rounds each step to 24
-/// bits as the exe's code does there; the x87's wider exponent can part in the last bit). Two
-/// main-thread differences outside float range are accepted by ADR-0014's tolerance and left
-/// untested: a trace sum that overflows (`f32` gives infinity where the x87's 15-bit exponent stays
-/// finite until the store, e.g. the diagonal (2^127, 2^127, -2^127)), and a denormal result (one
-/// rounding in `f32` against the x87's two, at 24 bits and again at the store).
+/// Compare the quaternion under both control words. On the main thread the x87 rounds
+/// each step to 24 bits and keeps the wider exponent until the float store.
 const BY_THREAD: [fn(Diff) -> Diff; 2] = [other_threads, main_thread];
 
 /// [`BY_THREAD`]'s run under the other threads' control word.
@@ -317,7 +311,7 @@ fn other_threads(d: Diff) -> Diff {
 
 /// [`BY_THREAD`]'s run under the main thread's control word.
 fn main_thread(d: Diff) -> Diff {
-    d.control_words(&[MAIN_THREAD]).float_ulps(1)
+    d.control_words(&[MAIN_THREAD])
 }
 
 /// The fixed rounding check runs under both control words bit for bit, without the float sweep: its
@@ -350,7 +344,7 @@ impl Common for Diff {
             .ignore_calls(&[0x00ec_6040])
             // What the dispatch family's translations call plainly (its PLAIN list): the Havok position's
             // helper and the body vector's part.
-            .translation_calls_plainly(&[0x0040_19d0, 0x004a_3e90, 0x0056_0e50])
+            .translation_calls_plainly(&[0x004a_3e90, 0x0056_0e50])
             .max_calls(MAX_CALLS)
             .float_sweep(FLOAT_SWEEP)
             // The family copies plain the floats the exe only moves through the x87 (the body's
@@ -419,6 +413,22 @@ fn collision_quaternion_from_rotation() {
         .run()
         .assert_same();
     }
+}
+
+#[test]
+fn collision_quaternion_rounds_tiny_components_before_storing_them() {
+    let mut e = Engine::new();
+    stand_ins(&mut e, 0);
+    let t = 0x0080_0002;
+    let m = block(&mut e, 0x24, &[0, MINUS_ONE, t, ONE, 0, 0, 0, t, ONE]);
+    let q = e.mem.alloc(0x10);
+    let saved = engine_core::x87::control_word();
+    engine_core::x87::set_control_word(MAIN_THREAD);
+    body::quaternion_from_rotation(&mut e, Ptr::new(q), Ptr::new(m));
+    engine_core::x87::set_control_word(saved);
+    // In units of 2^-149, t times 0x3eb504f3 rounds to 2965821.5, then to even.
+    assert_eq!(e.mem.u32(q + 4), 0x002d_413e);
+    assert_eq!(e.mem.u32(q + 8), 0x002d_413e);
 }
 
 #[test]

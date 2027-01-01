@@ -2299,6 +2299,20 @@ fn collider_resolve_finds_the_hit_from_outside_and_inside() {
 }
 
 #[test]
+fn collider_bounce_rounds_down_at_the_final_product() {
+    let mut e = Engine::new_untyped_for_test();
+    let (this, data, info) = collider_setup(&mut e, [0; 3], [0x3f80_0001, 0, 0]);
+    e.mem.set_f32(this + 0x18, 1.0);
+    e.mem.set_f32(this + 8, 1.5);
+    let saved = engine_core::x87::control_word();
+    engine_core::x87::set_control_word(0x047f);
+    collider::update(&mut e, Ptr::new(this), 0, Ptr::new(data), 0);
+    engine_core::x87::set_control_word(saved);
+    // The Y normal leaves X unchanged. (1 + 2^-23) * 1.5 is 1.5 ulps above 1.5, rounded down.
+    assert_eq!(e.mem.u32(info), 0x3fc0_0001);
+}
+
+#[test]
 fn collider_update_reflects_and_bounces_the_velocity() {
     // The velocity words; the collision point x; the scaled radius; the bounce.
     Diff::new(entry!(

@@ -54,19 +54,19 @@ pub fn fn_00a7b2e0(e: &mut Engine, this: Ptr) -> Ptr {
     this
 }
 
-fn destruct_body(e: &mut Engine, this: Ptr) {
+fn destruct_body(e: &mut Engine, this: Ptr) -> u32 {
     e.mem.set_u32(this.addr(), EXTRA_DATA_VTABLE);
     let name = e.mem.u32(this.addr() + 8);
     release_fixed_string(e, name);
-    e.call(OBJECT_DESTRUCTOR, &args![this]);
+    e.call(OBJECT_DESTRUCTOR, &args![this]).u32()
 }
 
 // Translated from 00a7b300 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map; the `NiExtraData` destructor body (`thiscall`): sets the
 /// vtable `0109da1c`, releases the name (`InterlockedDecrement` at `handle - 8` unless it
 /// is the empty string's) and ends in the `NiObject` destructor (`00a5d3d0`).
-pub fn fn_00a7b300(e: &mut Engine, this: Ptr) {
-    destruct_body(e, this);
+pub fn fn_00a7b300(e: &mut Engine, this: Ptr) -> u32 {
+    destruct_body(e, this)
 }
 
 // Translated from 00a7b330 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -295,7 +295,7 @@ pub fn ni_extra_data_get_viewer_strings(e: &mut Engine, this: Ptr, strings: Ptr)
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
         entry!(0x00a7_b2e0, fn_00a7b2e0(Ptr) -> Ptr),
-        entry!(0x00a7_b300, fn_00a7b300(Ptr)),
+        entry!(0x00a7_b300, fn_00a7b300(Ptr) -> u32),
         entry!(0x00a7_b330, fn_00a7b330(Ptr, Ptr, u32)),
         entry!(0x00a7_b3b0, ni_extra_data_link_object(Ptr, Ptr)),
         entry!(0x00a7_b440, fn_00a7b440(Ptr, Ptr) -> Ptr),

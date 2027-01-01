@@ -70,19 +70,24 @@ pub fn purecall(e: &mut Engine) {
     typed_call!(FAMILY, 0x00ec_f335, super::misc3::abort(e));
 }
 
-/// A copy of the text at `text` in a new `malloc` block of its length plus one (`strlen`,
-/// `malloc`, `strcpy_s`), or 0 when the allocation fails.
-fn copy_text(e: &mut Engine, text: u32) -> u32 {
+/// Publish the buffer before copying. Allocation can change the referenced text.
+fn copy_text(e: &mut Engine, this: u32, text_ref: u32) {
+    let text = e.mem.u32(text_ref);
+    if text == 0 {
+        e.mem.set_u32(this.wrapping_add(4), 0);
+        return;
+    }
     let size = typed_call!(FAMILY, 0x00ec_6130, string::strlen(e, text)).wrapping_add(1);
     let copy = e.call(MALLOC, &args![size]).u32();
+    e.mem.set_u32(this.wrapping_add(4), copy);
     if copy != 0 {
+        let source = e.mem.u32(text_ref);
         let _: i32 = typed_call!(
             FAMILY,
             0x00ec_65a6,
-            super::string_b::strcpy_s(e, Ptr::new(copy), size, Ptr::new(text))
+            super::string_b::strcpy_s(e, Ptr::new(copy), size, Ptr::new(source))
         );
     }
-    copy
 }
 
 // Typed from 00ec78f1
@@ -91,9 +96,7 @@ fn copy_text(e: &mut Engine, text: u32) -> u32 {
 /// a failed allocation) and 1 ("owns its text") at +8. Answers `this`.
 pub fn exception_from_text(e: &mut Engine, this: u32, text_ref: u32) -> u32 {
     e.mem.set_u32(this, EXCEPTION_VTABLE);
-    let text = e.mem.u32(text_ref);
-    let copy = if text != 0 { copy_text(e, text) } else { 0 };
-    e.mem.set_u32(this.wrapping_add(4), copy);
+    copy_text(e, this, text_ref);
     e.mem.set_u32(this.wrapping_add(8), 1);
     this
 }
@@ -106,15 +109,12 @@ pub fn exception_copy(e: &mut Engine, this: u32, other: u32) -> u32 {
     e.mem.set_u32(this, EXCEPTION_VTABLE);
     let owns = e.mem.u32(other.wrapping_add(8));
     e.mem.set_u32(this.wrapping_add(8), owns);
-    let text = e.mem.u32(other.wrapping_add(4));
-    let kept = if owns == 0 {
-        text
-    } else if text != 0 {
-        copy_text(e, text)
+    let text_ref = other.wrapping_add(4);
+    if owns == 0 {
+        e.mem.set_u32(this.wrapping_add(4), e.mem.u32(text_ref));
     } else {
-        0
-    };
-    e.mem.set_u32(this.wrapping_add(4), kept);
+        copy_text(e, this, text_ref);
+    }
     this
 }
 

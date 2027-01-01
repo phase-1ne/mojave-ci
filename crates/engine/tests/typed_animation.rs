@@ -1059,7 +1059,6 @@ trait KeyGetter {
 impl KeyGetter for Diff {
     fn key_getter(self, word: u16) -> Diff {
         self.fresh()
-            .ignore_calls(&[0x0055_9450])
             .control_words(&[word])
             .inputs(&[Input::Of(&[1, 0])])
             .setup(|e, case| {
@@ -1993,6 +1992,36 @@ fn animation_highest_weighted_index() {
         .run()
         .assert_same();
     });
+}
+
+#[test]
+fn scaled_times_keep_the_x87_exponent_until_the_weighted_time_store() {
+    let mut e = Engine::new();
+    controller_world(&mut e);
+    let time = f32::from_bits(0x3f00_0003);
+    let frequency = 0x0080_0002;
+    // In units of 2^-149, FMUL rounds 4194306.500000358 to 4194306.5, FSTP to even.
+    const EXPECTED: u32 = 0x0040_0002;
+    e.register(FMOD, |_, a| {
+        let dividend = f64::from(f32::from_bits(EXPECTED));
+        assert_eq!(a, &args![dividend, 1.0f64][..]);
+        ret_f(dividend)
+    });
+    let seq = e.mem.alloc(0x40);
+    words(&mut e, seq + 0x24, &[0, frequency, 0, ONE, 0, 0]);
+    let controller = e.mem.alloc(0x30);
+    words(&mut e, controller + 0xc, &[frequency, 0, 0, ONE, 0, 0, 0]);
+    let saved = engine_core::x87::control_word();
+    engine_core::x87::set_control_word(MAIN_THREAD);
+    let result = sequence::compute_scaled_time(&mut e, Ptr::new(seq), time, true);
+    let other = controllers::compute_scaled_time(&mut e, Ptr::new(controller), time);
+    engine_core::x87::set_control_word(saved);
+    assert_eq!(e.mem.u32(seq + 0x34), time.to_bits());
+    assert_eq!(e.mem.u32(seq + 0x38), EXPECTED);
+    assert_eq!(e.mem.u32(seq + 0x3c), EXPECTED);
+    assert_eq!(result.to_bits(), EXPECTED);
+    assert_eq!(e.mem.u32(controller + 0x24), EXPECTED);
+    assert_eq!(other.to_bits(), EXPECTED);
 }
 
 #[test]

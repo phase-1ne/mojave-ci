@@ -3823,7 +3823,7 @@ pub fn fn_004c1520(
 /// The low word of the 64-bit integer the game's `FISTP` (truncating mode)
 /// stores for `value`.
 fn truncate_to_low_word(value: f64) -> u32 {
-    (value.trunc() as i64) as u32
+    engine_core::x87::fistp_chop64(value) as u32
 }
 
 /// `005b5e40(format, name, id, owner name, owner id)`: the log line of the
@@ -6279,7 +6279,7 @@ pub fn fn_004c7400(
         if use_worn != 0 {
             let worn = e.call(0x004c8c10, &args![this, 5, 0]).u32();
             if worn != 0 {
-                let list = e.mem.u32(worn);
+                let list = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, worn));
                 let first = e.mem.u32(list);
                 if e.call(EXTRA_GET_CAN_NOT_WEAR, &args![first]).bool() {
                     return worn;
@@ -6656,7 +6656,7 @@ pub fn fn_004c8220(
         if use_worn != 0 {
             let worn = e.call(0x004c8c10, &args![this, slot, 0]).u32();
             if worn != 0 {
-                let list = e.mem.u32(worn);
+                let list = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, worn));
                 let first = e.mem.u32(list);
                 if e.call(EXTRA_GET_CAN_NOT_WEAR, &args![first]).bool() {
                     return worn;
@@ -6898,11 +6898,17 @@ pub fn fn_004c8fd0(e: &mut Engine, this: Ptr<InventoryChanges>, include_all: u8)
         let mut advance = true;
         let mut listed_here = true;
         if entry != 0 {
-            let list = e.mem.u32(entry);
-            let leveled_head = list != 0 && {
-                let first = list_item(e, list);
-                first != 0 && e.call(EXTRA_HAS_LEVELED_ITEM, &args![first]).bool()
-            };
+            let leveled_head = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, entry))
+                != 0
+                && {
+                    let list = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, entry));
+                    list_item(e, list) != 0
+                }
+                && {
+                    let list = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, entry));
+                    let first = list_item(e, list);
+                    e.call(EXTRA_HAS_LEVELED_ITEM, &args![first]).bool()
+                };
             if leveled_head {
                 listed_here = true;
             } else {
@@ -6953,11 +6959,19 @@ pub fn fn_004c8fd0(e: &mut Engine, this: Ptr<InventoryChanges>, include_all: u8)
                 count += 1;
             }
             if entry_number(e, entry) < 0 {
-                let list = e.mem.u32(entry);
-                let leveled = list != 0 && {
-                    let first = list_item(e, list);
-                    first != 0 && e.call(EXTRA_HAS_LEVELED_ITEM, &args![first]).bool()
-                };
+                let leveled = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, entry))
+                    != 0
+                    && {
+                        let list =
+                            typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, entry));
+                        list_item(e, list) != 0
+                    }
+                    && {
+                        let list =
+                            typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, entry));
+                        let first = list_item(e, list);
+                        e.call(EXTRA_HAS_LEVELED_ITEM, &args![first]).bool()
+                    };
                 if !leveled {
                     let changes = e.get(this, InventoryChanges::pListofChanges).addr();
                     list_call_with_item(e, LIST_REMOVE, changes, entry);
@@ -15479,6 +15493,27 @@ mod tests {
         e.mem.set_f32(reference + 0x40 + X_HEALTH, -1.0);
         e.mem.set_f32(reference + 0x40 + X_FLOAT, -1.0);
         reference
+    }
+
+    #[test]
+    fn overflowing_weapon_bonus_gives_the_reference_zero_health() {
+        let mut e = tx();
+        let owner = object(&mut e);
+        let this = inventory(&mut e, &[], owner);
+        let weapon = form(&mut e, 0x28, 0, 100);
+        casts(&mut e, weapon, 0, weapon);
+        e.mem.set_u8(weapon + WEAPON_TYPE, 3);
+        e.register(WEAPON_TYPE_GETTER, |e, a| {
+            returns(u32::from(e.mem.u8(a[0] + WEAPON_TYPE)))
+        });
+        set(&mut e, weapon, WEAPON_MOD_ACTION, MOD_EFFECT_HEALTH);
+        set(&mut e, weapon, WEAPON_MOD_ACTION_VALUE, 0x5f80_0000);
+        let reference = world_reference(&mut e, weapon, 0x15);
+        set(&mut e, reference + 0x40, X_HAS_MODS, 1);
+        e.call(0x004c1c90, &args![this, reference, 1i32, 0u32, 0u32]);
+        // At 004c1e56, 100 + 2^64 overflows FISTP qword. Its indefinite has low dword 0.
+        assert_eq!(calls(&e, UNSIGNED_MINIMUM), vec![vec![0, u32::MAX]]);
+        assert_eq!(calls(&e, REFR_SET_HEALTH), vec![vec![reference, 0]]);
     }
 
     #[test]

@@ -57,7 +57,6 @@ impl BvDiffExt for Diff {
             .family(&draw_f::DRAW_F)
             .family(&shader::SHADER)
             .ignore_calls(&[0x00ed_2808, 0x00ed_27c5, 0x00ec_605d])
-            .translation_calls_plainly(&[0x0040_19d0])
     }
 
     fn both_threads(self) -> Self {

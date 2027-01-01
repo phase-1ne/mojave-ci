@@ -1429,12 +1429,18 @@ fn update_follow_target(e: &mut Engine, f: &MoveFrame) -> bool {
     retarget
 }
 
-/// A setting's `float` multiplied by itself (the code reads the setting
-/// twice and multiplies the two reads in extended precision, then stores
-/// a `float`).
+/// The two `float`s of a product of one setting with itself: the code asks for the
+/// setting twice and reads both values after the second answer.
+fn setting_twice(e: &mut Engine, setting: u32) -> (f32, f32) {
+    let first = e.call(SETTING_VALUE, &args![setting]).u32();
+    let second = e.call(SETTING_VALUE, &args![setting]).u32();
+    (e.mem.f32(first), e.mem.f32(second))
+}
+
+/// A setting's `float` multiplied by itself in extended precision, then stored as
+/// a `float`.
 fn squared_setting(e: &mut Engine, setting: u32) -> f32 {
-    let first = setting_float(e, setting);
-    let second = setting_float(e, setting);
+    let (first, second) = setting_twice(e, setting);
     (first as f64 * second as f64) as f32
 }
 
@@ -1572,8 +1578,7 @@ fn update_arrival(e: &mut Engine, f: &MoveFrame) {
         let distance = e
             .call(DISTANCE_SQUARED, &args![place, t + DESTINATION])
             .f64();
-        let first = setting_float(e, SETTING_011CF2A0);
-        let second = setting_float(e, SETTING_011CF2A0);
+        let (first, second) = setting_twice(e, SETTING_011CF2A0);
         // FCOMP of the product against the distance: inside when the flags
         // show neither "below" nor "equal" (nor NaN).
         if ((x87_step(first as f64) * second as f64).value()) > distance {

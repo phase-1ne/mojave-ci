@@ -288,6 +288,35 @@ mod tests {
     }
 
     #[test]
+    fn list_agent_inherits_the_previous_registration_padding() {
+        let mut e = Engine::new();
+        e.map(0x0100_0000, 0x0030_0000);
+        for address in CALLEES {
+            if !matches!(address, SET_FLAG | REGISTER_00D44310 | REGISTER_00D36C60) {
+                e.register_double(address, |_, _| Ret::default());
+            }
+        }
+        let dispatcher = e.mem.alloc(0x2000);
+        e.register(0x00d9_23b0, |_, _| Ret::default());
+        e.call(0x00cf_b080, &args![dispatcher]);
+        let first = e.mem.u32(dispatcher + 0x190);
+        e.call(0x00cb_fd20, &args![dispatcher]);
+        // 00d44365 leaves 0x00d43dc0 where the two list records overwrite just the flag bytes.
+        let flags = dispatcher + 0x9b0 + (first + 2) * 0x14;
+        assert_eq!(e.mem.u32(flags), 0x00d4_0101);
+        assert_eq!(e.mem.u32(flags + 0x14), 0x00d4_0100);
+
+        // A replacement for the preceding registration can leave different bytes there.
+        e.register_double(REGISTER_00D44310, |e, _| {
+            e.with_stack(0x14, |e, record| e.mem.set_u16(record.addr() + 6, 0x1234));
+            Ret::default()
+        });
+        e.call(0x00cb_fd20, &args![dispatcher]);
+        assert_eq!(e.mem.u32(flags + 2 * 0x14), 0x1234_0101);
+        assert_eq!(e.mem.u32(flags + 3 * 0x14), 0x1234_0100);
+    }
+
+    #[test]
     fn register_all_agents_runs_the_three_groups_in_order() {
         let mut e = engine();
         e.call(0x00cb_fd20, &args![0x1234u32]);

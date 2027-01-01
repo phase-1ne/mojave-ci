@@ -497,7 +497,7 @@ pub fn is_a_float(e: &mut Engine, text: Ptr) -> bool {
 /// `y < 0`; a quarter or three quarters of a turn when `y == 0`), through
 /// [`clamp_angle`] into `[0, 2 pi)`.
 pub fn get_z_angle_from_vector(e: &mut Engine, vector: Ptr<NiPoint3>) -> f32 {
-    let angle = e.call(0x004b_1550, &engine_core::args![vector]).f32();
+    let angle = get_unclamped_z_angle_from_vector(e, vector);
     e.call(0x004b_1480, &engine_core::args![angle]).f32()
 }
 
@@ -556,7 +556,7 @@ pub fn get_unclamped_z_angle_from_vector(e: &mut Engine, vector: Ptr<NiPoint3>) 
         };
         return e.global(turn);
     }
-    let ratio = (x as f64 / y as f64) as f32;
+    let ratio = (x87_step(x87_load32(x.to_bits())) / x87_m32(y.to_bits())).single();
     let mut angle = e.inline_helper().call(0x004b_1460, &args![ratio]).f32();
     if y < 0.0 {
         let half_turn: f64 = e.global(HALF_TURN);
@@ -4340,6 +4340,43 @@ mod tests {
         // No arc tangent was needed.
         let log = take_log(&mut e);
         assert!(calls_to(&log, CRT_ARC_TANGENT).is_empty());
+    }
+
+    #[test]
+    fn clamped_heading_skips_the_unclamped_entry_point() {
+        let mut e = engine();
+        e.register(0x004b_1550, |_, _| ret_f(0.0));
+        let v = vector(&mut e, 128.0, 0.0);
+        e.call_log = Some(vec![]);
+        let angle = e.call(0x004b_13c0, &args![v]).f32();
+        // 004b1431 loads the quarter turn at 0101ff38 directly for the clamp at 004b144c.
+        assert_eq!(angle.to_bits(), 0x3fc9_0fdb);
+        let log = take_log(&mut e);
+        assert!(calls_to(&log, 0x004b_1550).is_empty());
+        assert_eq!(calls_to(&log, 0x004b_1480), vec![vec![0x3fc9_0fdb]]);
+    }
+
+    #[test]
+    fn z_angle_rounds_the_ratio_before_storing_it_as_a_float() {
+        let mut e = engine();
+        math_doubles(&mut e);
+        let v = vector(
+            &mut e,
+            f32::from_bits(0x0380_0000),
+            f32::from_bits(0x4300_0003),
+        );
+        // In units of 2^-149, FDIV at 24 bits gives 4194302.5 (FSTP ties down), at 53 just above.
+        for (word, expected) in [(0x007f, 0x003f_fffe), (0x027f, 0x003f_ffff)] {
+            for address in [0x004b_1550, 0x004b_13c0] {
+                e.call_log = Some(vec![]);
+                crate::x87::set_control_word(word);
+                let angle = e.call(address, &args![v]).f32();
+                crate::x87::set_control_word(crate::x87::DEFAULT_CONTROL_WORD);
+                let log = take_log(&mut e);
+                assert_eq!(calls_to(&log, 0x004b_1460), vec![vec![expected]]);
+                assert_eq!(angle.to_bits(), expected);
+            }
+        }
     }
 
     #[test]

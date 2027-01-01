@@ -3427,6 +3427,25 @@ mod hkpvehicledefaultaerodynamics_scene {
     pub(crate) type Log = crate::Observations<(u32, Vec<u32>)>;
 
     #[test]
+    fn lift_and_drag_keep_the_positive_nan_on_a_tie() {
+        let mut e = Engine::new_untyped_for_test();
+        let at = aerodynamics(&mut e);
+        let this = Ptr::new(at);
+        // Equal significands give the positive NaN at 00e44361 and 00e442e9 in either order.
+        let x = f32::from_bits(0xffc0_0000);
+        let drag = hkpvehicledefaultaerodynamics_scene::calc_aerodynamic_drag(&mut e, this, x);
+        assert_eq!(drag.to_bits(), 0x7fc0_0000);
+        e.mem.set_u32(at + 0xc, 0x8000_0000);
+        for (density, lift) in [(0xffff_ffff, 0x7fff_ffff), (0x7fff_ffff, 0xffff_ffff)] {
+            e.mem.set_u32(at + 8, density);
+            e.mem.set_u32(at + 0x14, lift);
+            let result =
+                hkpvehicledefaultaerodynamics_scene::calc_aerodynamic_lift(&mut e, this, 1.5);
+            assert_eq!(result.to_bits(), 0x7fff_ffff);
+        }
+    }
+
+    #[test]
     fn calc_aerodynamic_lift() {
         Diff::new(entry!(
             0x00e4_42e0,

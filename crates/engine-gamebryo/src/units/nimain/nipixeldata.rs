@@ -231,7 +231,7 @@ fn release_palette(e: &mut Engine, palette: u32) {
 /// palette released and cleared, the buffers freed (`00a8f060`), then the palette pointer
 /// released again if anything put one back (without clearing it, as the inlined `NiPointer`
 /// destructor does), and the `NiObject` destructor (a tail jump).
-pub fn fn_00a7c390(e: &mut Engine, this: Ptr<NiPixelData>) {
+pub fn fn_00a7c390(e: &mut Engine, this: Ptr<NiPixelData>) -> u32 {
     e.mem.set_u32(this.addr(), NI_PIXEL_DATA_VTABLE);
     let palette = e.get(this, NiPixelData::m_spPalette);
     if palette != 0 {
@@ -243,7 +243,7 @@ pub fn fn_00a7c390(e: &mut Engine, this: Ptr<NiPixelData>) {
     if palette != 0 {
         release_palette(e, palette);
     }
-    e.call(NI_OBJECT_DESTRUCTOR, &args![this]);
+    e.call(NI_OBJECT_DESTRUCTOR, &args![this]).u32()
 }
 
 /// `00a89af0` (`thiscall`, the stream; unnamed in the engine map, a 3-byte body that both
@@ -781,7 +781,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
                 u32,
             ) -> Ptr<NiPixelData>
         ),
-        entry!(0x00a7c390, fn_00a7c390(Ptr<NiPixelData>)),
+        entry!(0x00a7c390, fn_00a7c390(Ptr<NiPixelData>) -> u32),
         entry!(0x00a7c020, ni_pixel_data_get_rtti() -> Ptr),
         entry!(0x00a7c450, ni_pixel_data_scalar_deleting_destructor(Ptr, u32) -> Ptr),
     ]

@@ -51,8 +51,8 @@ fn sum_xyz(a: Vec4) -> f32 {
 // Translated from 00e593f0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `hkVehicleFrictionDescriptionInitValues` (Xbox PDB name; cdecl `(description, params)`). Both
 /// are arrays of floats; the vectors of the description (four floats each) are at the offsets
-/// named below and every `float` store rounds, the arithmetic in between being double
-/// precision. With `d[n]` the description's float number `n` and `p[n]` the output's:
+/// named below. Products round at x87 precision before the float store.
+/// With `d[n]` the description's float number `n` and `p[n]` the output's:
 /// - `p[1] = d[0x24]`, `p[0x17] = d[0x27]`, `p[0x30] = d[0x28]` (copies through the x87);
 ///   `p[0x18] = 1 / d[0x27]`, `p[0x31] = 1 / d[0x28]`, `p[0x14] = d[0x25] * p[0x18]`,
 ///   `p[0x2d] = d[0x26] * p[0x31]`, `p[0x15] = 1 / p[0x14]`, `p[0x2e] = 1 / p[0x2d]`;
@@ -77,10 +77,14 @@ pub fn hk_vehicle_friction_description_init_values(e: &mut Engine, description: 
     }
     e.mem.set_f32(p + 0x60, (1.0 / load(e, d + 0x9c)) as f32);
     e.mem.set_f32(p + 0xc4, (1.0 / load(e, d + 0xa0)) as f32);
-    e.mem
-        .set_f32(p + 0x50, (load(e, d + 0x94) * load(e, p + 0x60)) as f32);
-    e.mem
-        .set_f32(p + 0xb4, (load(e, d + 0x98) * load(e, p + 0xc4)) as f32);
+    e.mem.set_f32(
+        p + 0x50,
+        (x87_step(load(e, d + 0x94)) * load(e, p + 0x60)).single(),
+    );
+    e.mem.set_f32(
+        p + 0xb4,
+        (x87_step(load(e, d + 0x98)) * load(e, p + 0xc4)).single(),
+    );
     e.mem.set_f32(p + 0x54, (1.0 / load(e, p + 0x50)) as f32);
     e.mem.set_f32(p + 0xb8, (1.0 / load(e, p + 0xb4)) as f32);
 
@@ -94,13 +98,17 @@ pub fn hk_vehicle_friction_description_init_values(e: &mut Engine, description: 
     let inverse = (1.0 / f64::from(difference)) as f32;
     let damping = load(e, d + 0xa4);
     e.mem.set_f32(p + 0x64, (1.0 - damping) as f32);
-    let first_ratio = x87_quiet((-f64::from(b) * f64::from(inverse)) as f32).abs();
-    e.mem
-        .set_f32(p + 0x68, (f64::from(first_ratio) * damping) as f32);
+    let first_ratio = x87_quiet((x87_step(-f64::from(b)) * f64::from(inverse)).single()).abs();
+    e.mem.set_f32(
+        p + 0x68,
+        (x87_step(f64::from(first_ratio)) * damping).single(),
+    );
     e.mem.set_f32(p + 0xc8, (1.0 - damping) as f32);
-    let second_ratio = x87_quiet((f64::from(a) * f64::from(inverse)) as f32).abs();
-    e.mem
-        .set_f32(p + 0xcc, (f64::from(second_ratio) * damping) as f32);
+    let second_ratio = x87_quiet((x87_step(f64::from(a)) * f64::from(inverse)).single()).abs();
+    e.mem.set_f32(
+        p + 0xcc,
+        (x87_step(f64::from(second_ratio)) * damping).single(),
+    );
 
     let cross_a = read_vec4(e, d + 0x30);
     let weight_axis = read_vec4(e, d + 0x50);
@@ -131,7 +139,7 @@ pub fn hk_vehicle_friction_description_init_values(e: &mut Engine, description: 
 
     for (j, total) in totals.iter().enumerate() {
         let base = p + 0x64 * j as u32;
-        let u = (f64::from(*total) * load(e, base + 0x50)) as f32;
+        let u = (x87_step(f64::from(*total)) * load(e, base + 0x50)).single();
         e.mem.set_f32(base + 0x58, u);
         let v = (x87_step(f64::from(u)) * SIXTEENTH).single();
         e.mem.set_f32(base + 0x4c, v);
@@ -145,7 +153,7 @@ pub fn hk_vehicle_friction_description_init_values(e: &mut Engine, description: 
             let z = (1.0 - f64::from(v_k)) as f32;
             let q = e.call(POW, &args![f64::from(z), f64::from(y)]).f64() as f32;
             e.mem.set_f32(base + 8 + 4 * k, (1.0 - f64::from(q)) as f32);
-            v_k = (f64::from(x) * f64::from(v_k)) as f32;
+            v_k = (x87_step(f64::from(x)) * f64::from(v_k)).single();
         }
         e.mem.set_f32(base + 0x44, 1.0);
     }

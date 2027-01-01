@@ -69,8 +69,8 @@
 //! [`move_down`], [`chunk`]) where the exe moves bytes, dwords or 16-byte blocks: the memory they
 //! leave is the same, because a run moved from the bottom up (or from the top down) gives what any
 //! width of moves in that direction gives as long as the destination does not overlap the source
-//! from above (from below). Where it does, the exe's own steps are kept. Scans read at most to the
-//! end of the page of a byte the exe reads, so they never touch a page the exe doesn't.
+//! from above (from below). Copies keep the exe's access widths at page boundaries so a fault
+//! leaves the completed stores in place. Scans keep a word together when the exe reads it whole.
 
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn, Engine};
@@ -291,7 +291,19 @@ fn move_down_in<const N: usize>(e: &Engine, dst: u32, src: u32, count: u32) {
     let mut buf = [0u8; N];
     let mut left = count;
     while left > 0 {
-        let n = left.min(small(N));
+        // Descending bytes down to an aligned destination, then dwords, then low bytes.
+        // On an unmapped page the first access is at the high end of the run.
+        let d = dst.wrapping_add(left).wrapping_sub(1);
+        let s = src.wrapping_add(left).wrapping_sub(1);
+        let n = if left < 4 || d & 3 != 3 {
+            1
+        } else if !e.mem.is_mapped(s) || !e.mem.is_mapped(d) {
+            4
+        } else {
+            // Reflect the last byte to count down to the start of each page.
+            let room = page_room(!d).min(page_room(!s));
+            (left.min(small(N)).min(room) & !3).max(4)
+        };
         left -= n;
         let run = &mut buf[..n as usize];
         e.mem.read(src.wrapping_add(left), run);

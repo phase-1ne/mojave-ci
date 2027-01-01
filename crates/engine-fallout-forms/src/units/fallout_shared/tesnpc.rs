@@ -2638,7 +2638,7 @@ fn load_face_gen_coordinate(e: &mut Engine, this: Ptr<TESNPC>, file: Ptr, row: u
                 e.call(ITERATOR_ELEMENT, &args![at, 0u32]).u32()
             });
             let value = e.mem.f32(data + index * 4);
-            e.mem.set_f32(element, value);
+            e.mem.set_f32(element, x87_quiet(value));
         }
     });
 }
@@ -4067,7 +4067,7 @@ fn load_face(e: &mut Engine, this: Ptr<TESNPC>, buffer: Ptr, changed: &mut u8) {
                                 .call(MATRIX_ITERATOR_AT, &args![matrix, iterator, x])
                                 .u32();
                             let element = e.call(ITERATOR_ELEMENT, &args![at, y]).u32();
-                            e.mem.set_f32(element, read);
+                            e.mem.set_f32(element, x87_quiet(read));
                             *changed |= 8;
                         }
                     }
@@ -4370,7 +4370,7 @@ pub fn fn_00609f60(e: &mut Engine, this: Ptr<TESNPC>, actor: Ptr) {
                                 .call(MATRIX_ITERATOR_AT, &args![matrix, iterator, x])
                                 .u32();
                             let element = e.call(ITERATOR_ELEMENT, &args![at, y]).u32();
-                            e.mem.set_f32(element, read);
+                            e.mem.set_f32(element, x87_quiet(read));
                             changed = true;
                         }
                     }
@@ -4462,7 +4462,7 @@ pub fn fn_00609f60(e: &mut Engine, this: Ptr<TESNPC>, actor: Ptr) {
     if e.get(this, TESNPC::fHairLength) != length || e.get(this, TESNPC::iHairColor) != color {
         changed = true;
     }
-    e.set(this, TESNPC::fHairLength, length);
+    e.set(this, TESNPC::fHairLength, x87_quiet(length));
     e.set(this, TESNPC::iHairColor, color);
     let current_bit = e
         .call(
@@ -11212,6 +11212,43 @@ mod tests {
         bytes.push_back(color.to_le_bytes().to_vec());
         bytes.push_back(vec![bit]);
         w.ids.borrow_mut().extend(ids);
+    }
+
+    #[test]
+    fn face_loads_quiet_signaling_nans_on_float_stores() {
+        let signaling = 0x7f80_0001;
+        // FLD/FSTP sets bit 22 and keeps the payload (0060a0d7, 0060a362, 00609642, 00602cd9).
+        let quiet = 0x7fc0_0001;
+        let mut w = old_load_world();
+        let race = w.e.mem.alloc(0x600);
+        w.e.mem.set_u32(w.npc.addr() + COMPONENT_RACE + 4, race);
+        queue_old_face(&w, [race, 0, 0], f32::from_bits(signaling), 0, 0);
+        w.bytes.borrow_mut()[0] = word_bytes(signaling);
+        let actor = object_with(&mut w.e, 0x0c44_0000, &[(0x1ac, 0), (0x1b0, 0)]);
+        started(&mut w.e);
+        w.e.call(0x0060_9f60, &args![w.npc, actor]);
+        assert_eq!(w.e.mem.u32(w.npc.addr() + 0x134), quiet);
+        assert_eq!(w.e.mem.u32(w.npc.addr() + 0x1bc), quiet);
+        assert_eq!(calls(&mut w.e, 0x005d_d560), vec![vec![w.npc.addr()]]);
+
+        // The newer save format reads hair length straight into the NPC at 00609731.
+        let mut w = save_load_world(0x800, 0xd);
+        let mut bytes = w.bytes.borrow_mut();
+        bytes.push_back(vec![0]);
+        bytes.push_back(word_bytes(signaling));
+        bytes.extend((0..7).map(|_| word_bytes(0)));
+        bytes.push_back(word_bytes(signaling));
+        bytes.push_back(word_bytes(0));
+        drop(bytes);
+        w.ids.borrow_mut().extend([0, 0]);
+        w.e.call(0x0060_9220, &args![w.npc, w.buffer]);
+        assert_eq!(w.e.mem.u32(w.npc.addr() + 0x134), quiet);
+        assert_eq!(w.e.mem.u32(w.npc.addr() + 0x1bc), signaling);
+
+        let (mut e, npc, file, _) = load_world(vec![chunk(b"FGGS", word_bytes(signaling))]);
+        matrix_storage(&mut e, 1, 1);
+        assert!(load(&mut e, npc, file));
+        assert_eq!(e.mem.u32(npc.addr() + 0x134), quiet);
     }
 
     #[test]

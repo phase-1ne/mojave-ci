@@ -18,17 +18,11 @@
 //! **Floats** (ADR-0014's float rule). The per-thread census (`t3/threads.tsv`) has this layer on the
 //! main thread, a few of its functions also on another game thread (about 1 call in 2,000 for the stage
 //! caches and the transform). So the family is [`Threads::Both`], and each function's maths follows
-//! where it runs, in the exe's order: the world matrix ([`accumulator::make_matrix`],
-//! [`accumulator::set_world_transform`]) and the range ([`state::set_range`]) in `f64` locals rounded
-//! where the exe stores a float ([`crate::anim_keys::wide`], [`crate::anim_keys::narrow`]), the exe's
-//! own arithmetic at the other thread's 53-bit precision; what only the main thread runs (the constant
-//! set-ups in [`geometry`] and [`lighting`], the alpha sort's [`batch::compare_by_depth`], the light
-//! direction, colour and alpha in [`accumulator`]) in plain `f32`, the exe's own rounding at the main
-//! thread's 24-bit precision while the values stay inside the float range (the x87 keeps a wider
-//! exponent), with a step that has a `double` operand done by [`mul_d`] and its kin. A float the exe copies
-//! through the x87 stack is copied as it is (a signalling NaN keeps its payload), but for the depth bias
-//! (`00b98320`), which the exe reloads through the x87 so that a signalling NaN comes out quiet
-//! (`x87_quiet_bits`, the one x87 helper left in the family).
+//! where it runs, in the exe's order. The world matrix ([`accumulator::make_matrix`]),
+//! model directions ([`accumulator::set_world_transform`]) and range ([`state::set_range`]) follow
+//! the thread's x87 control word. On main, the constant set-ups and alpha sort use plain `f32`
+//! where the values stay inside the float range. Steps with a `double` operand use [`mul_d`] and
+//! its kin. Loading a float through the x87 stack quiets a signalling NaN.
 
 use engine_core::abi::Unread;
 use engine_core::ptr::{Field, Ptr};
@@ -1607,7 +1601,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00be_1ff0, accumulator::set_blend_of(u32, u32)),
         entry!(
             0x00b7_1a40,
-            accumulator::make_matrix(u32, Ptr<_>, Ptr<_>, f32)
+            accumulator::make_matrix(u32, Ptr<_>, Ptr<_>, f32) -> u32
         ),
         entry!(
             0x00e6_fbb0,
@@ -1929,7 +1923,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             0x00a9_50f0,
             dx9_renderer::vertex_color_property_delete(Ptr, u32) -> Ptr
         ),
-        entry!(0x00b7_99a0, dx9_renderer::get_d3d_from_ni(u32, Ptr)),
+        entry!(0x00b7_99a0, dx9_renderer::get_d3d_from_ni(u32, Ptr) -> u32),
         entry!(0x00e6_9410, dx9_renderer::load_direct3d_library() -> bool),
         entry!(0x00e6_9460, dx9_renderer::create_direct3d9(u8) -> i32),
         entry!(
@@ -2413,6 +2407,60 @@ pub fn initialize(e: &mut engine_core::Engine) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use engine_core::abi::RetVal;
+    use engine_core::x87::{control_word, set_control_word};
+    use engine_core::Engine;
+
+    #[test]
+    fn world_matrix_and_model_directions_round_the_scaled_rotation() {
+        let mut e = Engine::new_untyped_for_test();
+        e.typed_apply_for_test(&[&SHADER], "");
+        e.map(0x011f_4000, 0x1000);
+        let transform = e.mem.alloc(0x34);
+        let renderer = e.mem.alloc(0x980);
+        let world = renderer + 0x940;
+        let state = e.mem.alloc(4);
+        let table = e.mem.alloc(0x34);
+        e.mem.set_u32(renderer + 0x8b8, state);
+        e.mem.set_u32(state, table);
+        e.mem.set_u32(table + 0x30, 0x0400_3000);
+        e.register(0x0400_3000, |_, _| Default::default());
+        e.mem.set_f32(renderer + 0x634, 1.0);
+        e.mem.set_u32(transform, 0x3f00_0004);
+        e.mem.set_u32(transform + 0x30, 0x0080_0001);
+        let saved = control_word();
+        set_control_word(0x007f);
+        e.call(0x00e6_fbb0, &[renderer, transform, 0]);
+        set_control_word(saved);
+        // In units of 2^-149, FMUL rounds 4194306.5 + 2^-22 to 4194306.5, then FSTP ties to even.
+        assert_eq!(e.mem.u32(world), 0x0040_0002);
+        assert_eq!(e.mem.u32(renderer + 0x64c), 0x0040_0002);
+
+        // 00b71a40_56: the larger quiet significand wins over the scale in both products.
+        e.mem.set_u32(transform + 0x18, 0xffff_ffff);
+        e.mem.set_u32(transform + 0x20, 0x7fff_ffff);
+        let args = [world, transform, transform + 0x24, 0x7fc0_0000];
+        e.call(0x00b7_1a40, &args);
+        assert_eq!(e.mem.u32(world + 8), 0xffff_ffff);
+        assert_eq!(e.mem.u32(world + 0x28), 0x7fff_ffff);
+    }
+
+    #[test]
+    fn get_d3d_from_ni_forwards_the_matrix_builders_word() {
+        let mut e = Engine::new_untyped_for_test();
+        e.typed_apply_for_test(&[&SHADER], "");
+        e.map(0x011f_4000, 0x1000);
+        let source = e.mem.alloc(0x34);
+        let out = e.mem.alloc(0x40);
+        e.mem.set_f32(source + 0x30, 1.5);
+        // 00b71a46 leaves out in EAX. Only stack cleanup follows the call at 00b799b5.
+        assert_eq!(e.call(0x00b7_99a0, &[out, source]).u32(), out);
+        e.register_double(0x00b7_1a40, move |_, a| {
+            assert_eq!(a, &[0x77, source, source + 0x24, 1.5f32.to_bits()]);
+            7u32.into_ret()
+        });
+        assert_eq!(e.call(0x00b7_99a0, &[0x77, source]).u32(), 7);
+    }
 
     /// The double-operand steps round once from the exact result where the `f64` holds it, to
     /// nearest, ties to even.

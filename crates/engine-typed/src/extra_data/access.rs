@@ -259,7 +259,7 @@ pub(super) fn sound_setter(
     sound: u32,
 ) {
     let extra = first_of_kind(e, list, kind);
-    let empty = read_word(e, sound) == NO_SOUND;
+    let empty = e.mem.u32(sound) == NO_SOUND;
     if extra != 0 {
         if empty {
             list_remove(e, list, extra, true);

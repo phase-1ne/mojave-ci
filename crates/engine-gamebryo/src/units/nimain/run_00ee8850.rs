@@ -28,10 +28,10 @@ const NI_OBJECT_DESTRUCT_00A5D3D0: u32 = 0x00a5_d3d0;
 /// Unnamed in the engine map: the `NiShaderDeclaration` destructor body
 /// (`thiscall`, no stack words): stores the vtable `011011ec`, then jumps to
 /// `NiObject`'s destructor `00a5d3d0` with the same `this`.
-pub fn fn_00ee88d0(e: &mut Engine, this: Ptr) {
+pub fn fn_00ee88d0(e: &mut Engine, this: Ptr) -> u32 {
     e.mem
         .set_u32(this.addr(), SHADER_DECLARATION_VTABLE_011011EC);
-    e.call(NI_OBJECT_DESTRUCT_00A5D3D0, &args![this]);
+    e.call(NI_OBJECT_DESTRUCT_00A5D3D0, &args![this]).u32()
 }
 
 /// `00eea4e0` (`thiscall`, no stack words): the 16-bit word at +0x18 of an entry, in `AX`.
@@ -65,7 +65,7 @@ pub fn fn_00ee8850(e: &mut Engine, this: Ptr, kind: u32) -> u32 {
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
         entry!(0x00ee_88b0, fn_00ee88b0(Ptr) -> Ptr),
-        entry!(0x00ee_88d0, fn_00ee88d0(Ptr)),
+        entry!(0x00ee_88d0, fn_00ee88d0(Ptr) -> u32),
         entry!(0x00ee_8850, fn_00ee8850(Ptr, u32) -> u32),
     ]
 }

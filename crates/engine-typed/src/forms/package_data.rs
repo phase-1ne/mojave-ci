@@ -286,7 +286,9 @@ pub fn event_action_clear(e: &mut Engine, this: u32) {
 /// the allocation fails) copied from it, and when `other` has none, this one's deleted (its slot,
 /// with 1) and cleared.
 pub fn event_action_copy(e: &mut Engine, this: u32, other: u32) {
-    for offset in [0, 8, 0xc] {
+    let idle = crate::setting::first_word(e, other);
+    e.mem.set_u32(this, idle);
+    for offset in [8, 0xc] {
         let word = e.mem.u32(at(other, offset));
         e.mem.set_u32(at(this, offset), word);
     }

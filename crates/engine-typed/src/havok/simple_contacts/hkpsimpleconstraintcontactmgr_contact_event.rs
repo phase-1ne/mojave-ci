@@ -137,10 +137,8 @@ pub fn hkp_simple_constraint_contact_mgr_add_contact_point_impl(
                     1.0 / rounded((x87_step(x87_load32(sum)) + tiny).value()),
                 ));
                 let scale: f64 = e.global(MINUS_ONE_FIFTH);
-                let impulse = store_float(rounded(
-                    rounded((x87_step(x87_load32(inverse)) * scale).value())
-                        * x87_m32(dot.to_bits()),
-                ));
+                let scaled = x87_mul(x87_load32(inverse), scale);
+                let impulse = store_float(x87_mul(scaled, x87_m32(dot.to_bits())));
                 e.mem.set_u32(properties, impulse);
                 e.mem.set_u32(properties + 4, 0);
                 let fourth = x87_quiet_bits(e.mem.u32(contact + 0x1c));

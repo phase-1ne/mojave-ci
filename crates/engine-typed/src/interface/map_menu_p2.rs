@@ -51,6 +51,7 @@ use super::menu_manager_p2::{
 use super::narrow;
 use crate::forms;
 use crate::scene;
+use crate::setting;
 use crate::{cell_refs, dispatch, hud, multibound, pathing};
 use engine_core::args;
 use engine_core::prelude::*;
@@ -862,14 +863,14 @@ pub fn map_menu_update_menu(e: &mut Engine) {
         let date_string = e
             .call(CALENDAR_GET_DATE_STRING, &args![CALENDAR, date])
             .u32();
-        let date_text = e.mem.u32(date_string);
+        let date_text = crate::setting::first_word(e, date_string);
         engine_core::typed_call!(crate::magic::FAMILY, 0x0040_6f60, crate::magic::methods::format_string(e, &args![text, DATE_TIME_FORMAT, date_text, hours, minutes]); words text, DATE_TIME_FORMAT, date_text, hours, minutes);
         typed_call!(
             crate::magic::FAMILY,
             0x0040_37d0,
             crate::magic::lifecycle::destruct(e, crate::word_as(date))
         );
-        let characters = e.mem.u32(text);
+        let characters = crate::setting::first_word(e, text);
         let tile = map_tile(e, singleton(e), 1);
         set_text(e, tile, 0xfc4, characters);
         let player = e.mem.u32(PLAYER);
@@ -882,7 +883,7 @@ pub fn map_menu_update_menu(e: &mut Engine) {
                 crate::word_as(text)
             )
         );
-        let characters = e.mem.u32(text);
+        let characters = crate::setting::first_word(e, text);
         let tile = map_tile(e, singleton(e), 0);
         set_text(e, tile, 0xfc4, characters);
         let language = in_place::setting_text(e, LANGUAGE_SETTING);
@@ -1300,8 +1301,10 @@ pub fn fn_007a1750(e: &mut Engine) -> bool {
     if menu == 0 {
         return false;
     }
-    let side = e.mem.u32(GRID_SETTING.wrapping_add(4));
-    e.mem.u32(menu.wrapping_add(NEXT_LOCAL_GRID)) < side.wrapping_mul(side)
+    let first = setting::integer_at(e, GRID_SETTING);
+    let second = setting::integer_at(e, GRID_SETTING);
+    let square = e.mem.u32(first).wrapping_mul(e.mem.u32(second));
+    e.mem.u32(menu.wrapping_add(NEXT_LOCAL_GRID)) < square
 }
 
 /// `007a1820` and `007a1850`: with an open map menu, the magnification (a static trait) of tile

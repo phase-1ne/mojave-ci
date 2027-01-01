@@ -12,8 +12,12 @@
 use super::layout::{Holder, LockFreeMap};
 use super::{node, FAMILY};
 use engine_core::ptr::{Field, Ptr};
+use engine_core::typed::leaf;
 use engine_core::typed::moved::{self, Store, Word, K1};
 use engine_core::{args, typed_call, Engine};
+
+/// The function that gives the word a pointer names.
+const FIRST_WORD: u32 = 0x0055_9450;
 
 /// The map object's K1 stub: the record is the map's layout in the slab, its moved fields the
 /// node slots (+4), the buckets (+0xc), the delete batch size (+0x10) and the interface manager
@@ -101,6 +105,54 @@ pub(crate) fn map_set<T: Word>(
     v: T,
 ) {
     s.store(e, MAP_STUB.place(e, s, map.addr(), f.off), v.to_word())
+}
+
+/// The word at `at` of the family's own body, where the game asks `00559450` for it: that call on a
+/// guest word, a plain read (sequentially consistent, as [`Store::load_seq`]) of a moved one, whose
+/// address no plugin could read.
+#[inline(always)]
+pub(crate) fn first_word(e: &mut Engine, s: Store, at: u32) -> u32 {
+    if s.is_guest() {
+        crate::setting::first_word(e, at)
+    } else {
+        s.load_seq(e, at)
+    }
+}
+
+/// Runs `f` with the block of the `size` bytes of locals that the function asks `00559450` for
+/// ([`local_word`]). The block is a stack frame as long as something can see it: a replacement of
+/// `00559450`, or the differential test, which compares the calls. Otherwise only `00559450`'s own
+/// code would read the locals, and `f` gets a null block and goes without the frame.
+#[inline(always)]
+pub(crate) fn with_locals<R>(
+    e: &mut Engine,
+    s: Store,
+    size: u32,
+    f: impl FnOnce(&mut Engine, Ptr) -> R,
+) -> R {
+    let seen =
+        s.is_guest() && (!e.typed_direct(leaf::FAMILY, FIRST_WORD) || e.typed_noting_direct());
+    if seen {
+        e.with_stack(size, f)
+    } else {
+        f(e, Ptr::NULL)
+    }
+}
+
+/// `word`, which the game keeps in a local and asks `00559450` for: `local` is that local, a word of
+/// the caller's frame, or null where nothing sees the frame ([`with_locals`]): the call then counts
+/// in the thread's time slice and answers `word`.
+#[inline(always)]
+pub(crate) fn local_word(e: &mut Engine, s: Store, local: Ptr, word: u32) -> u32 {
+    if !s.is_guest() {
+        word
+    } else if local.is_null() {
+        e.typed_slice_step(FIRST_WORD);
+        word
+    } else {
+        e.mem.set_u32(local.addr(), word);
+        crate::setting::first_word(e, local.addr())
+    }
 }
 
 /// A call by address of `addr` that clears the word at `at` of the family's own object (a link's

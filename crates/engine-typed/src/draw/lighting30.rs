@@ -1,7 +1,7 @@
 //! The lighting 3.0 shader's set-ups (`Lighting30Shader`, vtable `010ba0f8`; Group C of the drawing
 //! thread's plan, `measure/typed-draw/GROUP-C.md`): what the world draw reached as translations. Live
 //! reads go through [`super::packet`], the constants and states they leave through [`super::own`]. Main
-//! thread only (the drawing thread replays main's draw with main's control word): `f32` maths. Read in
+//! thread only (the drawing thread replays main's draw with main's control word). Read in
 //! place, not routed: the shader's own words, its constant entries (the pointers at `01201080` to
 //! `012010e8`, made at load), the passes' contents and the exe's constants.
 
@@ -10,7 +10,7 @@ use super::{group_c, own, packet};
 use crate::anim_keys::narrow;
 use crate::shader::{self, accumulator, div_d, mul_d};
 use engine_core::ptr::Ptr;
-use engine_core::x87::x87_step;
+use engine_core::x87::{x87_dot3_store32, x87_load32, x87_m32, x87_quiet_bits, x87_step};
 use engine_core::{args, typed_call, Engine};
 
 /// Bits of 1.0.
@@ -216,30 +216,33 @@ const MINUS_ONE: u32 = 0x0101_2054;
 // Typed from 00bbbe80
 /// The fog, `thiscall(shader)` (the shader not read): with its entry on, the fog plane, its dot
 /// product with the sun's vector plus the scene camera's position (each sum a float; the products
-/// summed in the exe's order) less the fog's offset; then, when the far and near distances are both 0.0
+/// summed at x87 precision and stored as a float) less the fog's offset; then, when both distances are 0.0
 /// (a NaN is not), 0.0, 0.0, the exe's -1.0 and 0.0, else the far distance, far less near, 1.0, 1.0.
 pub fn fog(e: &mut Engine, _this: Ptr) {
     if !entry_on(e, FOG_ENTRY) {
         return;
     }
-    let sun = [0u32, 1, 2].map(|k| f32::from_bits(packet::sun_word(e, k)));
-    let position = [0u32, 1, 2].map(|k| f32::from_bits(packet::scene_camera_position(e, k)));
+    let sums = [0u32, 1, 2].map(|k| {
+        let sun = x87_quiet_bits(packet::sun_word(e, k));
+        let position = x87_load32(packet::scene_camera_position(e, k));
+        (x87_step(position) + x87_m32(sun)).single().to_bits()
+    });
     let plane = [0u32, 1, 2].map(|k| packet::fog_plane_word(e, k));
-    let offset = f32::from_bits(packet::fog_plane_offset(e));
-    let sums = [0usize, 1, 2].map(|k| position[k] + sun[k]);
+    let offset = x87_m32(packet::fog_plane_offset(e));
     for (k, word) in (0u32..).zip(plane) {
-        own::set_constant_word(e, FOG + 4 * k, word);
+        own::set_constant_word(e, FOG + 4 * k, x87_quiet_bits(word));
     }
-    let p = plane.map(f32::from_bits);
-    let dot = (p[0] * sums[0] + p[1] * sums[1]) + p[2] * sums[2];
-    own::set_constant_word(e, FOG + 0xc, (dot - offset).to_bits());
-    let far = packet::fog_far(e);
-    let near = packet::fog_near(e);
-    let (far_value, near_value) = (f32::from_bits(far), f32::from_bits(near));
-    let words = if far_value == 0.0 && near_value == 0.0 {
+    let dot = x87_dot3_store32(plane, sums);
+    let distance = (x87_step(x87_load32(dot)) - offset).single();
+    own::set_constant_word(e, FOG + 0xc, distance.to_bits());
+    let far_bits = x87_quiet_bits(packet::fog_far(e));
+    let far = x87_load32(far_bits);
+    let near = x87_load32(packet::fog_near(e));
+    let words = if far == 0.0 && near == 0.0 {
         [0, 0, e.global::<u32>(MINUS_ONE), 0]
     } else {
-        [far, (far_value - near_value).to_bits(), ONE, ONE]
+        let range = (x87_step(far) - near).single();
+        [far_bits, range.to_bits(), ONE, ONE]
     };
     for (k, word) in (0u32..).zip(words) {
         own::set_constant_word(e, FOG + 0x10 + 4 * k, word);
@@ -1130,7 +1133,7 @@ fn constants_with(
         if entry_on(e, PARALLAX_ENTRY) {
             for k in 0..2u32 {
                 let word = packet::lighting_word(e, property, 0xe8 + 4 * k);
-                own::set_constant_word(e, PARALLAX + 4 * k, word);
+                own::set_constant_word(e, PARALLAX + 4 * k, x87_quiet_bits(word));
             }
         }
         typed_call!(super::FAMILY, 0x00bb_be30, alpha(e, Ptr::new(property)));

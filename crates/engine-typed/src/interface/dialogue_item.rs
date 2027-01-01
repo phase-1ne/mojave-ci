@@ -12,6 +12,7 @@
 use super::conversation::node_is_empty as list_is_empty;
 use super::conversation::node_next;
 use super::menu_manager::empty_list as list_construct;
+use crate::setting::first_word;
 use engine_core::prelude::*;
 use engine_core::typed_call;
 
@@ -53,11 +54,6 @@ const SPEAKER_TYPE: u32 = 0x0118_41cc;
 /// The item of a list node (`006815c0`: the node itself).
 fn node_item(e: &mut Engine, node: u32) -> u32 {
     e.mem.u32(node)
-}
-
-/// The word at +0 (`00559450`).
-pub(super) fn word_at_0(e: &mut Engine, at: u32) -> u32 {
-    e.mem.u32(at)
 }
 
 /// The word at +0x28 (`0045cd60`).
@@ -152,7 +148,7 @@ pub fn dialogue_item_constructor(
                 crate::word_as(iterator)
             )
         );
-        let mut node = word_at_0(e, iterator);
+        let mut node = first_word(e, iterator);
         while node != 0 {
             let block = typed_call!(
                 crate::crt::FAMILY,

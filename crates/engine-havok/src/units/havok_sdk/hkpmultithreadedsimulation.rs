@@ -875,6 +875,8 @@ pub fn step_begin_st(e: &mut Engine, this: Ptr, queue: u32, delta_time: u32) -> 
         }
         e.call(0x00d8_92d0, &args![]);
         let world = e.mem.u32(me + SIM_WORLD);
+        // Maintenance may have reset the clock and rewritten the stack record.
+        let info = [0, 4, 8, 12].map(|offset| e.mem.u32(info_at + offset));
         for (lane, bits) in info.into_iter().enumerate() {
             e.mem.set_u32(world + 0x1d0 + 4 * lane as u32, bits);
         }
@@ -3059,6 +3061,36 @@ mod step_tests {
             info,
             jobs,
             actions_seen,
+        }
+    }
+
+    #[test]
+    fn step_keeps_the_times_rebased_by_world_maintenance() {
+        let mut s = step_rig();
+        let (sim, world) = (s.r.sim, s.r.world);
+        let e = &mut s.r.e;
+        let manager = e.mem.alloc(0x10);
+        let table = e.mem.alloc(0x18);
+        e.mem.set_u32(table + 0x14, 0x00d0_b350);
+        e.mem.set_u32(manager, table);
+        e.mem.set_f32(manager + 8, 33.0);
+        e.mem.set_f32(manager + 0xc, 63.0);
+        e.mem.set_u32(world + 0x4c, manager);
+        e.mem.set_u32(world + 8, sim);
+        e.mem.set_u32(world + 0x2c, 0);
+        let slots = e.mem.alloc(0x3c);
+        e.mem.set_u32(sim, slots);
+        e.mem.set_u32(slots + 0x38, SIMULATION_SLOT);
+        plain(e, &[SIMULATION_SLOT]);
+        e.mem.set_f32(0x0101_2054, -1.0);
+        e.mem.set_f32(sim + 0x18, 63.0);
+        let result = e.call(0x00d0_22b0, &args![sim, s.queue, 0.015625f32]);
+        assert_eq!(result.u32(), 0);
+        assert_eq!(e.mem.f32(sim + 0x18), 33.0);
+        // 00d0b4c3 copies both endpoints shifted by -30 with the same 1/64 step and inverse.
+        for at in [world + 0x1d0, s.integrator + 0x50] {
+            let times = [0, 4, 8, 12].map(|offset| e.mem.f32(at + offset));
+            assert_eq!(times, [33.0, 33.015625, 0.015625, 64.0]);
         }
     }
 

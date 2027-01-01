@@ -687,30 +687,33 @@ fn object_net_streaming_lifecycle_and_cloning() {
     .run()
     .assert_same();
 
-    Diff::new(entry!(0x00a5_c240, object_net::destruct(Ptr<NiObjectNET>)))
-        .family(&NIMAIN)
-        .control_words(&[MAIN_THREAD])
-        .inputs(&[Input::Of(&[0, 1])])
-        .setup(|e, c| {
-            let empty = init_world(e);
-            let vt = make_vtable(e);
-            let obj = e.mem.alloc(0x18);
-            let live = e.mem.alloc(0x10) + 8;
-            e.mem.set_u32(live - 8, 2);
-            e.mem
-                .set_u32(obj + 8, if c.word(0) == 0 { empty } else { live });
-            if c.word(0) != 0 {
-                let x = make_extra(e, vt, 0x100, 1);
-                seed_extras(e, obj, &[x], 1);
-                let ctrl = e.mem.alloc(0x38);
-                e.mem.set_u32(ctrl, vt);
-                e.mem.set_u32(ctrl + 4, 1);
-                e.mem.set_u32(obj + 0xc, ctrl);
-            }
-            vec![obj]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x00a5_c240,
+        object_net::destruct(Ptr<NiObjectNET>) -> u32
+    ))
+    .family(&NIMAIN)
+    .control_words(&[MAIN_THREAD])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        let empty = init_world(e);
+        let vt = make_vtable(e);
+        let obj = e.mem.alloc(0x18);
+        let live = e.mem.alloc(0x10) + 8;
+        e.mem.set_u32(live - 8, 2);
+        e.mem
+            .set_u32(obj + 8, if c.word(0) == 0 { empty } else { live });
+        if c.word(0) != 0 {
+            let x = make_extra(e, vt, 0x100, 1);
+            seed_extras(e, obj, &[x], 1);
+            let ctrl = e.mem.alloc(0x38);
+            e.mem.set_u32(ctrl, vt);
+            e.mem.set_u32(ctrl + 4, 1);
+            e.mem.set_u32(obj + 0xc, ctrl);
+        }
+        vec![obj]
+    })
+    .run()
+    .assert_same();
 
     Diff::new(entry!(
         0x00a5_c290,

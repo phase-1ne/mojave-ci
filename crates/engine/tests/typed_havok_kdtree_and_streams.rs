@@ -1923,7 +1923,7 @@ mod hkinspectprocess_link {
     fn hk_inspect_process_consume_command() {
         Diff::new(entry!(
             0x00dd_bae0,
-            hkinspectprocess_link::hk_inspect_process_consume_command(Ptr, u8)
+            hkinspectprocess_link::hk_inspect_process_consume_command(Ptr, u32)
         ))
         .allow_nan_payloads()
         .max_calls(2000)

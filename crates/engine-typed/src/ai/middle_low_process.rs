@@ -36,6 +36,7 @@ use super::{
     actor_core_packages, actor_pathing, actor_save_load, low_process, movement, word_as, FAMILY,
 };
 use crate::native::{float_precision, to_float, Real};
+use crate::setting;
 use crate::{ai_queries, crt, forms, interface, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -91,10 +92,9 @@ const GLOBAL_VALUE: u32 = 0x24;
 const DEFAULT_HOUR: u32 = 0x0101_8f7c;
 const DEFAULT_DAY: u32 = 0x0101_8f8c;
 /// The setting whose float gives the combat rounds, and the double the one-hour combat multiplies
-/// it by (4.0). A setting's value is at +4.
+/// it by (4.0).
 const COMBAT_ROUNDS_SETTING: u32 = 0x011c_d6cc;
 const ONE_HOUR_FACTOR: u32 = 0x0101_db80;
-const SETTING_VALUE: u32 = 4;
 
 /// The save/load object's numbers in the reports: the source file (the unit's path) and the
 /// lines of `GetSaveSize`, `SaveGame` and `LoadGame`'s header and end.
@@ -410,7 +410,7 @@ pub fn damage_mod_actor_value_ov2(e: &mut Engine, this: Ptr, actor: u32, code: u
 
 /// The combat rounds: the rounds setting's float (`FLD`) combined by `combine`, truncated.
 fn combat_rounds(e: &mut Engine, combine: impl FnOnce(&Engine, f64) -> f64) -> u32 {
-    let value = loaded(e.mem.u32(COMBAT_ROUNDS_SETTING + SETTING_VALUE));
+    let value = loaded(setting::float_bits(e, COMBAT_ROUNDS_SETTING));
     let value = combine(e, value);
     truncate(e, value)
 }
@@ -596,7 +596,10 @@ pub fn save_game(e: &mut Engine, this: Ptr, flags: u32, form: u32) {
         let tag_at = locals.addr().wrapping_add(4);
         e.mem.set_u16(length_at, 0);
         let mut placeholder = 0u32;
-        let start = buffer_position(e);
+        let mut start = buffer_position(e);
+        if save_log_enabled(e) {
+            start = buffer_position(e);
+        }
         if use_save_game_blocks(e) {
             e.mem.set_u32(tag_at, base_process::BLOCK_TAG);
             let save_load = save_load_game(e);
@@ -1208,8 +1211,7 @@ fn update_reach_object(e: &mut Engine, process: u32, actor: u32, package: u32) {
                 crate::ai::player_character_p3::fn_00962620(e, crate::word_as(player_character))
             ))
             .i32();
-            // The setting at `011cdad0`'s value (`0043d4d0`: +4, the setting is not null).
-            if count < e.mem.i32(0x011c_dad4) {
+            if count < setting::integer(e, 0x011c_dad0).cast_signed() {
                 e.call(0x0067_4f30, &args![package, 0u32]);
             }
         }
@@ -1247,14 +1249,13 @@ fn update_reach_object(e: &mut Engine, process: u32, actor: u32, package: u32) {
     current_package(e, process);
     let zero = e.mem.f64(base_process::ZERO_DOUBLE);
     let mut reach = 0u32;
-    // The setting at `011cdbac` (an interior's) or `011cd82c` (any other cell's): +4, through
-    // `00403e20`.
+    // The setting at `011cdbac` (an interior's) or `011cd82c` (any other cell's).
     if 0.0 == zero {
         let cell = e.mem.u32(actor.wrapping_add(0x40));
         if cell != 0 && e.mem.u8(cell.wrapping_add(0x24)) & 1 != 0 {
-            reach = x87_quiet_bits(e.mem.u32(0x011c_dbb0));
+            reach = x87_quiet_bits(setting::float_bits(e, 0x011c_dbac));
         } else {
-            reach = x87_quiet_bits(e.mem.u32(0x011c_d830));
+            reach = x87_quiet_bits(setting::float_bits(e, 0x011c_d82c));
         }
     }
     let object = e.mem.u32(process.wrapping_add(TARGET));

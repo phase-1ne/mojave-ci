@@ -47,15 +47,8 @@ const LOCALE_CHANGED: u32 = 0x0126_fdf4;
 const AUDIO: u32 = 0x011f_6d98;
 const BORDER_TOGGLE_B: u32 = 0x011c_642d;
 
-/// The reads the typed code makes in place: `TES::GetInteriorCell`, an integer setting's value, a
-/// byte setting's address, the exterior world and its word reader.
-const IN_PLACE: &[u32] = &[
-    0x005f_36f0,
-    0x0043_d4d0,
-    0x0040_8d60,
-    0x0045_1010,
-    0x0055_9450,
-];
+/// The reads the typed code makes in place: `TES::GetInteriorCell` and the exterior world.
+const IN_PLACE: &[u32] = &[0x005f_36f0, 0x0045_1010];
 /// The cell's Havok world in its extra data.
 const CELL_HAVOK_WORLD: u32 = 0x0041_b9a0;
 

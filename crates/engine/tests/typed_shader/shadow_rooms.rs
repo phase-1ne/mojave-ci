@@ -300,6 +300,29 @@ fn check(diff: Diff) -> Diff {
         .family_with_doubles(&engine_typed::scene_node::SCENE_NODE)
 }
 #[test]
+fn constructor_raises_the_sun_revision_before_ambient_blue() {
+    for typed in [false, true] {
+        let mut e = Engine::new_untyped_for_test();
+        let (scene,) = rig(&mut e, true);
+        let light = e.mem.alloc(0xfc);
+        e.register_double(DIRECTIONAL_LIGHT_CONSTRUCT, move |_, _| light.into_ret());
+        e.mem.set_u32(light + 0xa8, 1);
+        e.mem.watch(light + 0xa8, 0x38, false);
+
+        if typed {
+            shadow_rooms::construct(&mut e, scene);
+        } else {
+            e.call(0x00b5_e0f0, &[scene.addr()]);
+        }
+
+        // 00b5e3a1 precedes the blue store at 00b5e3a7 and 00b5e3e2 follows diffuse blue.
+        let hits = e.mem.take_watch_hits();
+        let offsets: Vec<_> = hits.iter().map(|hit| hit.addr - light).collect();
+        assert_eq!(offsets, [0xc8, 0xcc, 0xa8, 0xd0, 0xd4, 0xd8, 0xdc, 0xa8]);
+    }
+}
+
+#[test]
 fn construct() {
     Diff::new(entry!(
         0x00b5_e0f0,

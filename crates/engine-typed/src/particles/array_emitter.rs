@@ -2,7 +2,7 @@
 //! fraction on store and the index multiplication at the current thread precision.
 use super::{data::quiet, volume_emitter, FAMILY};
 use crate::counted::add_ref;
-use crate::native::{float_precision, to_float, Real};
+use crate::native::to_float;
 use engine_core::prelude::*;
 use engine_core::typed_call;
 use engine_core::types::NiTArray;
@@ -162,14 +162,8 @@ fn random_fraction(e: &mut Engine) -> u32 {
 
 /// The stored fraction is single precision, but the product is rounded at thread precision.
 fn scaled_index(fraction: u32, count: f64) -> u32 {
-    fn product<R: Real>(fraction: u32, count: f64) -> f64 {
-        (R::load(fraction) * R::narrow(count)).wide()
-    }
-    let value = if float_precision() {
-        product::<f32>(fraction, count)
-    } else {
-        product::<f64>(fraction, count)
-    };
+    // FMUL precedes the switch to truncation for FISTP.
+    let value = x87_mul(x87_load32(fraction), count);
     low_dword(fistp_chop64(value))
 }
 
@@ -684,7 +678,7 @@ pub fn object_point(e: &mut Engine, this: Ptr, object: u32, position: u32, veloc
     if value == e.mem.f64(ONE_DOUBLE) || value == e.mem.f64(ZERO_DOUBLE) {
         return;
     }
-    let inverse = to_float(1.0 / value).to_bits();
+    let inverse = (x87_step(1.0) / value).single().to_bits();
     typed_call!(
         crate::pathing::FAMILY,
         0x0043_9180,

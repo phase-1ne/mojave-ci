@@ -5446,6 +5446,44 @@ fn palette_preview_interior_clouds_and_flash() {
 }
 
 #[test]
+fn fog_quiets_signaling_cell_and_water_distances_and_power() {
+    use engine_typed::cell_refs::CELL_REFS;
+    use engine_typed::sky::fog;
+    let mut e = Engine::new_untyped_for_test();
+    e.typed_apply_for_test(&[&SKY, &CELL_REFS], "sky,cell_refs");
+    let sky = lit_sky(&mut e, 1, false, 12.0);
+    let cell = e.mem.u32(e.mem.u32(0x011d_ea10) + 0x34);
+    let data = e.mem.u32(cell + 0x48);
+    assert!(e.typed_direct(CELL_REFS.id, 0x0054_4b70));
+    // The x87 stores at 0063c292, 0063c2d0, 0063c32b and 0063bd6c keep bit 22 set after FLD.
+    for (field, dest) in [(0xc, 0xd4), (0x10, 0xd8), (0x24, 0xe8)] {
+        e.mem.set_f32(data + 0xc, 10.0);
+        e.mem.set_f32(data + 0x10, 500.0);
+        e.mem.set_f32(data + 0x24, 1.0);
+        e.mem.set_u32(data + field, 0x7f80_0001);
+        fog::update(&mut e, sky);
+        assert_eq!(e.mem.u32(sky + dest), 0x7fc0_0001);
+    }
+
+    let water = e.mem.alloc(0x200);
+    let player = e.mem.alloc(0x100);
+    let camera = e.mem.alloc(0x120);
+    let child = e.mem.alloc(0x100);
+    let slot = e.mem.alloc(4);
+    e.mem.set_u32(0x011d_eb7c, camera);
+    e.mem.set_u32(camera + 0xa0, slot);
+    e.mem.set_u16(camera + 0xa6, 1);
+    e.mem.set_u32(slot, child);
+    e.mem.set_u32(0x011d_ea3c, player);
+    e.mem.set_u32(player + 0x40, cell);
+    e.mem.set_u8(0x011c_7a58, 1);
+    e.mem.set_u32(0x011c_7a3c, water);
+    e.mem.set_u32(water + 0x114, 0xff80_0002);
+    fog::update(&mut e, sky);
+    assert_eq!(e.mem.u32(sky + 0xd4), 0xffc0_0002);
+}
+
+#[test]
 fn fog_cell_weather_camera_and_submersion() {
     use engine_typed::sky::fog;
     Diff::new(entry!(0x0063_bce0, fog::update(u32)))
@@ -5533,7 +5571,6 @@ fn fog_native_camera_rescales_near_plane() {
     Diff::new(entry!(0x0063_bce0, fog::update(u32)))
         .lighting_families()
         .family(&engine_typed::game_update::GAME_UPDATE)
-        .ignore_calls(&[0x0055_9450])
         .inputs(&[
             Input::Of(&[0, 1, 2]),
             Input::Of(&[0, 0x42c8_0000, 0x4420_0000, 0x7fc0_0001]),

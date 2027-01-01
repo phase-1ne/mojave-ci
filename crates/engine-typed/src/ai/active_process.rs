@@ -3566,7 +3566,7 @@ fn detection_event_level(e: &mut Engine, me: u32, other: u32, level: &mut i32) -
                 crate::word_as(DETECTION_VIEW_CONE_SETTING)
             )
         );
-        let angle = e.mem.f32(setting);
+        let angle = x87_quiet(e.mem.f32(setting));
         if engine_core::typed_call!(
             super::FAMILY,
             0x0088_c570,
@@ -15390,7 +15390,7 @@ pub fn run_detection(e: &mut Engine, this: Ptr<HighProcess>, actor: Ptr, delta: 
         0x0040_3e20,
         crate::game_update::readers::setting_float(e, crate::word_as(DETECTION_TIMER_SETTING))
     );
-    let timer = e.mem.f32(setting);
+    let timer = x87_quiet(e.mem.f32(setting));
     if !combat_flag {
         e.mem.set_f32(
             process + DETECTION_TIMER,

@@ -2889,6 +2889,8 @@ pub fn get_u32_3(e: &mut Engine, this: Ptr) -> u32 {
     e.mem.set_u32(this.addr().wrapping_add(ARGUMENT_4), hr);
     if hr == 0 {
         e.with_stack(FRAME_BYTES, |e, length| {
+            // 009fdf20 saves ECX in the word passed to the reader at 009fdf60.
+            e.mem.set_u32(length.addr(), this.addr());
             let target = e.mem.u32(this.addr().wrapping_add(ARGUMENT));
             let data = e.mem.u32(this.addr().wrapping_add(ARGUMENT_5));
             let size = e.mem.u32(this.addr().wrapping_add(ARGUMENT_6));

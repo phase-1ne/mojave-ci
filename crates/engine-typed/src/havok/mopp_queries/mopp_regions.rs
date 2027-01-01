@@ -1,6 +1,6 @@
 //! Clip MOPP branches against a sphere or a packet of half spaces.
 use crate::havok::{
-    mopp_queries::subtree::{append_hit, big_endian, byte, copy_state},
+    mopp_queries::subtree::{append_hit, big_endian, byte},
     FAMILY,
 };
 use engine_core::{
@@ -248,7 +248,10 @@ impl Region {
                         }
                         let property = e.mem.u32(local + 4);
                         if state != local {
-                            copy_state(e, state, local);
+                            // Region records also carry the three coordinate origins and shift.
+                            for offset in (0..24).step_by(4) {
+                                e.mem.set_u32(local + offset, e.mem.u32(state + offset));
+                            }
                             state = local;
                         }
                         if op >= 96 {

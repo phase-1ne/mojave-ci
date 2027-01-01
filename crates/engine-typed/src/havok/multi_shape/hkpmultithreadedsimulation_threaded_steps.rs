@@ -280,6 +280,8 @@ pub fn step_begin_st(e: &mut Engine, this: Ptr, queue: u32, delta_time: u32) -> 
             crate::havok::callbacks::hk_solve_upload(e)
         );
         let world = e.mem.u32(me + SIM_WORLD);
+        // Maintenance may have reset the clock and rewritten the stack record.
+        let info = [0, 4, 8, 12].map(|offset| e.mem.u32(info_at + offset));
         for (lane, bits) in info.into_iter().enumerate() {
             e.mem.set_u32(
                 world + 0x1d0 + 4 * u32::try_from(lane).expect("index fits in a game word"),

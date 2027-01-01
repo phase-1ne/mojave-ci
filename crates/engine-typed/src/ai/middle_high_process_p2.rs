@@ -3895,9 +3895,7 @@ const VATS: u32 = 0x011f_2250;
 /// The VATS target reference (word at this address).
 const VATS_TARGET: u32 = 0x011f_21cc;
 
-/// The attack rate of the process's weapon for the shot counters:
-/// `GetAttackSpeed(form, HasModEffectActive(item, 8)) * base rate`; the callers take its
-/// reciprocal.
+/// Time between shots. The game stores the rate as a float before dividing.
 fn automatic_shot_interval(e: &mut Engine, p: u32, form: u32) -> f32 {
     let base = typed_call!(
         crate::magic::FAMILY,
@@ -3921,7 +3919,8 @@ fn automatic_shot_interval(e: &mut Engine, p: u32, form: u32) -> f32 {
     )
     .into_ret()
     .f64();
-    (x87_step(speed) * base).single()
+    let rate = (x87_step(speed) * base).single();
+    (x87_step(1.0_f64) / f64::from(rate)).single()
 }
 
 // Typed from 00929d40
@@ -3948,8 +3947,7 @@ pub fn middle_high_process_clear_automatic_shots_to_fire(
         && clear != 0
     {
         let interval = automatic_shot_interval(e, p, form);
-        e.mem
-            .set_f32(p + 0x1d4, to_float(1.0 / f64::from(interval)));
+        e.mem.set_f32(p + 0x1d4, interval);
     } else {
         e.mem.set_f32(p + 0x1d4, 0.0);
     }
@@ -4006,7 +4004,6 @@ pub fn middle_high_process_get_automatic_shots_to_fire(
         1.0
     };
     let scale = x87_quiet(scale_value);
-    let counter = f64::from(e.mem.f32(p + 0x1d4));
     let player: u32 = e.global(PLAYER);
     let target: u32 = e.global(VATS_TARGET);
     let reduction = if actor == player {
@@ -4047,14 +4044,15 @@ pub fn middle_high_process_get_automatic_shots_to_fire(
         let setting = f64::from(setting_float(e, AIM_SETTING_B));
         (x87_step(setting) * frame_time * f64::from(scale)).value()
     };
-    e.mem.set_f32(p + 0x1d4, to_float(counter - reduction));
-    let interval = automatic_shot_interval(e, p, form);
+    let counter = x87_m32(e.mem.u32(p + 0x1d4));
+    e.mem
+        .set_f32(p + 0x1d4, (x87_step(counter) - reduction).single());
+    let step = automatic_shot_interval(e, p, form);
     let mut count = 0u8;
-    let step = to_float(1.0 / f64::from(interval));
     while e.mem.f32(p + 0x1d4) < 0.0 {
         let counter = f64::from(e.mem.f32(p + 0x1d4));
         e.mem
-            .set_f32(p + 0x1d4, to_float(counter + f64::from(step)));
+            .set_f32(p + 0x1d4, (x87_step(counter) + f64::from(step)).single());
         count = count.wrapping_add(1);
     }
     count

@@ -622,7 +622,7 @@ pub fn set_selective_update_flags(
 }
 
 // Typed from 00a80930
-pub fn calculate_consistency(e: &mut Engine, this: Ptr, force: u32) {
+pub fn calculate_consistency(e: &mut Engine, this: Ptr, force: u32) -> u32 {
     let base = this.addr();
     let mut consistency = STATIC_CONSISTENCY;
     let mut controller = e.mem.u32(base + FIELD_CONTROLLERS);
@@ -654,8 +654,9 @@ pub fn calculate_consistency(e: &mut Engine, this: Ptr, force: u32) {
     typed_call!(
         super::FAMILY,
         0x00a6_7050,
-        geometry_data::set_consistency(e, Ptr::new(data), consistency)
-    );
+        geometry_data::set_consistency(e, Ptr::new(data), consistency); registers data, consistency
+    )
+    .u32()
 }
 
 // Typed from 00a809b0
@@ -960,7 +961,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a8_0680, set_model_data(Ptr, Ptr)),
         entry!(0x00a8_0820, update_properties_downward(Ptr, Ptr)),
         entry!(0x00a8_08f0, set_selective_update_flags(Ptr, Ptr, u32, Ptr)),
-        entry!(0x00a8_0930, calculate_consistency(Ptr, u32)),
+        entry!(0x00a8_0930, calculate_consistency(Ptr, u32) -> u32),
         entry!(0x00a8_09b0, purge_renderer_data(Ptr, Ptr)),
         entry!(0x00a8_0a10, process_clone(Ptr, Ptr)),
         entry!(0x00a8_0b50, link_object(Ptr, Ptr)),

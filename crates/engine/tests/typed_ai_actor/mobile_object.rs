@@ -1097,13 +1097,12 @@ fn mobile_object_heading_and_looking_steps_round_once() {
         })
         .run()
         .assert_same();
-    // The looking angle and its set read the angles (`00430830`) and the setting (`00403e20`) in
-    // place.
+    // The looking angle and its set read the angles (`00430830`) in place.
     Diff::new(entry!(0x0093_1e50, mobile_object::look_by(Ptr, f32)))
         .in_world(&[0, ACTOR], &[Input::Of(INCREMENTS)], |_, w, case| {
             vec![w.this, case.word(1)]
         })
-        .ignore_calls(&[0x0043_0830, 0x0040_3e20])
+        .ignore_calls(&[0x0043_0830])
         .run()
         .assert_same();
 }

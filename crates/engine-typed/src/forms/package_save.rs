@@ -16,6 +16,7 @@
 //! No floats.
 
 use super::{package_target, tesform, FAMILY};
+use crate::setting;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
@@ -74,8 +75,8 @@ fn position(e: &Engine, save: u32) -> u32 {
     e.mem.u32(at(save, POSITION))
 }
 
-fn size_logging(e: &Engine) -> bool {
-    e.mem.u8(at(SAVE_SIZE_LOG, 4)) != 0
+fn size_logging(e: &mut Engine) -> bool {
+    setting::byte(e, SAVE_SIZE_LOG) != 0
 }
 
 /// A package with a created id (`00469860`).
@@ -146,7 +147,10 @@ pub fn save_size(e: &mut Engine, this: u32) -> u16 {
 /// logging flag, a block over 0xffff bytes logged.
 pub fn save_old(e: &mut Engine, this: u32) {
     let save = save_load_game(e);
-    let start = position(e, save);
+    let mut start = position(e, save);
+    if size_logging(e) {
+        start = position(e, save);
+    }
     e.with_stack(0x10, |e, locals| {
         let locals = locals.addr();
         let (tag, length, parts) = (locals, at(locals, 4), at(locals, 8));

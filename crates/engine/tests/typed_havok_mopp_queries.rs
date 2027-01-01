@@ -495,6 +495,36 @@ fn plane_walk(e: &mut Engine, case: &engine_core::typed::diff::Case) -> Vec<u32>
 }
 
 #[test]
+fn mopp_regions_keep_coordinates_when_state_becomes_local() {
+    for op in [9, 96] {
+        let mut e = Engine::new_untyped_for_test();
+        let [machine, state, code, bounds, ..] = buffers(&mut e);
+        e.mem.set_f32(machine + 16, 0.25);
+        e.mem.set_u32(machine + 48, 1);
+        values(&mut e, machine + 112, &[1.; 4]);
+        for (offset, value) in [(8, 4), (12, 8), (16, 12), (20, 2)] {
+            e.mem.set_u32(state + offset, value);
+        }
+        let stream = [op, 7, 38, 1, 2, 39, 3, 4, 40, 5, 6, 0];
+        for (i, byte) in (0..).zip(stream) {
+            e.mem.set_u8(code + i, byte);
+        }
+        havok::mopp_regions::walk_planes(
+            &mut e,
+            Ptr::new(machine),
+            Ptr::new(state),
+            Ptr::new(code),
+            Ptr::new(bounds),
+        );
+        // Each clipped endpoint is (origin + (byte << 2)) / 4.
+        for (axis, low, high) in [(0, 2., 3.), (4, 5., 6.), (8, 8., 9.)] {
+            assert_eq!(e.mem.f32(bounds + axis), low);
+            assert_eq!(e.mem.f32(bounds + 16 + axis), high);
+        }
+    }
+}
+
+#[test]
 fn mopp_regions_walk_planes() {
     Diff::new(entry!(
         0x00e5_d7d0,

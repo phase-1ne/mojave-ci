@@ -356,6 +356,7 @@ fn reallocate_buffer(e: &mut Engine, t: u32, new_count: u32, old_count: u32, pla
             e.call(MOVE_OPS, &args![t, block, old, old_count]);
         }
         free(e, t, old);
+        e.mem.set_u32(t + BUFFER, 0);
         e.mem.set_u32(t + BUFFER, block);
     }
 }

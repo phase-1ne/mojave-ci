@@ -43,6 +43,41 @@ fn write_f32s(e: &mut Engine, at: u32, vals: &[f32]) {
 }
 
 #[test]
+fn matrix_products_keep_the_x87_nan_choice() {
+    let mut e = Engine::new();
+    let a = e.mem.alloc(0x24);
+    let b = e.mem.alloc(0x24);
+    let result = e.mem.alloc(0x24);
+    let translation = e.mem.alloc(12);
+    for cw in [MAIN_THREAD, WORKER_THREAD] {
+        with_cw(cw, || {
+            e.mem.set_u32(a, 0x7f80_0001);
+            e.mem.set_u32(b, 0x7fc0_0000);
+            let product = |e: &mut Engine| {
+                matrix3::transpose_times(e, Ptr::new(a), Ptr::new(result), Ptr::new(b));
+                e.mem.u32(result)
+            };
+            // FMUL keeps quiet B over signalling A. FADDP prefers positive on a payload tie.
+            assert_eq!(product(&mut e), 0x7fc0_0000);
+            matrix3::transform_vertices(
+                &mut e,
+                Ptr::new(b),
+                Ptr::new(translation),
+                1,
+                Ptr::new(a),
+                Ptr::new(result),
+            );
+            assert_eq!(e.mem.u32(result), 0x7fc0_0000);
+            e.mem.set_u32(b, 0xffff_ffff);
+            e.mem.set_u32(b + 12, 0x7fff_ffff);
+            e.mem.set_u32(a, 0);
+            assert_eq!(product(&mut e), 0x7fff_ffff);
+            e.mem.set_u32(b + 12, 0);
+        });
+    }
+}
+
+#[test]
 fn matrix3_transform_vertices_and_transpose_times() {
     Diff::new(entry!(
         0x00a5_82f0,

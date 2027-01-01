@@ -593,7 +593,7 @@ pub fn hk_inspect_process_step(e: &mut Engine, this: Ptr, _unused_1: u32) {
 // Translated from 00ddbae0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `hkInspectProcess::consumeCommand` (Xbox PDB), `thiscall` on the sub-object (`this` is
 /// the process plus 8: the reader is its word at `+8`, the top-level array at `+0x18`),
-/// `RET 4` (`command`, a byte). Command 0x25 reads a 64-bit word, another 64-bit word, a
+/// `RET 4` (low byte of the command word). Command 0x25 reads a 64-bit word, another 64-bit word, a
 /// 16-bit count `n` and `n` 16-bit path steps into a local array (allocated through the
 /// router's allocator slot `0xc`, then grown to `n` entries), then a 32-bit count `m` and
 /// `m` bytes (`readRaw`) into another local array; when both 64-bit words are non-zero, `n`
@@ -606,12 +606,12 @@ pub fn hk_inspect_process_step(e: &mut Engine, this: Ptr, _unused_1: u32) {
 /// `flags` is set, and a local visited array) and then, by bit 0 of `flags`, adds the object
 /// to the top-level array (when it is not there) or removes it (when it is); the visited
 /// array is freed. Every other command does nothing.
-pub fn hk_inspect_process_consume_command(e: &mut Engine, this: Ptr, command: u8) {
+pub fn hk_inspect_process_consume_command(e: &mut Engine, this: Ptr, command: u32) {
     let at = this.addr();
-    if command == 0x23 {
-        consume_object_command(e, at);
-    } else if command == 0x25 {
-        consume_member_command(e, at);
+    if command & 0xff == 0x23 {
+        consume_object_command(e, at, command);
+    } else if command & 0xff == 0x25 {
+        consume_member_command(e, at, command);
     }
 }
 
@@ -630,17 +630,16 @@ fn read_u64(e: &mut Engine, process: u32) -> (u32, u32) {
     })
 }
 
-fn consume_member_command(e: &mut Engine, at: u32) {
+fn consume_member_command(e: &mut Engine, at: u32, command: u32) {
     let (object, object_high) = read_u64(e, at);
     let (class, class_high) = read_u64(e, at);
-    let steps = e.with_stack(4, |e, buffer| {
-        read_items(e, at, buffer.addr(), 2, 1);
-        u32::from(e.mem.u16(buffer.addr()))
-    });
-    // The path array: allocated through the router's allocator (slot 0xc takes a pointer to
-    // the byte count and answers the block; the count is rounded in place).
-    e.with_stack(0xc, |e, path| {
+    e.with_stack(0x14, |e, path| {
         let path_array = path.addr();
+        // The count, allocation sizes, steps and length all overwrite the command word.
+        let slot = path_array + 0x10;
+        e.mem.set_u32(slot, command);
+        read_items(e, at, slot, 2, 1);
+        let steps = u32::from(e.mem.u16(slot));
         e.mem.set_u32(path_array, 0);
         e.mem.set_u32(path_array + 4, 0);
         e.mem.set_u32(path_array + 8, NOT_OWNED);
@@ -648,13 +647,11 @@ fn consume_member_command(e: &mut Engine, at: u32) {
         let router = e.call(MEMORY_ROUTER, &args![]).u32();
         let allocator = e.mem.u32(router + 0x10);
         let data = if steps != 0 {
-            e.with_stack(4, |e, bytes| {
-                e.mem.set_u32(bytes.addr(), steps.wrapping_add(steps));
-                let block = e.vcall(allocator, 0xc, &args![bytes]).u32();
-                let rounded = e.mem.i32(bytes.addr());
-                capacity = (rounded.wrapping_sub(rounded >> 31) >> 1) as u32;
-                block
-            })
+            e.mem.set_u32(slot, steps.wrapping_mul(2));
+            let block = e.vcall(allocator, 0xc, &args![slot]).u32();
+            let rounded = e.mem.i32(slot);
+            capacity = (rounded.wrapping_sub(rounded >> 31) >> 1) as u32;
+            block
         } else {
             0
         };
@@ -667,10 +664,8 @@ fn consume_member_command(e: &mut Engine, at: u32) {
         let mut index = 0u32;
         if (steps as i32) > 0 {
             loop {
-                let step = e.with_stack(4, |e, buffer| {
-                    read_items(e, at, buffer.addr(), 2, 1);
-                    e.mem.u16(buffer.addr())
-                });
+                read_items(e, at, slot, 2, 1);
+                let step = e.mem.u16(slot);
                 let data = e.mem.u32(path_array);
                 e.mem
                     .set_u16(data.wrapping_add(index.wrapping_mul(2)), step);
@@ -680,10 +675,8 @@ fn consume_member_command(e: &mut Engine, at: u32) {
                 }
             }
         }
-        let value_size = e.with_stack(4, |e, buffer| {
-            read_items(e, at, buffer.addr(), 4, 1);
-            e.mem.u32(buffer.addr())
-        });
+        read_items(e, at, slot, 4, 1);
+        let value_size = e.mem.u32(slot);
         e.with_stack(0xc, |e, value| {
             let value_array = value.addr();
             e.mem.set_u32(value_array, 0);
@@ -693,12 +686,10 @@ fn consume_member_command(e: &mut Engine, at: u32) {
             let router = e.call(MEMORY_ROUTER, &args![]).u32();
             let allocator = e.mem.u32(router + 0x10);
             let data = if value_size != 0 {
-                e.with_stack(4, |e, bytes| {
-                    e.mem.set_u32(bytes.addr(), value_size);
-                    let block = e.vcall(allocator, 0xc, &args![bytes]).u32();
-                    capacity = e.mem.u32(bytes.addr());
-                    block
-                })
+                e.mem.set_u32(slot, value_size);
+                let block = e.vcall(allocator, 0xc, &args![slot]).u32();
+                capacity = e.mem.u32(slot);
+                block
             } else {
                 0
             };
@@ -753,10 +744,11 @@ fn grow_array(e: &mut Engine, array: u32, wanted: u32, element_size: u32) {
     }
 }
 
-fn consume_object_command(e: &mut Engine, at: u32) {
+fn consume_object_command(e: &mut Engine, at: u32, command: u32) {
     let (object, object_high) = read_u64(e, at);
     let (class, class_high) = read_u64(e, at);
     let flags = e.with_stack(4, |e, buffer| {
+        e.mem.set_u32(buffer.addr(), command);
         read_items(e, at, buffer.addr(), 1, 1);
         e.mem.u8(buffer.addr())
     });
@@ -858,7 +850,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ddb750, hk_inspect_process_register_process()),
         entry!(0x00ddb770, hk_inspect_process_write_object(Ptr, u32, u32, u32, u32) -> u32),
         entry!(0x00ddba20, hk_inspect_process_step(Ptr, u32)),
-        entry!(0x00ddbae0, hk_inspect_process_consume_command(Ptr, u8)),
+        entry!(0x00ddbae0, hk_inspect_process_consume_command(Ptr, u32)),
     ]
 }
 
@@ -1486,6 +1478,53 @@ mod tests {
             e.mem.write(a[1], &item);
             Ret::default()
         });
+    }
+
+    #[test]
+    fn short_inspection_reads_keep_the_command_and_last_step() {
+        let (mut e, _) = engine();
+        memory(&mut e);
+        let sub = process(&mut e, 0) + 8;
+        e.call_log = Some(vec![]);
+        e.register_double(READ_ARRAY_GENERIC, |e, a| {
+            match a[2] {
+                8 => e.mem.set_u64(a[1], 0x100),
+                2 => e.mem.set_u16(a[1], 1),
+                _ => {} // EOF before the flags or value length.
+            }
+            Ret::default()
+        });
+        e.register_double(0x00dd_b770, |_, _| Ret::default());
+        e.call(0x00dd_bae0, &args![sub, 0x23u32]);
+        // 00ddbdbf and 00ddbe01 see bits 1 and 0 of 0x23 still set.
+        assert_eq!(calls_of_00ddb5d0(&e, 0x00dd_b770)[0][3] & 0xff, 1);
+        assert_eq!(e.mem.u32(sub + 0x1c), 1);
+
+        e.register_double(ALLOC_TARGET, |e, a| {
+            e.mem.set_u32(a[1], 8);
+            e.mem.alloc(8).into_ret()
+        });
+        e.register_double(READ_RAW, |_, _| Ret::default());
+        let member = e.mem.alloc(0x20);
+        e.register_double(CLASS_GET_MEMBER_OV2, move |_, _| member.into_ret());
+        e.register_double(0x00dd_b450, |_, _| Ret::default());
+        e.call(0x00dd_bae0, &args![sub, 0x25u32]);
+        // The step replaced the low half of 8, leaving 1 at 00ddbc04.
+        assert_eq!(calls_of_00ddb5d0(&e, READ_RAW)[0][2], 1);
+
+        e.register_double(READ_ARRAY_GENERIC, |e, a| {
+            if a[2] == 2 {
+                e.mem.set_u16(a[1], 0);
+            }
+            Ret::default()
+        });
+        e.register_double(ALLOC_TARGET, |e, a| {
+            let bytes = e.mem.u32(a[1]);
+            e.mem.alloc(bytes).into_ret()
+        });
+        e.call(0x00dd_bae0, &args![sub, 0x0001_0025u32]);
+        // A zero count overwrites only the low half. No path allocation or step follows.
+        assert_eq!(calls_of_00ddb5d0(&e, READ_RAW)[1][2], 0x0001_0000);
     }
 
     #[test]

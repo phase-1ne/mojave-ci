@@ -1846,7 +1846,6 @@ fn tree_io_diff(diff: Diff) -> Diff {
 
 fn billboards_fixture(diff: Diff, append: bool, seen: Rc<Cell<u32>>) -> Diff {
     tree_io_diff(diff)
-        .translation_calls_plainly(&[0x0040_19d0])
         .ignore_calls(&[0x00ec_6054])
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(move |e, case| {
@@ -2017,6 +2016,27 @@ fn tree_reader_diff(diff: Diff) -> Diff {
 }
 
 #[test]
+fn add_tree_keeps_the_heap_guard_beside_the_group_slot() {
+    for typed in [false, true] {
+        let mut e = Engine::new_untyped_for_test();
+        let this = World::new(&mut e).trees[0];
+        scene::helpers::set_heap_context(&mut e, 0x25);
+        e.register(0x0085_3130, |e, a| {
+            // 006f84a7 and 006f84bd put the saved context at (ebp-0x14) - (ebp-0x20) = +0xc.
+            assert_eq!(e.mem.u32(a[2] + 0xc), 0x25);
+            0u32.into_ret()
+        });
+        e.register(PRINT_WARNING, |_, _| Ret::default());
+        let instance = storage(&mut e, TreeInstance::SIZE);
+        if typed {
+            tree_block::add_tree(&mut e, this, 2, Ptr::new(instance));
+        } else {
+            e.call(0x006f_8470, &args![this, 2u32, instance]);
+        }
+    }
+}
+
+#[test]
 fn reads_empty_single_and_multitype_files_with_split_groups() {
     let completed = Rc::new(Cell::new(0));
     let done = completed.clone();
@@ -2046,7 +2066,6 @@ fn reads_zero_one_or_several_tree_types_and_builds_their_data() {
     let seen = (completed.clone(), built.clone());
     Diff::new(entry!(0x006f_8f80, tree_block::read_tree_types(u32)))
         .with_fixture(tree_reader_diff)
-        .translation_calls_plainly(&[0x0040_19d0])
         .ignore_calls(&[0x00ec_6054])
         .inputs(&[Input::Of(&[0, 1, 2, 4])])
         .setup(move |e, case| {
@@ -2278,7 +2297,6 @@ fn allocates_static_data_with_world_specific_atlas_and_optional_type_file() {
         .with_fixture(tree_reader_diff)
         .family(&engine_typed::sky::SKY)
         .family(&game_update::GAME_UPDATE)
-        .translation_calls_plainly(&[0x0040_19d0])
         .ignore_calls(&[0x00ec_6054])
         .inputs(&[
             Input::Flag,
@@ -2525,7 +2543,6 @@ fn bound_diff(diff: Diff) -> Diff {
     tree_io_diff(diff)
         .family(&culling::CULLING)
         .family(&scripts::SCRIPTS)
-        .translation_calls_plainly(&[0x0040_19d0])
         .ignore_calls(&[0x00ec_6054])
         .local_at(0x0062_40d0, 0, 16)
         .local_at(0x0068_15c0, 0, 16)

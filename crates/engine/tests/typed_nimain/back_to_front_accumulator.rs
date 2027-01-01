@@ -64,7 +64,7 @@ fn back_to_front_accumulator_lifecycle_and_registration() {
 
     Diff::new(entry!(
         0x00aa_0dc0,
-        back_to_front_accumulator::destruct(Ptr<NiBackToFrontAccumulator>)
+        back_to_front_accumulator::destruct(Ptr<NiBackToFrontAccumulator>) -> u32
     ))
     .family(&NIMAIN)
     .control_words(&[MAIN_THREAD])

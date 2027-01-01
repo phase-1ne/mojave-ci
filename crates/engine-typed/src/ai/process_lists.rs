@@ -44,6 +44,7 @@ use super::{
     mobile_object, movement, movement_step, word_as, FAMILY,
 };
 use crate::forms::record_values::list_contains_value;
+use crate::setting;
 use crate::{cell_refs, dispatch, extra_data, process, scene};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -1208,8 +1209,7 @@ pub fn temp_list_followers(e: &mut Engine, this: Ptr) {
 }
 
 /// The level-0 update's end: `fRemoveExcessDeadTimer` (+0x103bc), the byte `00525420` answers
-/// (in place), the settings' value addresses (a float's `00403e20` by address, an integer's
-/// `0043d4d0`: its +4, in place) and the settings, the largest float (`01016970`), the
+/// (in place), the settings, the largest float (`01016970`), the
 /// death test (`00577de0`), `IsDead` (`005722c0`), the actor's list `0056ac90`, the fade of a dead
 /// actor (`008feb60`), the stack list's destructor (`0046ffb0`) and the list's clear (`00470470`)
 /// and construct (`0096a2d0`).
@@ -1294,8 +1294,8 @@ pub fn remove_excess_dead(e: &mut Engine, this: Ptr, time: f32) {
         let reload = e.mem.u32(reload);
         // `FLD`/`FSTP` twice (0097733b, 00977354): a signalling NaN quieted.
         e.mem.set_u32(timer_at, x87_quiet_bits(reload));
-        let minimum_collected = e.mem.u32(COLLECTED_SETTINGS[pick].wrapping_add(4));
-        let minimum_seen = e.mem.u32(SEEN_SETTINGS[pick].wrapping_add(4));
+        let minimum_collected = setting::integer(e, COLLECTED_SETTINGS[pick]);
+        let minimum_seen = setting::integer(e, SEEN_SETTINGS[pick]);
         if collected >= minimum_collected && seen >= minimum_seen {
             if quiet {
                 let mut node = list;
@@ -1423,7 +1423,7 @@ fn excess_dead(e: &mut Engine, actor: u32) -> bool {
 
 /// The actors close to the player: their array (+0x88, 50 words), their count (+0x150), the lock
 /// (+0x10300, the dispatch family's enter and leave), the integer setting that caps them
-/// (`011cde2c`, its +4: `0043d4d0` in place), the character controller (`009306d0`),
+/// (`011cde2c`), the character controller (`009306d0`),
 /// `DistanceListCompareFn` (`00970ee0`) and the move of the array's tail
 /// (`008661e0`, `memmove_s`).
 const CLOSE_ACTORS: u32 = 0x88;
@@ -1461,8 +1461,9 @@ fn close_count(e: &Engine, this: Ptr) -> i32 {
     e.mem.i32(this.addr().wrapping_add(CLOSE_COUNT))
 }
 
-fn close_cap(e: &Engine) -> i32 {
-    e.mem.i32(CLOSE_CAP_SETTING.wrapping_add(4))
+/// Where the cap is. The exe reads it after the count.
+fn close_cap_at(e: &mut Engine) -> u32 {
+    setting::integer_at(e, CLOSE_CAP_SETTING)
 }
 
 /// An actor's distance key: its character controller's distance, none without a controller.
@@ -1508,7 +1509,11 @@ pub fn insert_close_to_player(e: &mut Engine, this: Ptr, actor: u32) {
             }
             i += 1;
         }
-        if i < CLOSE_CAPACITY && i < close_cap(e) {
+        let fits = i < CLOSE_CAPACITY && {
+            let cap = close_cap_at(e);
+            i < e.mem.i32(cap)
+        };
+        if fits {
             let moved = (CLOSE_CAPACITY - 1 - i) as u32;
             let slot = close_slot(this, i);
             typed_call!(
@@ -1523,8 +1528,9 @@ pub fn insert_close_to_player(e: &mut Engine, this: Ptr, actor: u32) {
                 )
             );
             e.mem.set_u32(slot, actor);
+            let cap = close_cap_at(e);
             let count = close_count(e, this);
-            if count < close_cap(e) && count < CLOSE_CAPACITY {
+            if count < e.mem.i32(cap) && count < CLOSE_CAPACITY {
                 e.mem
                     .set_u32(this.addr().wrapping_add(CLOSE_COUNT), (count + 1) as u32);
             }
@@ -1568,8 +1574,12 @@ pub fn sort_close_to_player(e: &mut Engine, this: Ptr) {
         }
         gap /= 3;
     }
-    while close_count(e, this) > close_cap(e) {
+    loop {
+        let cap = close_cap_at(e);
         let count = close_count(e, this);
+        if count <= e.mem.i32(cap) {
+            break;
+        }
         e.mem.set_u32(close_slot(this, count).wrapping_sub(4), 0);
         e.mem
             .set_u32(this.addr().wrapping_add(CLOSE_COUNT), (count - 1) as u32);

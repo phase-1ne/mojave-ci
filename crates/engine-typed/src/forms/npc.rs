@@ -1385,7 +1385,7 @@ fn load_face_gen_coordinate(e: &mut Engine, this: Ptr<TESNPC>, file: Ptr, row: u
                 .addr()
             });
             let value = e.mem.f32(data + index * 4);
-            e.mem.set_f32(element, value);
+            e.mem.set_f32(element, x87_quiet(value));
         }
     });
 }

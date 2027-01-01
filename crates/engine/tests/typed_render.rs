@@ -904,8 +904,7 @@ fn render_passes() {
         Input::Of(&[0x4120_0000, 0x4123_d70b, 0x3fb5_04f3]),
     ])
     .max_cases(600)
-    // The point length's root: the translation of `004019b0` takes it plainly.
-    .translation_calls_plainly(&[0x00b6_6760, 0x0040_19d0])
+    .translation_calls_plainly(&[0x00b6_6760])
     .setup(|e, c| {
         let (property, geometry, accumulator) = property_world(e);
         set(e, property + 0x20, c.word(2));
@@ -1700,7 +1699,6 @@ fn decal_shadow_passes() {
     .common(true)
     .control_words(ROUNDING_BY_THREAD)
     .family(&engine_typed::scene::SCENE)
-    .translation_calls_plainly(&[0x0040_19d0])
     .inputs(&[
         Input::Flag,
         Input::Flag,
@@ -1791,7 +1789,6 @@ fn decal_refreshes_cached_lights_during_fade() {
     .common(true)
     .family(&engine_typed::scene::SCENE)
     .family_with_doubles(&engine_typed::draw::DRAW)
-    .translation_calls_plainly(&[0x0040_19d0])
     .control_words(ROUNDING_BY_THREAD)
     .inputs(&[Input::Of(&[1, 0x80, 0x0002_0000, 0x0400_0000]), Input::Flag])
     .setup(|e, c| {

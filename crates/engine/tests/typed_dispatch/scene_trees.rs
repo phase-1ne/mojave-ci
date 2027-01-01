@@ -209,18 +209,10 @@ fn tree_slots(e: &mut Engine, n: u32, own: bool) {
 }
 
 /// The calls the typed code makes in place that its translation makes: the point leaf (`006815c0`),
-/// the world translation (`0045bb80`), an alpha property's byte (`0094db80`), the settings' readers
-/// (`00408d60`, `00403e20`, `0043d4d0`) and the update camera (`00552380`). The model's update also
+/// the world translation (`0045bb80`), an alpha property's byte (`0094db80`)
+/// and the update camera (`00552380`). The model's update also
 /// does an instance's tree (`00b051e0`, this family's) in place: its Diffs list it.
-const IN_PLACE: &[u32] = &[
-    0x0068_15c0,
-    0x0045_bb80,
-    0x0094_db80,
-    0x0040_8d60,
-    0x0040_3e20,
-    0x0043_d4d0,
-    0x0055_2380,
-];
+const IN_PLACE: &[u32] = &[0x0068_15c0, 0x0045_bb80, 0x0094_db80, 0x0055_2380];
 
 /// What the tests here add to a comparison.
 trait Trees {
@@ -593,8 +585,6 @@ fn trees_update_passes() {
     // logging stand-in, or `UpdateBSTreeNode`, which sets the timer and finds no leaf node.
     let check = |d: Diff| {
         d.translation_calls_plainly(&[0x004b_5ff0, 0x004b_6100])
-            // `UpdateBSTreeNode` reads its counted pointers in place.
-            .ignore_calls(&[0x0055_9450])
             .inputs(&[
                 Input::Of(&[0x0101_0101, 0]),
                 Input::Of(&[ONE, 0, MINUS_ONE, 0x7fc0_0000, 0x7f80_0001]),

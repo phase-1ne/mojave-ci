@@ -338,7 +338,7 @@ fn dx9_vertex_color_property_delete() {
 
 #[test]
 fn dx9_get_d3d_from_ni() {
-    Diff::new(entry!(0x00b7_99a0, dx9::get_d3d_from_ni(u32, Ptr)))
+    Diff::new(entry!(0x00b7_99a0, dx9::get_d3d_from_ni(u32, Ptr) -> u32))
         .dx9_common()
         .control_words(&ROUNDING_BY_THREAD)
         .inputs(&[Input::Of(&[

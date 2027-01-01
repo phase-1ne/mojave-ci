@@ -601,6 +601,38 @@ fn missing_child(case: &Case) -> bool {
 }
 
 #[test]
+fn leaves_scale_the_record_and_store_the_shape_before_cleanup() {
+    let mut e = Engine::new_untyped_for_test();
+    node_world(&mut e);
+    leaves_world(&mut e);
+    fail_allocation(&mut e, 0);
+    e.mem.set_u8(TREE_TOPS + 4, 1);
+    e.mem.set_f32(DEFAULT_CONVEX_RADIUS, 0.05);
+    e.mem.set_f32(HAVOK_SCALE, 0.5);
+    e.mem.set_f32(TREE_SIZE_CONVERSION + 4, 1.0);
+    let model = model(&mut e, 2, [1, 1], 0);
+    let tree = e.mem.u32(model + 0xc);
+    collision_objects(&mut e, tree, &[SPHERE, SPHERE], &[2.0f32.to_bits()]);
+    let node = node(&mut e, model);
+    slot(&mut e, (NODE_VTABLE, 0x108), 1, |_, _| {
+        0x1234_5670.into_ret()
+    });
+    let frame = e.next_stack_local(0xf0);
+    stand_in(&mut e, 0x0066_d7a0, 1, move |e, _| {
+        // 0066d1a6 stores 2 * 0.5 * 1 in the radius, 0066d26d stores the shape before cleanup.
+        assert_eq!(e.mem.f32(frame + 0xe0), 1.0);
+        let wrapper = logged(e, MULTI_SPHERE_INIT)[0];
+        let shape = e.mem.u32(wrapper + 8);
+        assert_ne!(shape, 0);
+        assert_eq!(e.mem.u32(frame + 4), shape);
+        Ret::default()
+    });
+
+    tree_collision::make_havok_leaves(&mut e, Ptr::new(node), Ptr::new(tree), 1.0);
+    assert_eq!(logged(&e, 0x0066_d7a0).len(), 1);
+}
+
+#[test]
 fn leaves_make_havok_leaves() {
     Diff::new(entry!(
         0x0066_cb40,

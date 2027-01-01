@@ -641,6 +641,75 @@ fn run_compass(e: &mut Engine, pools: [u32; 4]) {
 }
 
 #[test]
+fn compass_compares_float_distances_to_the_exact_squared_range() {
+    // FILD at 00779400 and 0077a198 keeps 12003² = 144072009 and 4097² = 16785409 exact.
+    for (actor, range, distance) in [(false, 12003, 144_072_016.0f32), (true, 4097, 16_785_408.0)] {
+        let (mut e, pools) = compass_engine();
+        e.mem.set_i32(0x011d_12cc, range);
+        e.mem.set_f32(0x011c_d7d8, 8192.0);
+        e.mem.set_i32(0x011d_32d0, 1);
+        let reference = e.mem.alloc(0x200);
+        let position = e.mem.alloc(12);
+        e.mem.set_f32(position + 4, range as f32);
+        let mut slots = [0u32; 0x80];
+        slots[0x1d0 / 4] = 0x0300_3010;
+        slots[0x1f4 / 4] = 0x0300_3020;
+        e.put_vtable(0x0300_3000, &slots);
+        e.mem.set_u32(reference, 0x0300_3000);
+        e.put_vtable(0x0300_4000, &[0, 0, 0x0300_4010]);
+        e.mem.set_u32(reference + 0xa4, 0x0300_4000);
+        e.register_double(0x0300_3020, move |_, _| position.into_ret());
+        e.register_double(0x004a_7290, move |_, _| distance.into_ret());
+        let record = e.mem.alloc(8);
+        let node = e.mem.alloc(8);
+        e.mem.set_u32(node, record);
+        if actor {
+            e.mem.set_u32(record, reference);
+            e.register_double(0x0059_5d10, move |_, _| node.into_ret());
+            for addr in [0x005a_e380, 0x0042_5fd0, 0x0300_3010, 0x0045_0ff0] {
+                e.register(addr, |_, _| 1u32.into_ret());
+            }
+        } else {
+            e.mem.set_u32(record, 0x6000);
+            e.mem.set_u32(record + 4, reference);
+            e.register_double(0x0094_8030, move |_, _| node.into_ret());
+        }
+        e.register(0x0068_15c0, |_, a| a[0].into_ret());
+        let pool = if actor { pools[3] } else { pools[1] };
+        let tile = e.mem.alloc(0x20);
+        let entry = e.mem.alloc(4);
+        e.mem.set_u32(entry, tile);
+        e.register_double(0x0055_9450, move |_, a| {
+            (if a[0] == pool + 4 { entry } else { 0 }).into_ret()
+        });
+        e.register_double(0x0057_cbe0, move |e, a| {
+            e.mem.set_u32(a[1], 0);
+            entry.into_ret()
+        });
+        for addr in [
+            0x0044_0da0,
+            0x0043_8ef0,
+            0x0056_8cb0,
+            0x0077_2aa0,
+            0x0082_56d0,
+            0x0300_4010,
+            0x0077_8b80,
+            0x00a0_1350,
+            0x00a0_12d0,
+            0x0070_0320,
+        ] {
+            e.register(addr, |_, _| Ret::default());
+        }
+        e.call_log = Some(vec![]);
+        run_compass(&mut e, pools);
+        let calls = e.call_log.take().unwrap();
+        assert!(calls.iter().any(|(addr, _)| *addr == 0x004a_7290));
+        assert_eq!(calls.iter().any(|(addr, _)| *addr == 0x00a0_1350), actor);
+        assert!(calls.contains(&(0x0070_0320, vec![tile, 0xfa3, u32::from(actor)])));
+    }
+}
+
+#[test]
 fn compass_landmark_keeps_location_byte_until_an_unchanged_travel_marker() {
     // State+5 ([EBP-0x8f]) is written only at 00779591 (1, changed) and 007795d6
     // (0, unchanged travel marker); an unchanged non-travel marker hands 00772aa0

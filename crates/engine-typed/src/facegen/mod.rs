@@ -55,9 +55,9 @@
 //! Stage 1: the objects stay in guest memory.
 //! **Floats.** Heads are morphed on main after the frame is shown; the base copy and the keyframe
 //! functions are also reached while a head is made, which may be a loading thread, so the row is
-//! [`Threads::Both`] and the tests run under both threads' control words. The float maths is native (ADR-0014's float rule): a result that is
-//! one operation on two floats, stored (every vertex step), is plain `f32`, the same float at
-//! either precision; the keyframes' two chains run in [`crate::native::Real`] at the running
+//! [`Threads::Both`] and the tests run under both threads' control words. The vertex products
+//! use the x87's exponent range before the float store. Vertex sums and differences use plain
+//! `f32`. The keyframes' two chains run in [`crate::native::Real`] at the running
 //! thread's precision and are stored where the exe stores them. The copy has no float maths.
 
 use engine_core::ptr::Ptr;

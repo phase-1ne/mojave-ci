@@ -847,7 +847,7 @@ pub fn block_load_binary(
 }
 
 // Typed from 00a73080
-pub fn destruct(e: &mut Engine, this: Ptr) {
+pub fn destruct(e: &mut Engine, this: Ptr) -> u32 {
     let base = this.addr();
     e.mem.set_u32(base, NI_ADDITIONAL_GEOMETRY_DATA_VTABLE);
     if e.mem.u16(base + BLOCKS_SIZE) != 0 {
@@ -867,7 +867,12 @@ pub fn destruct(e: &mut Engine, this: Ptr) {
     let storage = e.mem.u32(base + BLOCKS_BASE);
     e.mem.set_u32(base + BLOCKS, BLOCK_ARRAY_BASE_VTABLE);
     ni_free(e, storage);
-    typed_call!(super::FAMILY, 0x00a5_d3d0, object::destruct(e, this.cast()));
+    typed_call!(
+        super::FAMILY,
+        0x00a5_d3d0,
+        object::destruct(e, this.cast()); registers this
+    )
+    .u32()
 }
 
 // Typed from 00a730e0
@@ -1253,7 +1258,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a7_2cb0, stream_load_binary(Ptr, u32)),
         entry!(0x00a7_2db0, stream_save_binary(Ptr, u32)),
         entry!(0x00a7_2eb0, block_load_binary(Ptr, u32, u32, u32, u32, u16)),
-        entry!(0x00a7_3080, destruct(Ptr)),
+        entry!(0x00a7_3080, destruct(Ptr) -> u32),
         entry!(0x00a7_30e0, set_data_stream_count(Ptr, u32)),
         entry!(0x00a7_3160, load_binary(Ptr, u32)),
         entry!(0x00a7_3370, save_binary(Ptr, u32)),

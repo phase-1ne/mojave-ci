@@ -729,11 +729,11 @@ pub fn hk_map_base_u32_clear_and_deallocate(e: &mut Engine, this: Ptr, allocator
     const SLOT: u32 = 8;
     engine_core::typed_call!(crate::havok::FAMILY, 0x00cb_1a60, crate::havok::matrix_and_memory_ops::hkmap_group::clear_empties_the_slots_and_keeps_the_ownership_flag(e,crate::word_as(this)));
     if (e.mem.u32(this.byte_add(M_NUM_ELEMS).addr()) & NOT_OWNED) == 0 {
-        let bytes = engine_core::typed_call!(
-            crate::havok::FAMILY,
-            0x00cb_17e0,
-            crate::havok::methods::hk_map_base_u32_get_mem_size(e, crate::word_as(this))
-        );
+        let bytes = e
+            .mem
+            .u32(this.addr().wrapping_add(8))
+            .wrapping_mul(8)
+            .wrapping_add(8);
         let storage = e.mem.u32(this.addr());
         e.vcall(allocator.addr(), SLOT, &args![storage, bytes]);
     }

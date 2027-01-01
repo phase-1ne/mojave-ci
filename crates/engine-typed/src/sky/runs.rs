@@ -3,7 +3,7 @@
 
 use engine_core::abi::RetVal;
 use engine_core::typed::leaf;
-use engine_core::x87::x87_quiet_bits;
+use engine_core::x87::{x87_mul_store32, x87_quiet_bits};
 use engine_core::{entry, typed_call, AbiFn, Engine, Ptr};
 
 // Typed from 00633b40
@@ -12,8 +12,8 @@ use engine_core::{entry, typed_call, AbiFn, Engine, Ptr};
 pub fn scale_point(e: &mut Engine, this: Ptr, result: Ptr, scale: f32) -> Ptr {
     let mut product = [0u32; 3];
     for i in 0..3u32 {
-        let component = f32::from_bits(e.mem.u32(this.addr() + 4 * i));
-        product[i as usize] = (component * scale).to_bits();
+        let component = e.mem.u32(this.addr() + 4 * i);
+        product[i as usize] = x87_mul_store32(component, scale.to_bits());
     }
     for i in 0..3u32 {
         e.mem.set_u32(result.addr() + 4 * i, product[i as usize]);
@@ -109,4 +109,38 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0063_f7b0, pop_first_node(Ptr)),
         entry!(0x0064_04b0, extra_data_floats(Ptr, u32, u32, u32, u32)),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine_core::x87::{control_word, set_control_word};
+
+    #[test]
+    fn point_scale_uses_the_memory_operand_and_rounds_before_the_store() {
+        let mut e = Engine::new();
+        let point = e.mem.alloc(16);
+        let result = Ptr::new(point + 4);
+        for offset in [0, 4, 8] {
+            e.mem.set_u32(point + offset, 0xffff_ffff);
+        }
+        let scale = f32::from_bits(0x7f80_0001);
+        assert_eq!(scale_point(&mut e, Ptr::new(point), result, scale), result);
+        // 00633b40_57: FLD loads a quiet NaN, which wins over the signalling FMUL operand.
+        for offset in [4, 8, 12] {
+            assert_eq!(e.mem.u32(point + offset), 0xffff_ffff);
+        }
+
+        e.mem.set_u32(point, 0x3f00_0004);
+        e.mem.set_f32(point + 4, 1.0);
+        e.mem.set_f32(point + 8, -1.0);
+        let saved = control_word();
+        set_control_word(0x007f);
+        scale_point(&mut e, Ptr::new(point), result, f32::from_bits(0x0080_0001));
+        set_control_word(saved);
+        // In units of 2^-149, FMUL gives 4194306.5 and FSTP rounds to the even integer.
+        assert_eq!(e.mem.u32(point + 4), 0x0040_0002);
+        assert_eq!(e.mem.u32(point + 8), 0x0080_0001);
+        assert_eq!(e.mem.u32(point + 12), 0x8080_0001);
+    }
 }

@@ -38,6 +38,7 @@ use super::{
     actor_p6, actor_reactions, word_as, FAMILY,
 };
 use crate::native::to_float;
+use crate::setting;
 use crate::{animation, cell_refs, dispatch, extra_data, game_update, multibound};
 use crate::{pathing, scene, scene_node, slot_target};
 use engine_core::ptr::Ptr;
@@ -87,11 +88,6 @@ fn process_of(e: &Engine, actor: u32) -> u32 {
 /// A float field loaded with `FLD` (a signalling NaN quieted).
 pub(super) fn float_at(e: &Engine, at: u32) -> f32 {
     f32::from_bits(x87_quiet_bits(e.mem.u32(at)))
-}
-
-/// A game setting's float (`00403e20`: the setting's value at +4).
-fn setting_float(e: &Engine, setting: u32) -> f32 {
-    f32::from_bits(e.mem.u32(setting.wrapping_add(4)))
 }
 
 /// The frame time (`0084d030`: `FLD` of the timer's +0xc).
@@ -602,8 +598,8 @@ fn loaded_idles(e: &mut Engine, actor: u32) {
             e.call(IDLE_POINTER_CONSTRUCTOR, &args![local, queued]);
             let process = process_of(e, actor);
             let idle = e.vcall(process, 0x728, &[]).u32();
-            let held = e.mem.u32(local.addr());
-            if held != 0 && idle != 0 {
+            if crate::setting::first_word(e, local.addr()) != 0 && idle != 0 {
+                let held = crate::setting::first_word(e, local.addr());
                 typed_call!(
                     crate::animation::FAMILY,
                     0x0049_6cd0,
@@ -910,12 +906,13 @@ fn weapon_form_setup(e: &mut Engine, actor: u32) {
     }
     let process = process_of(e, actor);
     let entry = weapon_entry(e, process);
-    if e.mem.u32(entry) == 0 {
+    if crate::setting::first_word(e, entry) == 0 {
         return;
     }
     let process = process_of(e, actor);
     let entry = weapon_entry(e, process);
-    let value = e.mem.u32(e.mem.u32(entry));
+    let object = crate::setting::first_word(e, entry);
+    let value = e.mem.u32(object);
     let process = process_of(e, actor);
     let entry = weapon_entry(e, process);
     let target = entry_form(e, entry);
@@ -1305,7 +1302,7 @@ pub fn within_notice_limit(e: &mut Engine, this: u32) -> bool {
         0x0057_2380,
         crate::refr_3d::queries::fn_00572380(e, crate::word_as(this), crate::word_as(position))
     );
-    let limit = setting_float(e, NOTICE_LIMIT);
+    let limit = setting::float(e, NOTICE_LIMIT);
     f64::from(distance) <= f64::from(limit)
 }
 
@@ -1353,7 +1350,7 @@ pub fn check_expired_detection_event(e: &mut Engine, this: Ptr) {
             crate::word_as(event.wrapping_add(0x10))
         )
     );
-    let life = setting_float(e, DETECTION_EVENT_LIFE);
+    let life = setting::float(e, DETECTION_EVENT_LIFE);
     if life < age {
         let event = e.mem.u32(at);
         e.call(OPERATOR_DELETE, &args![event]);
@@ -1445,7 +1442,7 @@ pub fn calculate_light_value(e: &mut Engine, this: Ptr, actor: u32, extra: u8) {
         return;
     }
     let mut value = 0.0f32;
-    if e.mem.u32(process.wrapping_add(0x220)) != 0 {
+    if crate::setting::first_word(e, process.wrapping_add(0x220)) != 0 {
         value = light_sum(e, process, actor, extra != 0);
     }
     if f64::from(value) > double_at(e, HUNDRED) {
@@ -1484,13 +1481,13 @@ fn light_sum(e: &mut Engine, process: u32, actor: u32, extra: bool) -> f32 {
         e.mem.set_u32(second_sum, 0);
         e.mem.set_u32(out_value, 0);
         e.mem.set_u32(state, 0);
-        let property = e.mem.u32(process.wrapping_add(0x220));
+        let property = crate::setting::first_word(e, process.wrapping_add(0x220));
         let mut light = e.call(FIRST_LIGHT, &args![property, state]).u32();
         let mut held = 0u32;
         if extra {
             let holder = e.call(EXTRA_LIGHT_DATA, &args![actor]).u32();
             if holder != 0 {
-                held = e.mem.u32(holder);
+                held = crate::setting::first_word(e, holder);
             }
         }
         let player = e.mem.u32(PLAYER);
@@ -1500,7 +1497,7 @@ fn light_sum(e: &mut Engine, process: u32, actor: u32, extra: bool) -> f32 {
                 0x0095_0bb0,
                 super::actor_update::player_3d(e, Ptr::new(player), 1)
             );
-            let property = e.mem.u32(process.wrapping_add(0x220));
+            let property = crate::setting::first_word(e, process.wrapping_add(0x220));
             light = e.call(FIRST_LIGHT, &args![property, state]).u32();
         }
         let scene = shadow_scene_node(e);
@@ -1521,6 +1518,7 @@ fn light_sum(e: &mut Engine, process: u32, actor: u32, extra: bool) -> f32 {
             lit_scene(
                 e,
                 scene,
+                process,
                 actor,
                 light,
                 held,
@@ -1544,9 +1542,11 @@ fn light_sum(e: &mut Engine, process: u32, actor: u32, extra: bool) -> f32 {
 }
 
 /// [`light_sum`] with the scene's lighting: the sums at the raised point, times 100.0.
+#[allow(clippy::too_many_arguments)]
 fn lit_scene(
     e: &mut Engine,
     scene: u32,
+    process: u32,
     actor: u32,
     first: u32,
     held: u32,
@@ -1605,7 +1605,9 @@ fn lit_scene(
                 crate::lights::scene_light::luminance_at(e, Ptr::new(light), x, y, z, held)
             );
             total = to_float(f64::from(amount) + f64::from(total));
-            // 00922de0: `00e93000` takes the iterator alone (`RET 4`); the property is not read.
+            // The property is asked for each time (`00922dd9`), but `00e93000` takes the iterator
+            // alone (`RET 4`).
+            crate::setting::first_word(e, process.wrapping_add(0x220));
             light = typed_call!(
                 crate::shader::FAMILY,
                 0x00e9_3000,
@@ -1836,8 +1838,8 @@ const ANSWERS_TRUE: u32 = 0x008d_0360;
 const ACTOR_FIRE_NODE: u32 = 0x008b_e0a0;
 
 /// The flash's node (`00559450` of its `spAVObject`: the pointer it holds).
-fn flash_node(e: &Engine, flash: u32) -> u32 {
-    e.mem.u32(flash.wrapping_add(FLASH_NODE))
+fn flash_node(e: &mut Engine, flash: u32) -> u32 {
+    crate::setting::first_word(e, flash.wrapping_add(FLASH_NODE))
 }
 
 /// The reference's slot 0x100 (whether it is an actor): true or false in place for `008d0360`
@@ -2138,12 +2140,12 @@ fn position_in_frame(
     if parent != 0 {
         let node = flash_node(e, flash);
         if parent != parent_of(e, node) {
-            let node = flash_node(e, flash);
             if typed_call!(
                 FAMILY,
                 0x008c_7aa0,
                 super::actor_update::thread_is_special(e)
             ) {
+                let node = flash_node(e, flash);
                 let queue =
                     typed_call!(FAMILY, 0x0045_37b0, super::actor_update::current_object(e));
                 typed_call!(
@@ -2159,6 +2161,7 @@ fn position_in_frame(
                     )
                 );
             } else {
+                let node = flash_node(e, flash);
                 e.vcall(parent, 0xdc, &args![node, 1u32]);
             }
             let node = flash_node(e, flash);
@@ -2475,7 +2478,8 @@ pub fn fade_update(e: &mut Engine, this: Ptr, actor: u32) -> bool {
     // `FDIVR double` of the frame time (stored as a double) by the setting's float (`FLD dword`),
     // stored as a float; the alpha is loaded with `FLD dword`.
     let time = f64::from(frame_time(e));
-    let divisor = float_at(e, setting.wrapping_add(4));
+    let divisor = setting::float_at(e, setting);
+    let divisor = float_at(e, divisor);
     let step = to_float(x87_div(time, f64::from(divisor)));
     let alpha = float_at(e, process.wrapping_add(FADE_ALPHA));
     match state {

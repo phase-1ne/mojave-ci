@@ -114,14 +114,6 @@ fn new_shadow_light(e: &mut Engine) -> u32 {
     .addr()
 }
 
-/// Three words copied.
-fn copy_three(e: &mut Engine, to: u32, from: u32) {
-    for offset in [0u32, 4, 8] {
-        let word = e.mem.u32(from.wrapping_add(offset));
-        e.mem.set_u32(to.wrapping_add(offset), word);
-    }
-}
-
 // Typed from 00b5aac0
 /// `ShadowSceneNode::SetSunLight` (Xbox PDB, `thiscall(node, light)`, `ret 4`): the sun light
 /// deleted (its slot 0 with 1) and `pSunLight` cleared; a new `ShadowSceneLight` (null when its
@@ -153,11 +145,23 @@ pub fn set_sun_light(e: &mut Engine, this: Ptr, light: u32) {
         } else {
             0
         };
-        copy_three(e, directional.wrapping_add(LIGHT_AMBIENT), SUN_COLOUR);
-        copy_three(e, directional.wrapping_add(LIGHT_DIFFUSE), SUN_COLOUR);
+        let ambient = directional.wrapping_add(LIGHT_AMBIENT);
+        for offset in [0, 4] {
+            let word = e.mem.u32(SUN_COLOUR + offset);
+            e.mem.set_u32(ambient.wrapping_add(offset), word);
+        }
+        // The first revision changes between the green and blue ambient stores.
+        let blue = e.mem.u32(SUN_COLOUR + 8);
         let revision = directional.wrapping_add(LIGHT_REVISION);
-        let raised = e.mem.u32(revision).wrapping_add(2);
-        e.mem.set_u32(revision, raised);
+        e.mem.set_u32(revision, e.mem.u32(revision).wrapping_add(1));
+        let count = e.mem.u32(revision);
+        e.mem.set_u32(ambient.wrapping_add(8), blue);
+        for offset in [0, 4, 8] {
+            let word = e.mem.u32(SUN_COLOUR + offset);
+            e.mem
+                .set_u32(directional.wrapping_add(LIGHT_DIFFUSE + offset), word);
+        }
+        e.mem.set_u32(revision, count.wrapping_add(1));
         directional
     };
     let shadow_light = new_shadow_light(e);

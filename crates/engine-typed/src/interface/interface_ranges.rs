@@ -24,7 +24,6 @@ pub const IN_PLACE: &[u32] = &[
     0x0044_ddc0, // the word at +8
     0x0048_3710, // an empty destructor
     0x004b_7210, // the manager singleton
-    0x0055_9450, // the word at +0
     0x005a_e380, // a list's count
     0x0063_3c90, // a smart pointer's constructor
     0x0068_15c0, // a word's own address
@@ -131,18 +130,6 @@ pub mod in_place {
         u32::from(e.mem.u8(form.wrapping_add(4)))
     }
 
-    /// `00403e20`: an object's +4 field address, or a zeroed global float for null.
-    pub const ZERO_FLOAT: u32 = 0x0120_2800;
-    #[inline]
-    pub fn setting_value_address(e: &mut Engine, setting: u32) -> u32 {
-        if setting == 0 {
-            e.set_global(ZERO_FLOAT, 0.0f32);
-            ZERO_FLOAT
-        } else {
-            setting.wrapping_add(4)
-        }
-    }
-
     /// `004be180`: an armor's damage threshold float at +0x17c, as `ST0` holds it.
     #[inline]
     pub fn armor_damage_threshold(e: &Engine, form: u32) -> f64 {
@@ -236,7 +223,7 @@ pub fn fn_007002d0(e: &mut Engine, this: Ptr) -> Ptr {
 
 // Typed from 00700300
 pub fn fn_00700300(e: &mut Engine, this: Ptr) -> u32 {
-    e.mem.u32(this.byte_add(0x20).addr())
+    crate::setting::first_word(e, this.byte_add(0x20).addr())
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -608,8 +595,8 @@ pub fn fn_00705fc0(e: &mut Engine, this: Ptr, value: u32) -> u32 {
 
 // Typed from 00706060
 pub fn fn_00706060(e: &mut Engine, _this: Ptr) -> f32 {
-    let geometry = e.mem.u32(TERMINAL_GEOMETRY);
-    if geometry != 0 {
+    if crate::setting::first_word(e, TERMINAL_GEOMETRY) != 0 {
+        let geometry = crate::setting::first_word(e, TERMINAL_GEOMETRY);
         let fade = f64::from(typed_call!(
             crate::pathing::FAMILY,
             0x006d_2c40,

@@ -5158,14 +5158,14 @@ fn mass_properties_solid(e: &mut Engine, implementation: u32, frame: u32) {
         let d = fld(determinant);
         let twice = |value: f64| (x87_step(value) + value).value();
         // 00d7b8b4: the sum kept at `frame + 0x80`.
-        let t = cx * bx + bx * ax;
+        let t = (x87_step(cx) * bx + x87_step(bx) * ax).value();
         let t = (x87_step(t) + x87_step(cx) * ax).value();
         let t = (x87_step(ax) * ax + t).value();
         let t = (x87_step(t) + x87_step(bx) * bx).value();
         let t = (x87_step(t) + x87_step(cx) * cx).value();
         first_moments[0] = (x87_step(d) * t + fld(first_moments[0])).single();
         // 00d7b90c: the sum at `frame + 0x90`.
-        let t = cz * by + bz * ay;
+        let t = (x87_step(cz) * by + x87_step(bz) * ay).value();
         let t = (x87_step(t) + x87_step(az) * cy).value();
         let t = (x87_step(t) + x87_step(cz) * ay).value();
         let t = (x87_step(t) + x87_step(az) * by).value();
@@ -5175,14 +5175,14 @@ fn mass_properties_solid(e: &mut Engine, implementation: u32, frame: u32) {
         let t = (x87_step(t) + twice(cy * cz)).value();
         second_moments[0] = (x87_step(t) * d + fld(second_moments[0])).single();
         // 00d7b980: the sum at `frame + 0x84`.
-        let t = ay * by + cy * by;
+        let t = (x87_step(ay) * by + x87_step(cy) * by).value();
         let t = (x87_step(t) + x87_step(cy) * ay).value();
         let t = (x87_step(t) + x87_step(ay) * ay).value();
         let t = (x87_step(t) + x87_step(by) * by).value();
         let t = (x87_step(t) + x87_step(cy) * cy).value();
         first_moments[1] = (x87_step(t) * d + fld(first_moments[1])).single();
         // 00d7b9de: the sum at `frame + 0x94`.
-        let t = az * bx + bz * cx;
+        let t = (x87_step(az) * bx + x87_step(bz) * cx).value();
         let t = (x87_step(t) + x87_step(cz) * ax).value();
         let t = (x87_step(t) + x87_step(az) * cx).value();
         let t = (x87_step(t) + x87_step(bz) * ax).value();
@@ -5192,14 +5192,14 @@ fn mass_properties_solid(e: &mut Engine, implementation: u32, frame: u32) {
         let t = (x87_step(t) + twice(cz * cx)).value();
         second_moments[1] = (x87_step(t) * d + fld(second_moments[1])).single();
         // 00d7ba36: the sum at `frame + 0x88`.
-        let t = bz * cz + az * bz;
+        let t = (x87_step(bz) * cz + x87_step(az) * bz).value();
         let t = (x87_step(t) + x87_step(cz) * az).value();
         let t = (x87_step(t) + x87_step(az) * az).value();
         let t = (x87_step(t) + x87_step(bz) * bz).value();
         let t = (x87_step(t) + x87_step(cz) * cz).value();
         first_moments[2] = (x87_step(t) * d + fld(first_moments[2])).single();
         // 00d7ba9e: the sum at `frame + 0x98`.
-        let t = cy * bx + by * ax;
+        let t = (x87_step(cy) * bx + x87_step(by) * ax).value();
         let t = (x87_step(t) + x87_step(ay) * cx).value();
         let t = (x87_step(t) + x87_step(cy) * ax).value();
         let t = (x87_step(t) + x87_step(ay) * bx).value();
@@ -11911,6 +11911,35 @@ mod tests {
         e.mem.set_f32(imp + 0x1a0, 7.0);
         e.call(0x00d7_b600, &args![imp]);
         assert_eq!(e.mem.f32(imp + 0x1a0), 7.0);
+    }
+
+    #[test]
+    fn solid_inertia_rounds_each_face_product_at_single_precision() {
+        use engine_core::x87::{control_word, set_control_word};
+
+        let (mut e, _) = bench();
+        let (hull, imp) = fresh_hull(&mut e);
+        let x = f32::from_bits(1.0f32.to_bits() + 3503);
+        let step = 1.0 / 4096.0;
+        grid(&mut e, imp, [0.0; 4], [x * step, step, step, 0.0]);
+        put_vec(&mut e, imp + 0x80, [0.0; 4]);
+        e.mem.set_i32(imp + 0x1a8, 3);
+        let a = [4096, 4096, 4096];
+        let b = [-4096, 4096, -4096];
+        let k = [-4096, -4096, 4096];
+        let l = [4096, -4096, -4096];
+        let mut head = 0;
+        for face in [[a, b, k], [a, l, b], [a, k, l], [b, l, k]] {
+            head = triangle_node(&mut e, face, head, [0; 3]);
+        }
+        e.mem.set_u32(imp + 0x3c, head);
+        let saved = control_word();
+        set_control_word(0x007f);
+        e.call(0x00d7_62f0, &args![hull]);
+        set_control_word(saved);
+        // Rounding each step to 24 bits gives 32 * 8399121 * 2^-23 for x, scaled by 1/(160x).
+        assert_eq!(e.mem.u32(imp + 0x184), 0x3ecc_e2b2);
+        assert_eq!(e.mem.u32(imp + 0x198), 0x3ecc_e2b2);
     }
 
     #[test]

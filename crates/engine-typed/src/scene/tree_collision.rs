@@ -482,7 +482,9 @@ fn scaled<const N: usize>(e: &mut Engine, object: u32, offsets: [u32; N], factor
             0x004a_3e90,
             dispatch::math::havok_scale(e, value)
         );
-        x87_store32(x87_mul(x87_load32(value.to_bits()), x87_m32(factor)))
+        let scaled = x87_store32(x87_mul(x87_load32(value.to_bits()), x87_m32(factor)));
+        e.mem.set_u32(object + offset, scaled);
+        scaled
     })
 }
 
@@ -552,13 +554,12 @@ pub fn make_havok_leaves(
             0x0056_e090,
             crate::cell_refs::lifecycle::tesobjectrefr_query_2(e, crate::word_as(info))
         );
-        let shape = if count == 1 {
-            single_shape(e, locals, tree, factor)
+        if count == 1 {
+            if let Some(shape) = single_shape(e, locals, tree, factor) {
+                e.mem.set_u32(info + PHANTOM_INFO_SHAPE, shape);
+            }
         } else {
-            Some(spheres_shape(e, locals, tree, count, factor))
-        };
-        if let Some(shape) = shape {
-            e.mem.set_u32(info + PHANTOM_INFO_SHAPE, shape);
+            spheres_shape(e, locals, tree, count, factor);
         }
         let filter = locals.filter();
         typed_call!(
@@ -645,6 +646,10 @@ fn box_shape(e: &mut Engine, locals: Locals, [x, y, z, extents @ ..]: [u32; 6]) 
     let [translation, half_extents] = locals.vectors();
     typed_call!(FAMILY, 0x0066_d550, construct_transform_info(e, info));
     let [a, b, c] = extents.map(|extent| x87_store32(x87_mul(x87_load32(extent), 0.5)));
+    for (offset, half) in [0, 4, 8].into_iter().zip([a, b, c]) {
+        e.mem
+            .set_u32(locals.object() + OBJECT_EXTENT + offset, half);
+    }
     let centre = x87_store32(x87_add(x87_load32(z), x87_m32(c)));
     construct_vector(e, translation, [x, y, centre, 0]);
     construct_vector(e, half_extents, [a, b, c, 0]);
@@ -725,14 +730,8 @@ fn capsule_shape(e: &mut Engine, locals: Locals, [x, y, z, radius, height, _]: [
     wrapped(e, shape)
 }
 
-/// The `hkpShape` of the spheres among the tree's collision objects; each other one is a warning.
-fn spheres_shape(
-    e: &mut Engine,
-    locals: Locals,
-    tree: Ptr<CSpeedTreeRT>,
-    count: u32,
-    factor: u32,
-) -> u32 {
+/// Store the spheres' shape in the phantom before releasing the sphere list.
+fn spheres_shape(e: &mut Engine, locals: Locals, tree: Ptr<CSpeedTreeRT>, count: u32, factor: u32) {
     let info = Ptr::new(locals.shape_info());
     let spheres = Ptr::new(info.addr() + SPHERES_INFO_ARRAY);
     let [sphere, _] = locals.vectors();
@@ -758,6 +757,7 @@ fn spheres_shape(
         .addr()
     });
     let shape = wrapped(e, shape);
+    e.mem
+        .set_u32(locals.phantom_info() + PHANTOM_INFO_SHAPE, shape);
     typed_call!(FAMILY, 0x0066_d7a0, destruct_spheres_info(e, info));
-    shape
 }

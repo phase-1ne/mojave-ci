@@ -30,10 +30,9 @@ const NO_HANDLER_FORMAT: u32 = 0x010d_7cb0;
 /// `hkCommandRouter::consumeCommands` (Xbox PDB; `this` = the router, then `(out, archive)`,
 /// `RET 8`). Reads command bytes from the archive (`hkIArchive::readArrayGeneric`, one byte at
 /// a time into a four-byte local that keeps its other three bytes between rounds; they are
-/// not initialised in the exe and the handlers read only the low byte, so the local starts at
-/// zero here) until the byte is 0xF0 or the archive is not ok, then stores 1 at the byte
-/// `out`. For a command other than 0xF0 it looks the byte up in the router's handler map (the
-/// map is at `this + 8`, `00cb1980`); a found, non-null handler gets its virtual method at
+/// uninitialised in the exe and start at zero here) until the byte is 0xF0 or the archive
+/// is not ok, then stores 1 at the byte `out`. For any other command it looks the byte up in
+/// the handler map at `this + 8` (`00cb1980`). A non-null handler gets its virtual method at
 /// slot `0xC` called with the whole command word. Otherwise: commands 0xB0 and 0xB1 first read
 /// a quad vector (`00ddac60`) and 0xB0 also eight bytes; then a message array with 128 bytes
 /// of local storage (capacity word 0x80000080) is made, `VDB: Found a command (%x) with no

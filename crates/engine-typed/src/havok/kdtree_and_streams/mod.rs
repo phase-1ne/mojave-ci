@@ -57,7 +57,7 @@ entry!(0x00dd_b550,hkinspectprocess_dispatch::hk_inspect_process_remove_top_leve
 entry!(0x00dd_b670,hkinspectprocess_service::the_constructor_registers_with_the_context_and_the_destructor_undoes_it(Ptr)),
 entry!(0x00dd_b770,hkinspectprocess_dispatch::hk_inspect_process_write_object(Ptr, u32, u32, u32, u32) -> u32),
 entry!(0x00dd_ba20,hkinspectprocess_service::hk_inspect_process_step(Ptr, u32)),
-entry!(0x00dd_bae0,hkinspectprocess_link::hk_inspect_process_consume_command(Ptr, u8)),
+entry!(0x00dd_bae0,hkinspectprocess_link::hk_inspect_process_consume_command(Ptr, u32)),
 entry!(0x00df_3210,hkkdtreebuilder_dispatch::eight_vectors_are_zeroed(u32) -> u32),
 entry!(0x00df_3250,hkkdtreebuilder_link::the_leading_zero_trick_counts_sixteen_bit_zeros(u32) -> u32),
 entry!(0x00df_3330,hkkdtreebuilder_dispatch::entries_are_set_and_vectors_copied_ov3(u32, u32, u32, u32, u32, i32) -> u32),

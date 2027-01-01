@@ -277,6 +277,18 @@ fn spline_distance_individual() {
     .assert_same();
 }
 #[test]
+fn individual_tolerance_rounds_before_comparison() {
+    let mut e = Engine::new_untyped_for_test();
+    let [knots, controls, params, limits, _, _, _, out] = spline_fixture(&mut e, 0).map(Ptr::new);
+    let points = span::vector_record(&mut e, &[[1.001, 0.0, 0.0, 0.0]]);
+    e.mem.set_f32(limits.addr() + 64, 1.0);
+    havok::spline_distance::individual(
+        &mut e, out, 5, 3, controls, knots, 0, points, params, limits,
+    );
+    // 00e551c1 rounds 1 + 0.001f32 to 1.001f32, exactly the distance at the origin.
+    assert_eq!(e.mem.u8(out.addr()), 1);
+}
+#[test]
 fn spline_distance_search() {
     Diff::new(entry!(
     0x00e5_5200,
@@ -352,6 +364,33 @@ fn spline_arrays_spans_covered() {
     .assert_same();
 }
 #[test]
+fn last_span_requires_the_left_margin() {
+    let mut e = Engine::new_untyped_for_test();
+    let [knots, _, params, _, _, _, _, out] = spline_fixture(&mut e, 0).map(Ptr::new);
+    values(&mut e, params.addr() + 64, &[0.5, 1.5, 2.0]);
+    havok::spline_arrays::spans_covered(&mut e, out, 5, 3, knots, 2, params, 0.01);
+    // 00e57553 skips the last mark because 2.0 is below 2.0 + 0.01.
+    assert_eq!(e.mem.u8(out.addr()), 0);
+}
+#[test]
+fn span_marks_clear_the_returned_size() {
+    let mut e = Engine::new_untyped_for_test();
+    let [knots, _, params, _, _, _, _, out] = spline_fixture(&mut e, 0).map(Ptr::new);
+    let block = e.mem.alloc(64);
+    e.mem.set_u32(block + 60, u32::MAX);
+    e.register_double(ALLOCATE, move |e, a| {
+        assert_eq!(e.mem.u32(a[1]), 60);
+        e.mem.set_u32(a[1], 64);
+        block.into_ret()
+    });
+    e.register_double(FREE, |_, _| Ret::default());
+    array(&mut e, knots.addr(), 64);
+    values(&mut e, knots.addr() + 64, &[0.0; 64]);
+    havok::spline_arrays::spans_covered(&mut e, out, 59, 3, knots, -1, params, 0.01);
+    // 00e574ca reloads 64 for memset, so the four bytes past mark 59 are zero too.
+    assert_eq!(e.mem.u32(block + 60), 0);
+}
+#[test]
 fn spline_input_by_chords() {
     Diff::new(entry!(
         0x00e5_8210,
@@ -381,6 +420,59 @@ fn spline_input_by_parameters() {
     .run()
     .assert_same();
 }
+
+fn rounded_blocks(e: &mut Engine) {
+    e.register_double(ALLOCATE, |e, a| {
+        let requested = e.mem.u32(a[1]);
+        let bytes = (requested + 15) & !15;
+        e.mem.set_u32(a[1], bytes);
+        let block = e.mem.alloc(bytes);
+        if requested == 12 {
+            e.mem.set_f32(block + 12, 1.0);
+        }
+        block.into_ret()
+    });
+}
+
+#[test]
+fn fit_arrays_copies_the_extra_parameter() {
+    let mut e = Engine::new_untyped_for_test();
+    let [a, b, c, d, u, v, w, x] = spline_fixture(&mut e, 0);
+    rounded_blocks(&mut e);
+    values(&mut e, c + 64, &[0.0, 0.5, 1.0]);
+    values(&mut e, b + 64, &[0.0; 12]);
+    values(&mut e, a + 64, &[0.0, 0.0, 1.0, 1.0]);
+    values(&mut e, d + 64, &[0.0; 8]);
+    e.register_double(0x00e5_7d60, move |e, args| {
+        // 00e58511 gives 16 / 4 parameters, so 00e58363 copies the spare 1.0 too.
+        assert_eq!(args[0], 2);
+        assert_eq!(e.mem.u32(args[2] + 4), 4);
+        assert_eq!(e.mem.f32(e.mem.u32(args[2]) + 12), 1.0);
+        // Return a line in the fixture's borrowed buffers.
+        e.mem.set_u32(args[6], 1);
+        for (header, data, len) in [(args[7], a + 64, 4), (args[8], d + 64, 2)] {
+            e.mem.set_u32(header, data);
+            e.mem.set_u32(header + 4, len);
+            e.mem.set_u32(header + 8, 0x8000_0000 | len);
+        }
+        Ret::default()
+    });
+    havok::spline_input::fit_arrays(
+        &mut e,
+        3,
+        Ptr::new(c + 64),
+        Ptr::new(b + 64),
+        1,
+        1.0,
+        Ptr::new(w),
+        Ptr::new(u),
+        Ptr::new(x),
+        Ptr::new(v),
+    );
+    assert_eq!(e.mem.u32(w), 4);
+    assert_eq!(e.mem.u32(x), 2);
+}
+
 #[test]
 fn spline_input_fit_arrays() {
     Diff::new(entry!(
@@ -445,6 +537,23 @@ fn spline_removal_errors() {
     .assert_same();
 }
 #[test]
+fn partial_removal_shrinks_both_arrays_by_the_request() {
+    let mut e = Engine::new_untyped_for_test();
+    let [a, b, ..] = spline_fixture(&mut e, 0);
+    array(&mut e, a, 8);
+    values(&mut e, a + 64, &[0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0]);
+    array(&mut e, b, 5);
+    values(&mut e, b + 64, &[0.0; 20]);
+    e.mem.set_f32(b + 64, 2.0);
+    // Errors 0 and 2 allow one shift, but the headers lose two from 5 and 8.
+    let removed =
+        havok::spline_removal::remove(&mut e, 4, 2, Ptr::new(a), Ptr::new(b), 0.5, 4, 2, 2, 1.0);
+    assert_eq!(removed, 1);
+    assert_eq!(e.mem.u32(b + 4), 3);
+    assert_eq!(e.mem.u32(a + 4), 6);
+}
+
+#[test]
 fn spline_removal_remove() {
     Diff::new(entry!(
     0x00e5_56f0,
@@ -481,6 +590,56 @@ fn spline_fit_least_squares() {
     .run()
     .assert_same();
 }
+
+fn reduce_line(e: &mut Engine, samples: &[f32]) {
+    let [a, b, c, d, _, _, w, _] = spline_fixture(e, 0);
+    let count = u32::try_from(samples.len()).unwrap();
+    let last = i32::try_from(count).unwrap() - 1;
+    array(e, a, count + 2);
+    e.mem.set_f32(a + 64, 0.0);
+    values(e, a + 68, samples);
+    e.mem.set_f32(a + 68 + 4 * count, 1.0);
+    for header in [b, c, d] {
+        array(e, header, count);
+    }
+    values(e, b + 64, &vec![0.0; 4 * samples.len()]);
+    values(e, c + 64, samples);
+    values(e, d + 64, &vec![0.0; samples.len()]);
+    e.mem.set_u32(w, count - 1);
+    let removed = havok::spline_fit::reduce(
+        e,
+        Ptr::new(w),
+        1,
+        Ptr::new(a),
+        Ptr::new(b),
+        last,
+        Ptr::new(c),
+        Ptr::new(d),
+        1.0,
+        0,
+    );
+    assert_eq!(removed, last - 1);
+    assert_eq!(e.mem.u32(w), 1);
+}
+
+#[test]
+fn final_knot_skips_the_error_shift() {
+    let mut e = Engine::new_untyped_for_test();
+    // Five knots minus one reaches the degree-one limit of four at 00e56ffc.
+    e.register(0x00e5_4c10, |_, _| panic!("shift after the final removal"));
+    reduce_line(&mut e, &[0.0, 0.5, 1.0]);
+}
+
+#[test]
+fn recompute_only_the_affected_knot_errors() {
+    let mut e = Engine::new_untyped_for_test();
+    e.set_call_counts(Some(Default::default()));
+    reduce_line(&mut e, &[0.0, 0.25, 0.5, 0.75, 1.0]);
+    // Three initial trials, then only index 2 (= 2 - 1 + 1) twice, then the exit.
+    let trials = (0x00e5_55f0u64 << 32) | 0x00e5_52f0;
+    assert_eq!(e.call_counts().unwrap().get(&trials), Some(&5));
+}
+
 #[test]
 fn spline_fit_reduce() {
     Diff::new(entry!(
@@ -496,6 +655,215 @@ fn spline_fit_reduce() {
     .run()
     .assert_same();
 }
+// Retain the six blocks so that tests can inspect the contents at release.
+fn reduce_inserted_knot(e: &mut Engine) -> u32 {
+    let [knots, controls, params, distances, _, _, last, _] = spline_fixture(e, 0).map(Ptr::new);
+    array(e, knots.addr(), 9);
+    values(e, knots.addr() + 64, &[0., 0., 0., 0., 1.5, 3., 3., 3., 3.]);
+    array(e, controls.addr(), 5);
+    for (i, p) in (0..).zip([
+        [0., 0., 0., 0.],
+        [0.5, 1., 0., 0.],
+        [2., 2., 0.5, 0.],
+        [3.5, 1., 1., 0.],
+        [4., 0., 1., 0.],
+    ]) {
+        values(e, controls.addr() + 64 + 16 * i, &p);
+    }
+    e.mem.set_u32(last.addr(), 4);
+    array(e, params.addr(), 7);
+    values(e, params.addr() + 64, &[0., 0.5, 1., 1.5, 2., 2.5, 3.]);
+    array(e, distances.addr(), 7);
+    values(e, distances.addr() + 64, &[-0.0; 7]);
+    let base = e.mem.alloc(6 * 64);
+    values(e, base, &[1.; 6 * 16]);
+    let mut next = base;
+    e.register_double(ALLOCATE, move |e, a| {
+        let block = next;
+        next += 64;
+        let size = e.mem.u32(a[1]);
+        assert_eq!(size, if block == base { 36 } else { 28 });
+        e.mem.set_u32(a[1], (size + 15) & !15);
+        block.into_ret()
+    });
+    e.register_double(FREE, |_, _| Ret::default());
+    e.call_log = Some(Vec::new());
+    let removed =
+        havok::spline_fit::reduce(e, last, 3, knots, controls, 6, params, distances, 0.01, 0);
+    assert_eq!(removed, 1);
+    base
+}
+#[test]
+fn reduction_backs_up_all_distances_and_frees_the_copy_first() {
+    let mut e = Engine::new_untyped_for_test();
+    let backup = reduce_inserted_knot(&mut e) + 5 * 64;
+    // 00e56ea3 and 00e56ee1 preserve seven negative zeros, then 00e5712f frees 32 bytes.
+    for i in 0..7 {
+        assert_eq!(e.mem.u32(backup + 4 * i), 0x8000_0000);
+    }
+    assert_eq!(e.mem.f32(backup + 28), 1.0);
+    let calls = e.call_log.unwrap();
+    let (_, args) = calls.iter().find(|(addr, _)| *addr == FREE).unwrap();
+    assert_eq!(args[1..], [backup, 32]);
+}
+#[test]
+fn final_removal_leaves_the_error_slot_in_place() {
+    let mut e = Engine::new_untyped_for_test();
+    let errors = reduce_inserted_knot(&mut e);
+    // Eight knots equal 2 * 3 + 2 at 00e56ffc, so slot four keeps the exact midpoint error.
+    assert_eq!(e.mem.u32(errors + 16), 0);
+    let calls = e.call_log.unwrap();
+    assert!(!calls.iter().any(|(addr, _)| *addr == 0x00e5_4c10));
+}
+#[test]
+fn reduction_initializes_the_full_work_blocks() {
+    let mut e = Engine::new_untyped_for_test();
+    let base = reduce_inserted_knot(&mut e);
+    // 00e56af2 and 00e56b4c clear eight words each, including sample six and the padding.
+    for block in [base + 64, base + 128] {
+        assert_eq!(e.mem.u64(block + 24), 0);
+    }
+    assert_eq!(e.mem.u32(base + 44), 0x7f7f_ffee);
+    assert_eq!(e.mem.f32(base + 192), 1.0);
+}
+#[test]
+fn linear_reduction_commits_before_removal() {
+    for height in [0.0, 0.5] {
+        let mut e = Engine::new_untyped_for_test();
+        let [_, _, _, _, _, _, last, _] = spline_fixture(&mut e, 0).map(Ptr::new);
+        let knots = span::float_record(&mut e, &[0., 0., 0.5, 1., 1.]);
+        let controls = span::vector_record(&mut e, &[[0.; 4], [height, 0., 0., 0.], [0.; 4]]);
+        let params = span::float_record(&mut e, &[0., 0.5, 1.]);
+        let distances = span::float_record(&mut e, &[0.; 3]);
+        e.mem.set_u32(last.addr(), 2);
+        let data = e.mem.u32(distances.addr());
+        e.register_double(0x00e5_56f0, move |e, _| {
+            // At 00e56fd8 the middle basis is one, so its distance already equals the height.
+            assert_eq!(e.mem.f32(data + 4), height);
+            let removed = havok::spline_removal::remove(
+                e,
+                2,
+                1,
+                knots,
+                controls,
+                0.5,
+                2,
+                1,
+                1,
+                f32::from_bits(0x7f7f_ffee),
+            );
+            assert_eq!(e.mem.u32(knots.addr() + 4), 4);
+            removed.into_ret()
+        });
+        e.call_log = Some(Vec::new());
+        havok::spline_fit::reduce(
+            &mut e, last, 1, knots, controls, 2, params, distances, 1.0, 0,
+        );
+        let calls = e.call_log.unwrap();
+        let sizes: Vec<_> = calls
+            .iter()
+            .filter(|(p, _)| *p == FREE)
+            .map(|(_, a)| a[2])
+            .collect();
+        assert_eq!(sizes, [12, 12, 12, 12, 12, 20]);
+    }
+}
+#[test]
+fn reduction_recomputes_only_the_affected_knots() {
+    let mut e = Engine::new_untyped_for_test();
+    let [_, controls, params, _, _, _, last, _] = spline_fixture(&mut e, 0).map(Ptr::new);
+    let knots = span::float_record(&mut e, &[0., 0., 1., 2., 3., 4., 5., 5.]);
+    for i in 0..6 {
+        values(
+            &mut e,
+            controls.addr() + 64 + 16 * i,
+            &[i as f32, 0., 0., 0.],
+        );
+        e.mem.set_f32(params.addr() + 64 + 4 * i, i as f32);
+    }
+    let distances = span::float_record(&mut e, &[0.; 6]);
+    e.call_log = Some(Vec::new());
+    havok::spline_fit::reduce(
+        &mut e, last, 1, knots, controls, 5, params, distances, 0.01, 0,
+    );
+    let calls = e.call_log.unwrap();
+    let (_, args) = calls
+        .iter()
+        .filter(|(p, _)| *p == 0x00e5_55f0)
+        .nth(1)
+        .unwrap();
+    // At 00e57024 the first minimum is 2, giving upper = 2 - 1 + 1 and lower = max(1, 2).
+    assert_eq!(args[5..], [2, 2]);
+}
+#[test]
+fn spline_reduction_rejects_nan_and_stops_at_the_last_removal() {
+    for (count, tolerance, removed) in [(2, f32::NAN, 0), (2, 0.0, 1), (4, 0.0, 1)] {
+        let mut e = Engine::new_untyped_for_test();
+        e.call_log = Some(vec![]);
+        e.typed_apply_for_test(&[&engine_typed::havok::HAVOK], "havok");
+        let [knots, controls, params, distances, _, _, last, _] = buffers(&mut e);
+        heap(&mut e);
+        crt(&mut e);
+        constants(&mut e);
+        e.mem.set_u32(last, count);
+        array(&mut e, knots, count + 3);
+        array(&mut e, controls, count + 1);
+        array(&mut e, params, count + 1);
+        array(&mut e, distances, count + 1);
+        for i in 0..=count {
+            let u = i as f32 / count as f32;
+            e.mem.set_f32(knots + 68 + 4 * i, u);
+            e.mem.set_f32(params + 64 + 4 * i, u);
+            let x = [0.0, 1.0, 2.0, 4.0, 8.0][i as usize];
+            e.mem.set_f32(controls + 64 + 16 * i, x);
+        }
+        e.mem.set_f32(knots + 64 + 4 * (count + 2), 1.0);
+        let result = e.call(
+            0x00e5_6a00,
+            &args![last, 1u32, knots, controls, count, params, distances, tolerance, controls],
+        );
+        // Knot 2 lies on the line. 00e56e17 rejects NaN and 00e56ffc stops at four knots.
+        assert_eq!(result.u32(), removed);
+        assert_eq!(e.mem.u32(last), count - removed);
+        assert_eq!(e.mem.u32(knots + 4), count + 3 - removed);
+        assert_eq!(e.mem.u32(controls + 4), count + 1 - removed);
+        let calls = e.call_log.as_ref().unwrap();
+        let starts: Vec<_> = calls
+            .iter()
+            .filter(|(addr, _)| *addr == 0x00e5_4bd0)
+            .map(|(_, args)| args[0])
+            .collect();
+        let ranges: Vec<_> = calls
+            .iter()
+            .filter(|(addr, _)| *addr == 0x00e5_55f0)
+            .map(|(_, args)| (args[5], args[6]))
+            .collect();
+        if count == 4 {
+            assert_eq!(starts, [2, 2]);
+            assert_eq!(ranges, [(2, 4), (2, 2)]);
+        } else {
+            assert!(starts.is_empty());
+            assert_eq!(ranges, [(2, 2)]);
+        }
+        let frees: Vec<_> = calls
+            .iter()
+            .filter(|(addr, _)| *addr == FREE)
+            .map(|(_, args)| args[2])
+            .collect();
+        assert_eq!(frees.len(), 5 + removed as usize);
+        if removed != 0 {
+            assert_eq!(frees[0], 4 * (count + 1));
+            let steps: Vec<_> = calls
+                .iter()
+                .map(|(addr, _)| *addr)
+                .filter(|&addr| matches!(addr, ALLOCATE | 0x00e5_56f0 | 0x00e5_4c10 | FREE))
+                .collect();
+            assert_eq!(steps[5..7], [ALLOCATE, 0x00e5_56f0]);
+            assert_eq!(steps[7], if count == 2 { FREE } else { 0x00e5_4c10 });
+        }
+    }
+}
+
 #[test]
 fn spline_fit_fit() {
     Diff::new(entry!(
@@ -512,6 +880,22 @@ fn spline_fit_fit() {
     .run()
     .assert_same();
 }
+#[test]
+fn elevated_knots_use_the_granted_block() {
+    let mut e = Engine::new_untyped_for_test();
+    let [a, b, _, _, _, _, w, _] = spline_fixture(&mut e, 0);
+    rounded_blocks(&mut e);
+    array(&mut e, a, 4);
+    values(&mut e, a + 64, &[0.0, 0.0, 1.0, 1.0]);
+    array(&mut e, b, 2);
+    e.mem.set_u32(w, 1);
+    havok::spline_fit::elevate(&mut e, Ptr::new(w), 1, Ptr::new(a), Ptr::new(b), 1);
+    // Six floats request 24 bytes, so 00e55e1f divides the granted 32 by four.
+    assert_eq!(e.mem.u32(w), 2);
+    assert_eq!(e.mem.u32(a + 4), 8);
+    assert_eq!(e.mem.u32(a + 8), 8);
+}
+
 #[test]
 fn spline_fit_elevate() {
     Diff::new(entry!(

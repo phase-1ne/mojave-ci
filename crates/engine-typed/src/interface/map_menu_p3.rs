@@ -47,6 +47,7 @@ use super::map_menu_p2;
 use super::menu_manager_p2::{child_by_name, ftol2, trait_by_name, ADD_USER_TRAIT};
 use super::stats_menu;
 use crate::game_update;
+use crate::setting;
 use crate::{crt, dispatch, draw_f, extra_data, forms, hud, multibound, pathing, scene};
 use engine_core::prelude::*;
 use engine_core::typed_call;
@@ -330,17 +331,10 @@ fn now(e: &Engine) -> u32 {
     e.mem.u32(TIMER + TIMER_TIME)
 }
 
-/// A setting's value address (`00403e20`, `00408d60` and `0043d4d0` on a constant setting object:
-/// its `+4`).
-#[inline]
-fn setting_value(at: u32) -> u32 {
-    at.wrapping_add(4)
-}
-
 /// The float a setting holds, loaded (a signalling NaN quieted).
 #[inline]
-fn setting_float(e: &Engine, setting: u32) -> u32 {
-    x87_quiet_bits(e.mem.u32(setting_value(setting)))
+fn setting_float(e: &mut Engine, setting: u32) -> u32 {
+    x87_quiet_bits(setting::float_bits(e, setting))
 }
 
 /// A float constant as an argument (`FLD dword; FSTP dword`): its bits, a signalling NaN quieted.
@@ -355,7 +349,7 @@ fn owner(e: &Engine, tile: u32) -> u32 {
     e.mem.u32(tile.wrapping_add(0x28))
 }
 
-/// A list node's item (`00559450`, its first word) and next (`00726070`, its +4).
+/// A list node's item (`006815c0`, its first word) and next (`00726070`, its +4).
 #[inline]
 fn item(e: &Engine, node: u32) -> u32 {
     e.mem.u32(node)
@@ -688,7 +682,7 @@ pub fn map_menu_do_idle(e: &mut Engine, this: Ptr) {
     if is_top(e, 0x3ff) {
         match page(e, singleton(e)).wrapping_sub(LOCAL_PAGE) {
             0 => {
-                if e.mem.u8(setting_value(LOCAL_STEP_SETTING)) != 0 {
+                if setting::byte(e, LOCAL_STEP_SETTING) != 0 {
                     let pipboy = get_pipboy(e);
                     if (typed_call!(
                         crate::interface::FAMILY,
@@ -752,10 +746,8 @@ fn idle_read_note(e: &mut Engine, at: u32) {
     }
     let elapsed = f64::from(now(e).wrapping_sub(field(e, at, NOTE_ENTER_TIME)));
     let thousand: f64 = e.global(THOUSAND_DOUBLE);
-    let wait = x87_mul(
-        x87_load32(e.mem.u32(setting_value(NOTE_DELAY_SETTING))),
-        thousand,
-    );
+    let delay = setting::float_bits(e, NOTE_DELAY_SETTING);
+    let wait = x87_mul(x87_load32(delay), thousand);
     if !matches!(
         wait.partial_cmp(&elapsed),
         Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal)
@@ -1731,7 +1723,8 @@ pub fn fn_00799dc0(e: &mut Engine, this: Ptr) {
         let marker_point = cursor.wrapping_add(0xc);
         let difference = cursor.wrapping_add(0x14);
         point2_new(e, cursor, centre_x, centre_y);
-        let first = item(e, field(e, at, MAP_TILE).wrapping_add(4));
+        let tile = field(e, at, MAP_TILE);
+        let first = crate::setting::first_word(e, tile.wrapping_add(4));
         e.mem.set_u32(node, first);
         let mut best = float_constant(e, LARGEST_FLOAT);
         let mut found = 0u32;
@@ -1849,7 +1842,7 @@ fn show_note_subtitle(e: &mut Engine, at: u32, flag: u8) {
             0x0069_50d0,
             pathing::search::entry_8(e, Ptr::new(at.wrapping_add(SUBTITLES)), 0)
         );
-        let text = item(e, element);
+        let text = crate::setting::first_word(e, element);
         let [h0, h1, h2] = point_at(e, copy);
         typed_call!(
             super::FAMILY,
@@ -2193,8 +2186,10 @@ fn zoom_traits(
     let magnification = x87_store32(f64::from(clamped));
     let low = setting_float(e, min_setting);
     let above_low = x87_sub(x87_load32(magnification), x87_m32(low));
-    let high = setting_float(e, max_setting);
-    let span = x87_sub(x87_load32(high), x87_m32(low));
+    // Both calls come before either value is read.
+    let high = setting::float_at(e, max_setting);
+    let low = setting::float_at(e, min_setting);
+    let span = x87_sub(x87_load32(e.mem.u32(high)), x87_m32(e.mem.u32(low)));
     let fraction = x87_store32(x87_div(above_low, span));
     for &(id, from, to) in traits {
         let start = x87_load32(setting_float(e, from));
@@ -2213,7 +2208,7 @@ fn zoom_traits(
 /// it never reads is left out.
 fn zoom_cell_grid(e: &mut Engine, map: u32, magnification: u32) {
     let object = in_place::tile_node(e, map);
-    let side = e.mem.u32(setting_value(GRID_SETTING));
+    let side = setting::integer(e, GRID_SETTING);
     let two: f64 = e.global(TWO_DOUBLE);
     let mut index = 0u32;
     while object != 0 && index < side.wrapping_mul(side) {
@@ -2723,8 +2718,8 @@ fn set_point(e: &mut Engine, x: i32, y: i32) -> [u32; 3] {
 }
 
 /// The local map grid's side (the grid setting's value).
-fn local_grid_side(e: &Engine) -> i32 {
-    e.mem.i32(setting_value(GRID_SETTING))
+fn local_grid_side(e: &mut Engine) -> i32 {
+    setting::integer(e, GRID_SETTING).cast_signed()
 }
 
 /// The grid cell of a coordinate: `(00406d90(value) - offset) >> 12` less half the grid side
@@ -3137,7 +3132,7 @@ pub fn map_menu_add_quest_markers(e: &mut Engine, this: Ptr) {
         0x0095_2ba0,
         crate::ai::methods::player_character_get_current_target_list(e, crate::word_as(player))
     );
-    while e.mem.u8(setting_value(QUEST_MARKERS_SETTING)) != 0 && node != 0 && item(e, node) != 0 {
+    while setting::byte(e, QUEST_MARKERS_SETTING) != 0 && node != 0 && item(e, node) != 0 {
         let target = item(e, node);
         let reference = e
             .call(QUEST_TARGET_GET_REFERENCE, &args![target, 1u32])
@@ -3752,7 +3747,7 @@ fn door_destination(e: &mut Engine, door: u32) -> u32 {
             crate::word_as(door)
         )
     );
-    item(e, teleport)
+    crate::setting::first_word(e, teleport)
 }
 
 /// The door at `index` of a teleport path's doors (+0x10; `00558dd0`, the pathing family's).
@@ -4175,8 +4170,10 @@ fn local_map_step(e: &mut Engine, save: u8, position: u32) {
     if other_flag == 0 {
         e.call(OBJECT_SET_FLAG, &args![other, 1u32]);
     }
-    let column_offset = field(e, singleton(e), NEXT_LOCAL_GRID) % local_grid_side(e) as u32;
-    let row_offset = field(e, singleton(e), NEXT_LOCAL_GRID) / local_grid_side(e) as u32;
+    let grid = local_grid_side(e).cast_unsigned();
+    let column_offset = field(e, singleton(e), NEXT_LOCAL_GRID) % grid;
+    let grid = local_grid_side(e).cast_unsigned();
+    let row_offset = field(e, singleton(e), NEXT_LOCAL_GRID) / grid;
     // The texture pointer's constructor with null (`00633c90`, in place).
     e.mem.set_u32(texture, 0);
     let start = point_at(e, MARKER_START);
@@ -4578,7 +4575,7 @@ fn make_properties(e: &mut Engine, shape: u32, texture: u32, color: u32) {
     } else {
         0
     };
-    let picture = item(e, texture);
+    let picture = crate::setting::first_word(e, texture);
     engine_core::typed_call!(
         crate::shader::FAMILY,
         0x00bb_7a10,
@@ -4748,7 +4745,7 @@ fn save_local_map_texture(
                 ],
             );
         }
-        let picture = item(e, texture);
+        let picture = crate::setting::first_word(e, texture);
         // A texture's surface word (`D3DTexture_LockRect`, `0059bb30` in place: its +0x24).
         let surface = e.mem.u32(picture.wrapping_add(0x24));
         let object = typed_call!(
@@ -4809,4 +4806,53 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0079_ffb0, fn_0079ffb0(u8)),
         entry!(0x007a_19a0, fn_007a19a0(Ptr, u32)),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine_core::abi::RetVal;
+
+    /// Both limits of the zoom are asked for before either is read (`0079c706` to `0079c719`): a
+    /// stand-in that answers every setting with one word leaves the later one in it, so the range is 0.
+    #[test]
+    fn both_zoom_limits_are_asked_for_before_they_are_read() {
+        const TRAIT: i32 = 0xfa1;
+        let mut e = Engine::new_untyped_for_test();
+        e.typed_apply_for_test(
+            &[
+                &crate::draw_f::DRAW_F,
+                &crate::dispatch::DISPATCH,
+                &crate::game_update::GAME_UPDATE,
+            ],
+            "",
+        );
+        let settings = e.mem.alloc(4 * 8);
+        let [min, max, from, to] = [0, 8, 16, 24].map(|at| settings + at);
+        for (setting, value) in [(min, 2.0f32), (max, 10.0), (from, 1.0), (to, 4.0)] {
+            e.mem.set_u32(setting + 4, value.to_bits());
+        }
+        let tile = e.mem.alloc(4);
+        e.register(0x00a0_12d0, |e, a| {
+            e.mem.set_u32(a[0], a[2]);
+            0u32.into_ret()
+        });
+        let zoom = |e: &mut Engine| {
+            let traits = [(TRAIT, from, to); 3];
+            let magnification = zoom_traits(e, tile, 5.0f32.to_bits(), (min, max), &traits);
+            assert_eq!(f32::from_bits(magnification), 5.0);
+            f32::from_bits(e.mem.u32(tile))
+        };
+        assert_eq!(zoom(&mut e), 2.125);
+        e.register(0x0040_3e20, |e, a| {
+            const SHARED: u32 = 0x0200_0000;
+            if !e.mem.is_mapped(SHARED) {
+                e.map(SHARED, 0x1000);
+            }
+            let value = e.mem.u32(a[0] + 4);
+            e.mem.set_u32(SHARED, value);
+            SHARED.into_ret()
+        });
+        assert_eq!(zoom(&mut e), f32::INFINITY);
+    }
 }

@@ -786,15 +786,6 @@ fn array_add(e: &mut Engine, array: Ptr, item: Ptr) {
 /// Names `node` `"<slot name> <form name> (<form id>)"` (the text built with
 /// `sprintf` into a `BSString`, turned into an `NiFixedString`), as the
 /// weapon and the other parts are named.
-fn name_part_node(e: &mut Engine, node: Ptr, form: Ptr, slot: u32) {
-    let text = stack_alloc(e, 8);
-    e.call(STRING_INIT, &args![text]);
-    name_part_node_with(e, node, form, slot, text);
-    e.call(STRING_FREE, &args![text]);
-    stack_free(e, text);
-}
-
-/// [`name_part_node`] with the caller's `BSString` `text`.
 fn name_part_node_with(e: &mut Engine, node: Ptr, form: Ptr, slot: u32, text: Ptr) {
     let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, form));
     // Virtual slot 0x130 of the form: its name.
@@ -1333,7 +1324,9 @@ pub fn fn_004ab750(e: &mut Engine, this: Ptr<BipedAnim>, form: Ptr, flags: u8) {
         return;
     }
     let weapon_form = e.get(weapon, BipedObject::pParent);
-    name_part_node(e, loaded, weapon_form, WEAPON_SLOT);
+    let text = stack_alloc(e, 8);
+    e.call(STRING_INIT, &args![text]);
+    name_part_node_with(e, loaded, weapon_form, WEAPON_SLOT, text);
     let weapon_clone = e.get(object(this, 7), BipedObject::pPartClone);
     if e.call(0x004a_b730, &engine_core::args![form]).bool() && !weapon_clone.is_null() {
         e.call(SET_WEAPON_FLAG, &args![weapon_clone, 1u32]);
@@ -1355,6 +1348,8 @@ pub fn fn_004ab750(e: &mut Engine, this: Ptr<BipedAnim>, form: Ptr, flags: u8) {
             fire_weapon_state(e, this, requester);
         }
     }
+    e.call(STRING_FREE, &args![text]);
+    stack_free(e, text);
 }
 
 // Translated from 004abad0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1931,7 +1926,9 @@ fn finish_part(
     let requester = e.get(this, BipedAnim::m_pRequester);
     let mut result = result;
     let form = e.get(current, BipedObject::pParent);
-    name_part_node(e, result, form, slot);
+    let text = stack_alloc(e, 8);
+    e.call(STRING_INIT, &args![text]);
+    name_part_node_with(e, result, form, slot, text);
     e.call(FN_004AF240, &args![file, node, slot, requester]);
     if !e.get(current, BipedObject::bSkinned) && e.vcall(result.addr(), 0x0c, &[]).u32() != 0 {
         let world = e.call(NODE_PARENT, &args![result]).u32();
@@ -1983,6 +1980,8 @@ fn finish_part(
         e.call(SET_WEAPON_FLAG, &args![result, 1u32]);
     }
     e.set(current, BipedObject::pPartClone, result);
+    e.call(STRING_FREE, &args![text]);
+    stack_free(e, text);
 }
 
 // Translated from 004ad010 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -4986,6 +4985,44 @@ mod tests {
     }
 
     #[test]
+    fn weapon_name_survives_culling_and_the_requester_call() {
+        let mut e = engine();
+        tables(&mut e);
+        let this = biped(&mut e);
+        let form = object_with_slots(&mut e, &[(0x130, 0x7e7e)]);
+        e.mem.set_u8(form + 0x100, 0x10);
+        let requester = requester_with(&mut e, this, 0);
+        let check_actor = slot_target(&e, requester, 0x100);
+        let back = block(&mut e, 0x40);
+        set_slot(&mut e, this, 7, 0x1212, 0x3434, back);
+        returns(&mut e, FORM_TYPE, 0x28);
+        returns(&mut e, FORM_MODEL, 0xaaaa);
+        returns(&mut e, FN_004AEED0, 0x9090);
+        let name = text(&mut e, "Weapon");
+        e.register_double(SPRINTF, move |e, a| {
+            e.mem.set_u32(a[0], name);
+            ret(0)
+        });
+        e.register(SET_WEAPON_FLAG, |e, a| {
+            e.mem.set_u32(a[0] + 0x30, a[1]);
+            ret(0)
+        });
+        e.register_double(STRING_FREE, move |e, a| {
+            assert_eq!(e.mem.u32(a[0]), name);
+            assert_eq!(e.mem.u32(back + 0x30), 1);
+            ret(0)
+        });
+        fn_004ab750(&mut e, this, Ptr::new(form), 0);
+        // 004ab910 culls the back slot and 004ab931 calls the requester before 004abab8.
+        let calls = log(&mut e);
+        let order: Vec<_> = addresses(&calls)
+            .into_iter()
+            .filter(|&a| a == SET_WEAPON_FLAG || a == check_actor || a == STRING_FREE)
+            .collect();
+        assert_eq!(order, [SET_WEAPON_FLAG, check_actor, STRING_FREE]);
+    }
+
+    #[test]
     fn loading_a_weapon_attaches_names_and_flags_it() {
         let mut e = engine();
         tables(&mut e);
@@ -5600,6 +5637,31 @@ mod tests {
         assert_eq!(slot_words(&e, buffered(this, 4)), [0; 4]);
         assert_eq!(calls_to(&calls, PREPARE_DETACH), vec![vec![0x3333]]);
         assert_eq!(calls_to(&calls, RELEASE_MODEL), vec![vec![0x5555, 0xabc0]]);
+    }
+
+    #[test]
+    fn part_name_survives_until_the_clone_is_stored() {
+        let mut e = engine();
+        let s = scene(&mut e, 2, 4);
+        let result = block(&mut e, 0x40);
+        returns(&mut e, FIND_SKINNED_NODE, 1);
+        returns(&mut e, FIND_OBJECT_BY_NAME, 0x4a4a);
+        returns(&mut e, 0x004a_d4a0, result);
+        let slot = object(s.this, 2);
+        // 004acda5 adds the nodes and 004acfab stores the clone before 004acfb9.
+        e.register_double(STRING_FREE, move |e, _| {
+            assert_eq!(e.get(slot, BipedObject::pPartClone).addr(), result);
+            ret(0)
+        });
+        biped_anim_load_biped_parts(&mut e, s.this, 1);
+        let calls = log(&mut e);
+        let name = calls_to(&calls, SPRINTF)[0][0];
+        assert_eq!(calls_to(&calls, STRING_FREE), vec![vec![name]]);
+        let order: Vec<_> = addresses(&calls)
+            .into_iter()
+            .filter(|&a| a == FN_004AF240 || a == STRING_FREE)
+            .collect();
+        assert_eq!(order, [FN_004AF240, STRING_FREE]);
     }
 
     #[test]
