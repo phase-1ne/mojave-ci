@@ -4447,16 +4447,27 @@ fn nodes(e: &Engine, w: &World) -> Vec<Vec<(u32, u32)>> {
 }
 
 /// In play nothing sees the locals that the walks ask `00559450` for, unless a plugin replaces that
-/// function: the walks then go without their stack frame. They answer and leave behind the same as
-/// with a stand-in that does what `00559450` does, and the stand-in is asked for each local.
+/// function: the walks then go without their stack frame. They answer, leave behind and count in
+/// the thread's turn the same as with a stand-in that does what `00559450` does, and the stand-in
+/// is asked for locals by each walk.
 #[test]
 fn walks_without_a_frame_answer_as_those_with_one() {
-    // The first node, the search, the value's search and the removal, with what each takes last.
-    const WALKS: [u32; 4] = [0x0044_e550, 0x0052_9030, 0x0044_e820, 0x0052_8ce0];
-    let mut locals = 0;
-    for walk in WALKS {
+    // By key: the first node (which takes none), the search and the removal.
+    const BY_KEY: [u32; 3] = [0x0044_e550, 0x0052_9030, 0x0052_8ce0];
+    // By value: the find and the two removals, each against the value of the bucket's first and
+    // second node, the spare object (a miss in every bucket) and none.
+    const BY_VALUE: [u32; 3] = [0x0044_e820, 0x0044_d3f0, 0x0090_66d0];
+    // More calls than a walk makes: what is left of it afterwards tells how many counted.
+    const TURN: u64 = 1 << 32;
+    for walk in BY_KEY.into_iter().chain(BY_VALUE) {
+        let cases: &[u32] = match walk {
+            0x0044_e550 => &[0],
+            _ if BY_VALUE.contains(&walk) => &[0, 1, 2, 3],
+            _ => KEYS,
+        };
+        let mut locals = 0;
         for bucket in 0..NUM_BUCKETS {
-            for &key in KEYS {
+            for &case in cases {
                 let [plain, asked] = [false, true].map(|replaced| {
                     let mut e = Engine::new_untyped_for_test();
                     e.typed_apply_for_test(&engine_core::typed::all_families(), "");
@@ -4466,12 +4477,8 @@ fn walks_without_a_frame_answer_as_those_with_one() {
                     let words = Rc::new(Cell::new(0));
                     if replaced {
                         let seen = words.clone();
-                        let face = w.face..w.face + 0x24;
-                        let heads = w.buckets..w.buckets + NUM_BUCKETS * 4;
                         e.register_double(0x0055_9450, move |e, a| {
-                            // Neither the interface, a bucket's head nor a node's link.
-                            let node = [1, 2, 5, 7, 11].contains(&e.mem.u32(a[0].wrapping_sub(8)));
-                            if !(face.contains(&a[0]) || heads.contains(&a[0]) || node) {
+                            if e.in_locals(a[0]) {
                                 seen.set(seen.get() + 1);
                             }
                             ret(e.mem.u32(a[0]))
@@ -4479,26 +4486,53 @@ fn walks_without_a_frame_answer_as_those_with_one() {
                     }
                     let args = match walk {
                         0x0044_e550 => vec![w.face, bucket, out, held],
-                        0x0044_e820 => {
-                            let head = e.mem.u32(w.buckets + bucket * 4) & !1;
-                            let value = if head == 0 {
-                                w.spare
-                            } else {
-                                e.mem.u32(head + 4)
-                            };
-                            e.mem.set_u32(out, value);
-                            vec![w.face, bucket, out]
+                        _ if BY_VALUE.contains(&walk) => {
+                            let wanted = wanted_holder(&mut e, &w, bucket, case);
+                            vec![w.face, bucket, wanted]
                         }
-                        _ => vec![w.face, bucket, key],
+                        _ => vec![w.face, bucket, case],
                     };
+                    let direct =
+                        e.typed_direct(leaf::FAMILY, 0x0055_9450) && !e.typed_noting_direct();
+                    e.slice_hook = Some(|_, _| {});
+                    e.slice_left = TURN;
                     let answer = e.call(walk, &args).u32() & 0xff;
-                    ((answer, e.mem.u32(out), nodes(&e, &w)), words.get())
+                    let calls = TURN - e.slice_left;
+                    let face: Vec<u32> = (0..0x24)
+                        .step_by(4)
+                        .map(|at| e.mem.u32(w.face + at))
+                        .collect();
+                    let left = (answer, e.mem.u32(out), e.mem.u32(held), face, nodes(&e, &w));
+                    (
+                        left,
+                        calls,
+                        words.get(),
+                        direct,
+                        e.guest_stack_region().is_some(),
+                    )
                 });
-                assert_eq!(plain.0, asked.0, "{walk:08x}, bucket {bucket}, key {key}");
-                assert_eq!(plain.1, 0);
-                locals += asked.1;
+                let at = format!("{walk:08x}, bucket {bucket}, case {case}");
+                assert!(
+                    plain.3,
+                    "{at}: 00559450 is not direct, so this run has the frame too"
+                );
+                assert!(!asked.3, "{at}: the stand-in does not replace 00559450");
+                assert!(asked.4, "{at}: no stack for the locals with the stand-in");
+                // `009066d0` hands a local of its own to the find it calls, so it has a stack
+                // either way.
+                assert!(
+                    !plain.4 || walk == 0x0090_66d0,
+                    "{at}: a stack for locals was made without the stand-in"
+                );
+                assert_eq!(plain.0, asked.0, "{at}");
+                assert_eq!(plain.1, asked.1, "{at}: calls counted in the thread's turn");
+                assert_eq!(plain.2, 0, "{at}");
+                locals += asked.2;
             }
         }
+        assert!(
+            locals > 0,
+            "{walk:08x}: the stand-in was asked for no local"
+        );
     }
-    assert!(locals > 0, "the stand-in was asked for no local");
 }
