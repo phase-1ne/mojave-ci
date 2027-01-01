@@ -6,6 +6,8 @@ on:
     paths:
       - "crates/**"
       - "viewer/**"
+      - "vendor/**"
+      - distribution/mojave-ci-sections.ini
       - distribution/unix/play.sh
       - distribution/unix/test-play.sh
       - scripts/check-format
@@ -18,6 +20,8 @@ on:
     paths:
       - "crates/**"
       - "viewer/**"
+      - "vendor/**"
+      - distribution/mojave-ci-sections.ini
       - distribution/unix/play.sh
       - distribution/unix/test-play.sh
       - scripts/check-format
@@ -32,7 +36,7 @@ permissions:
   contents: read
 
 jobs:
-  # Three jobs side by side, so the workflow takes as long as the longest of them, not their
+  # Four jobs side by side, so the workflow takes as long as the longest of them, not their
   # sum. None depends on another's result.
   format:
     runs-on: ubuntu-latest
@@ -76,6 +80,47 @@ jobs:
       - run: cargo test --locked -p game-folders -p mod-archive -p mod-install
       # check-format's own tests on a made-up workspace, most against cargo fmt.
       - run: sh scripts/test-check-format.sh
+
+  # The game and the launcher, built without features as the packages build them: a change that
+  # doesn't compile fails here. Unoptimised and without debug information, which is the fastest
+  # build: 16 minutes on 1 January 2027. No engine test runs here:
+  # those are in engine-tests.yml.
+  game:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      # Two compilers at a time: engine-typed alone takes more than the runner's memory.
+      CARGO_BUILD_JOBS: 2
+    steps:
+      # The repository's objects from the cache, as in the format job.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .git
+          key: git-depth1-${{ github.sha }}
+          restore-keys: git-depth1-
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install --no-self-update
+      # The sound output (cpal's ALSA backend) links libasound.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev
+      # Compiling engine-typed takes more than the runner's memory (preview-packages.yml).
+      - name: Add 16 GB of swap
+        run: |
+          sudo fallocate -l 16G /mnt/swap-more
+          sudo chmod 600 /mnt/swap-more
+          sudo mkswap /mnt/swap-more
+          sudo swapon /mnt/swap-more
+      - run: cargo build --locked -p nv-viewer -p nv-launcher
+      # The game program starts far enough to print its options.
+      - run: target/debug/nv-viewer --help
+      - name: What the build left of memory and disk
+        if: always()
+        run: |
+          free -m
+          df -h .
 
   # play.sh's own tests, under the runner's sh (dash) and under bash. They need nothing but
   # distribution/unix: a sparse checkout of it.
