@@ -19,8 +19,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Whether main has changed since the last daily run: that run left a cache entry named after its
-  # commit. A run by hand, or one started again, always tests.
+  # Whether main has changed since the last run that passed: such a run leaves a cache entry named
+  # after its commit (the job `tested` below). A run by hand, or one started again, always tests.
   changed:
     if: github.event_name != 'schedule' || github.repository == 'phase-1ne/mojave-ci'
     runs-on: ubuntu-latest
@@ -35,13 +35,6 @@ jobs:
           path: tested-commit
           key: engine-tests-${{ github.sha }}
           lookup-only: true
-      - if: github.event_name == 'schedule' && steps.tested.outputs.cache-hit != 'true'
-        run: echo "$GITHUB_SHA" >tested-commit
-      - if: github.event_name == 'schedule' && steps.tested.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: tested-commit
-          key: engine-tests-${{ github.sha }}
 
   test:
     name: test (${{ matrix.tests }})
@@ -76,3 +69,18 @@ jobs:
       - name: Make room on the disk
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
       - run: bash scripts/test-engine.sh ${{ matrix.tests }}
+
+  # The commit counts as tested only when every part passed, in a daily run or one started by hand
+  # on main. (A run on another branch writes an entry too, which runs on main don't see.) Until
+  # 1 January 2027 the entry was written before the tests ran: on 31 December one part lost its
+  # runner, and the next day's run skipped the same commit as tested.
+  tested:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "$GITHUB_SHA" >tested-commit
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tested-commit
+          key: engine-tests-${{ github.sha }}
