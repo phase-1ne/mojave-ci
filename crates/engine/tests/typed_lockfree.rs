@@ -4518,8 +4518,7 @@ fn walks_without_a_frame_answer_as_those_with_one() {
                 );
                 assert!(!asked.3, "{at}: the stand-in does not replace 00559450");
                 assert!(asked.4, "{at}: no stack for the locals with the stand-in");
-                // `009066d0` hands a local of its own to the find it calls, so it has a stack
-                // either way.
+                // `009066d0` calls `00906820`, which makes a stack for its own locals either way.
                 assert!(
                     !plain.4 || walk == 0x0090_66d0,
                     "{at}: a stack for locals was made without the stand-in"
