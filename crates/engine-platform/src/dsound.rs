@@ -391,25 +391,13 @@ pub struct Table {
     /// its result code, `GetObjectInPath`'s result.
     effects: BTreeMap<(String, bool), (u32, u32, u32)>,
     /// The captured lines that disagree with the layer's rules: how many, and the first one's
-    /// rule and line ([`Table::differ`]).
+    /// rule and line (`Table::differ`).
     differing: usize,
     first_difference: Option<(String, String)>,
 }
 
-fn hex(text: &str) -> u32 {
-    u32::from_str_radix(text, 16)
-        .unwrap_or_else(|_| panic!("a hex word in the sound table: {text}"))
-}
-
-fn words(text: &str) -> Vec<u32> {
-    text.split(' ').filter(|w| !w.is_empty()).map(hex).collect()
-}
-
-fn bytes(text: &str) -> Vec<u8> {
-    (0..text.len() / 2)
-        .map(|i| u8::from_str_radix(&text[2 * i..2 * i + 2], 16).expect("hex bytes"))
-        .collect()
-}
+mod capture;
+use capture::answering;
 
 /// The answer the layer gives a secondary `CreateSoundBuffer` (see the module documentation).
 fn create_result(kind: Kind, bytes: u32) -> u32 {
@@ -449,164 +437,6 @@ fn distortion_ok(p: [f32; 5]) -> bool {
 }
 
 impl Table {
-    /// Parses and checks a capture: a line this layer does not know, or a table cut short, stops
-    /// the run; the lines whose answers disagree with the layer's rules are counted
-    /// ([`Table::differ`], [`load_table`] decides).
-    pub fn parse(text: &str) -> Table {
-        let mut t = Table::default();
-        let mut ended = false;
-        for line in text.lines().filter(|l| !l.is_empty()) {
-            let f: Vec<&str> = line.split('\t').collect();
-            let field = |i: usize| *f.get(i).unwrap_or(&"");
-            match f[0] {
-                "DsCreate" => t.create = hex(field(2)),
-                "DsCooperativeLevel" => {
-                    t.cooperative.insert(hex(field(1)), hex(field(2)));
-                }
-                "DsCaps" => t.caps = (hex(field(2)), bytes(field(3))),
-                "DsPrimary" => t.primary = hex(field(2)),
-                "DsListener" => {
-                    let r = words(field(2));
-                    t.listener = (r[0], bytes(field(3)));
-                }
-                "DsBuffer" => t.check_buffer(line, &f),
-                "DsFx" => t.check_effect(line, &f),
-                "DsSet" => t.check_setting(line, &f),
-                "DsCursor" => {}
-                "DsEnd" => ended = true,
-                other => panic!("the sound table has a line this layer does not know: {other}"),
-            }
-        }
-        assert!(
-            ended,
-            "the sound table is cut short (no DsEnd): {CAPTURE_HINT}"
-        );
-        t
-    }
-
-    /// The captured answers no rule gives, against Windows' own (`windows`, [`FIXED_TABLE`]):
-    /// each effect's `SetFX` result, result code and `GetObjectInPath` result for the same
-    /// (effect, `DSBCAPS_CTRLFX`), and, with a device, the cooperative levels' and the listener's
-    /// results. Each one that differs is a difference ([`Table::differ`]): Wine accepts the I3DL2
-    /// reverb, which Windows 11 does not have (`REGDB_E_CLASSNOTREG`), and the layer provides no
-    /// reverb (#957's review).
-    fn differ_from_windows(&mut self, windows: &Table) {
-        let effects: Vec<_> = self.effects.iter().map(|(k, v)| (k.clone(), *v)).collect();
-        for ((name, fx), got) in effects {
-            if let Some(&want) = windows.effects.get(&(name.clone(), fx)) {
-                if got != want {
-                    self.differ(
-                        &format!(
-                            "DsFx {name} (CTRLFX {fx}) {:x} {:x} {:x}",
-                            got.0, got.1, got.2
-                        ),
-                        format!("SetFX answers {:x} {:x} {:x}", want.0, want.1, want.2),
-                    );
-                }
-            }
-        }
-        if self.create != DS_OK {
-            return;
-        }
-        let levels: Vec<_> = self.cooperative.iter().map(|(l, r)| (*l, *r)).collect();
-        for (level, got) in levels {
-            if let Some(&want) = windows.cooperative.get(&level) {
-                if got != want {
-                    self.differ(
-                        &format!("DsCooperativeLevel {level:x} {got:x}"),
-                        format!("SetCooperativeLevel answers {want:x}"),
-                    );
-                }
-            }
-        }
-        if self.listener.0 != windows.listener.0 {
-            let got = self.listener.0;
-            self.differ(
-                &format!("DsListener {got:x}"),
-                format!("the listener answers {:x}", windows.listener.0),
-            );
-        }
-    }
-
-    /// A captured line whose answer is not the layer's rule's: counted, the first one kept for
-    /// the log ([`load_table`]).
-    fn differ(&mut self, line: &str, rule: impl std::fmt::Display) {
-        self.differing += 1;
-        if self.first_difference.is_none() {
-            self.first_difference = Some((rule.to_string(), line.to_string()));
-        }
-    }
-
-    fn check_buffer(&mut self, line: &str, f: &[&str]) {
-        let w = words(f[1]);
-        let kind: Kind = (w[0], w[1] != 0, w[2] as u16, w[3] as u16, w[4], w[5] as u16);
-        let size = w[6];
-        let result = hex(f[2]);
-        let want = create_result(kind, size);
-        if result != want {
-            self.differ(line, format!("CreateSoundBuffer answers {want:x}"));
-            return;
-        }
-        if (result as i32) < 0 {
-            return;
-        }
-        // The new buffer as the layer makes it.
-        let caps = bytes(f[3]);
-        if caps.len() < 20 {
-            self.differ(line, "a new buffer's caps, format, state and interfaces");
-            return;
-        }
-        let read = |b: &[u8], o: usize| u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]);
-        let (flags, _, tag, channels, rate, bits) = kind;
-        let align = u32::from(channels) * u32::from(bits) / 8;
-        let format = format_bytes(tag, channels, rate, bits);
-        let state = words(f[5]);
-        let queries = words(f[6]);
-        let three_d = if flags & DSBCAPS_CTRL3D != 0 {
-            DS_OK
-        } else {
-            E_NOINTERFACE
-        };
-        let ok = read(&caps, 0) == DSBCAPS_SIZE
-            && read(&caps, 4) == flags | DSBCAPS_LOCSOFTWARE
-            && read(&caps, 8) == size
-            && read(&caps, 12) == 0
-            && read(&caps, 16) == 0
-            && f[4] == format!("{} 12", hex_string(&format))
-            && state == [rate, 0, 0, 0]
-            && queries == [DS_OK, three_d];
-        if !ok || align == 0 {
-            self.differ(line, "a new buffer's caps, format, state and interfaces");
-        }
-    }
-
-    fn check_effect(&mut self, line: &str, f: &[&str]) {
-        let w: Vec<&str> = f[1].split(' ').collect();
-        if f[2].starts_with("create") {
-            return;
-        }
-        let flags = hex(w[1]);
-        let key = (w[0].to_string(), flags & DSBCAPS_CTRLFX != 0);
-        let value = (hex(f[2]), hex(f[3]), hex(f[4]));
-        if let Some(old) = self.effects.insert(key.clone(), value) {
-            if old != value {
-                self.effects.insert(key, old);
-                self.differ(line, "the same effect answers the same for every format");
-            }
-        }
-    }
-
-    /// Checks a `DsSet` line against the layer's rules.
-    fn check_setting(&mut self, line: &str, f: &[&str]) {
-        if let Some(want) = setting_rule(line, f) {
-            // The 3D buffer's defaults line has two results (the query's and `GetAllParameters`').
-            let result = hex(f[2].split(' ').next().unwrap_or_default());
-            if result != want {
-                self.differ(line, format!("answers {want:x}"));
-            }
-        }
-    }
-
     /// The captured answer to `SetFX`/`GetObjectInPath` for this effect.
     fn effect(&self, name: &str, fx: bool) -> (u32, u32, u32) {
         *self
@@ -635,37 +465,6 @@ fn format_bytes(tag: u16, channels: u16, rate: u32, bits: u16) -> Vec<u8> {
     b
 }
 
-/// The answer the layer's rules give a `DsSet` line's setting; `None` for the settings no rule
-/// answers (locks, the 3D buffer's and the listener's other settings, the reverb's presets).
-fn setting_rule(line: &str, f: &[&str]) -> Option<u32> {
-    let w: Vec<&str> = f[1].split(' ').collect();
-    let ok = |good: bool| if good { DS_OK } else { DSERR_INVALIDPARAM };
-    Some(match w.as_slice() {
-        ["distortion", gain] => {
-            let g = f32::from_bits(hex(gain));
-            ok(distortion_ok([g, 0.0, 5000.0, 1135.0, 5000.0]))
-        }
-        [_, "volume", v] => ok(volume_ok(hex(v) as i32)),
-        [flags, "pan", v] => {
-            let has_pan = hex(flags) & DSBCAPS_CTRLPAN != 0;
-            let v = hex(v) as i32;
-            match (pan_ok(v), has_pan) {
-                (false, _) => DSERR_INVALIDPARAM,
-                (true, false) => DSERR_CONTROLUNAVAIL,
-                (true, true) => DS_OK,
-            }
-        }
-        [_, "frequency", v] => ok(frequency_ok(hex(v))),
-        ["3dbuffer", "mindistance" | "maxdistance", v] => ok(f32::from_bits(hex(v)) > 0.0),
-        [_, "lock", ..]
-        | [_, "unlock"]
-        | ["3dbuffer", ..]
-        | ["listener", ..]
-        | ["i3dl2preset", _] => return None,
-        _ => panic!("the sound table has a setting this layer does not know: {line}"),
-    })
-}
-
 /// Gives the layer the player's sound table (`scripts/dsound-capture`'s output). A table whose
 /// answers disagree with the layer's rules, or where no rule gives them (the effects, the cooperative
 /// level, the listener) with Windows' own, was answered by another DirectSound than Windows' own
@@ -677,28 +476,6 @@ fn setting_rule(line: &str, f: &[&str]) -> Option<u32> {
 pub fn load_table(e: &mut Engine, text: &str) {
     let captured = Table::parse(text);
     state!(e).sound.table = Some(answering(captured, |line| eprintln!("{line}")));
-}
-
-/// The table [`load_table`] answers the game with: `captured`, or, when it disagrees with the
-/// layer's rules, [`fixed_table`] with the capture's sound device or none (`say` gets the line).
-fn answering(mut captured: Table, say: impl FnOnce(String)) -> Table {
-    captured.differ_from_windows(&Table::parse(&fixed_table(true)));
-    let Some((rule, line)) = &captured.first_difference else {
-        return captured;
-    };
-    let device = captured.create != DSERR_NODRIVER;
-    say(format!(
-        "sound: {} line(s) of the sound table were answered otherwise than Windows' own \
-         DirectSound answers them (the first: {rule}: {}): another DirectSound answered the \
-         capture on this PC; the game is answered as Windows' own DirectSound answers{}, and its \
-         sound is mixed and played as always",
-        captured.differing,
-        line.replace('\t', " "),
-        if device { "" } else { " (no sound device)" }
-    ));
-    let fixed = Table::parse(&fixed_table(device));
-    debug_assert_eq!(fixed.differing, 0, "the fixed table follows the rules");
-    fixed
 }
 
 /// The loaded table; loaded from `NV_DSOUND_TABLE` (default `%LOCALAPPDATA%\mojave-ci\dsound.tsv`)
@@ -1248,148 +1025,8 @@ pub struct Record {
     repeatable: bool,
 }
 
-/// One stream's WAV file, whose sizes are written again every second, so a run that is killed
-/// leaves a readable file.
-struct Wav {
-    file: std::fs::File,
-    frames: u64,
-    rate: u32,
-    layout: Layout,
-    since_header: u64,
-}
-
-impl Wav {
-    fn create(path: &std::path::Path, rate: u32, layout: Layout) -> std::io::Result<Wav> {
-        let mut w = Wav {
-            file: std::fs::File::create(path)?,
-            frames: 0,
-            rate,
-            layout,
-            since_header: 0,
-        };
-        w.header()?;
-        Ok(w)
-    }
-
-    /// The WAV header: 32-bit float; on a layout other than two channels a
-    /// `WAVE_FORMAT_EXTENSIBLE` one that names the speakers.
-    fn header(&mut self) -> std::io::Result<()> {
-        use std::io::{Seek, SeekFrom, Write};
-        let block = 4 * u32::from(self.layout.channels);
-        let data = (self.frames * u64::from(block)).min(u64::from(u32::MAX - 128)) as u32;
-        let extensible = self.layout != Layout::STEREO;
-        let mut h = Vec::with_capacity(68);
-        h.extend_from_slice(b"RIFF");
-        if extensible {
-            let f = super::sound_out::float_format(self.rate, self.layout);
-            h.extend_from_slice(&(60 + data).to_le_bytes());
-            h.extend_from_slice(b"WAVEfmt ");
-            h.extend_from_slice(&40u32.to_le_bytes());
-            h.extend_from_slice(&f);
-        } else {
-            h.extend_from_slice(&(36 + data).to_le_bytes());
-            h.extend_from_slice(b"WAVEfmt ");
-            h.extend_from_slice(&16u32.to_le_bytes());
-            h.extend_from_slice(&3u16.to_le_bytes());
-            h.extend_from_slice(&self.layout.channels.to_le_bytes());
-            h.extend_from_slice(&self.rate.to_le_bytes());
-            h.extend_from_slice(&(self.rate * block).to_le_bytes());
-            h.extend_from_slice(&(block as u16).to_le_bytes());
-            h.extend_from_slice(&32u16.to_le_bytes());
-        }
-        h.extend_from_slice(b"data");
-        h.extend_from_slice(&data.to_le_bytes());
-        let end = self.file.stream_position()?.max(h.len() as u64);
-        self.file.seek(SeekFrom::Start(0))?;
-        self.file.write_all(&h)?;
-        self.file.seek(SeekFrom::Start(end))?;
-        Ok(())
-    }
-
-    fn write(&mut self, out: &[f32]) {
-        use std::io::Write;
-        let bytes: Vec<u8> = out.iter().flat_map(|s| s.to_le_bytes()).collect();
-        let _ = self.file.write_all(&bytes);
-        let n = (out.len() / usize::from(self.layout.channels).max(1)) as u64;
-        self.frames += n;
-        self.since_header += n;
-        if self.since_header >= u64::from(self.rate) {
-            self.since_header = 0;
-            let _ = self.header();
-        }
-    }
-}
-
-impl Record {
-    /// `path` for the game's device's stream (every voice's on a two-channel endpoint) in
-    /// `game`, and `FILE.own.wav` beside it for the platform layers' stream in `own`.
-    fn create(
-        path: &std::path::Path,
-        rate: u32,
-        game: Layout,
-        own: Option<Layout>,
-    ) -> std::io::Result<Record> {
-        let own = match own {
-            Some(l) => Some(Wav::create(&path.with_extension("own.wav"), rate, l)?),
-            None => None,
-        };
-        Ok(Record {
-            log: std::fs::File::create(path.with_extension("log"))?,
-            started: std::time::Instant::now(),
-            path: path.to_path_buf(),
-            game: Wav::create(path, rate, game)?,
-            own,
-            repeatable: false,
-        })
-    }
-
-    /// The game's device's stream was opened again in `layout`: its frames go on in
-    /// `FILE.Nch.wav`.
-    fn reopened(&mut self, layout: Layout) {
-        let _ = self.game.header();
-        let path = self
-            .path
-            .with_extension(format!("{}ch.wav", layout.channels));
-        match Wav::create(&path, self.game.rate, layout) {
-            Ok(w) => {
-                self.note(&format!("recording on in {}", path.display()));
-                self.game = w;
-            }
-            Err(err) => self.note(&format!("cannot record to {}: {err}", path.display())),
-        }
-    }
-
-    /// Every stream's header rewritten with the frames written so far.
-    fn finish(&mut self) {
-        let _ = self.game.header();
-        if let Some(w) = &mut self.own {
-            let _ = w.header();
-        }
-    }
-
-    fn write(&mut self, which: Which, out: &[f32]) {
-        match which {
-            Which::Game => self.game.write(out),
-            Which::Own => {
-                if let Some(w) = &mut self.own {
-                    w.write(out);
-                }
-            }
-        }
-    }
-
-    /// One line of the log: the time since the output started (ms), the frames of the game's
-    /// device's stream recorded so far, and `what`.
-    fn note(&mut self, what: &str) {
-        use std::io::Write;
-        let ms = if self.repeatable {
-            0
-        } else {
-            self.started.elapsed().as_millis()
-        };
-        let _ = writeln!(self.log, "{ms}\t{}\t{what}", self.game.frames);
-    }
-}
+mod recording;
+use recording::Wav;
 
 impl Voices {
     fn out(&mut self, which: Which) -> &mut Out {
@@ -1999,76 +1636,8 @@ fn open_on_default(
     })
 }
 
-/// How far a playing voice goes in `us` microseconds: its own frequency's frames (the device's
-/// rate `rate` for a voice at the device's rate), round its loop, or to its end (then it has
-/// ended, as the mixer ends it).
-fn move_past(voice: &mut super::mixer::Voice, us: u64, rate: u32) {
-    let step = frames_in(us, hz_of(voice, rate));
-    move_frames(voice, step);
-}
-
-/// A voice's frequency: its own, or the device's `rate` for a voice at the device's rate.
-fn hz_of(voice: &super::mixer::Voice, rate: u32) -> u32 {
-    if voice.rate != 0 {
-        voice.rate
-    } else {
-        rate
-    }
-}
-
-/// Whole frames at `hz` in `us` microseconds (rounded down).
-fn frames_in(us: u64, hz: u32) -> usize {
-    (u128::from(us) * u128::from(hz) / 1_000_000) as usize
-}
-
-/// A playing voice moved on `step` frames, round its loop or to its end ([`move_past`]).
-fn move_frames(voice: &mut super::mixer::Voice, step: usize) {
-    let Some(at) = voice.position else {
-        return;
-    };
-    if step == 0 {
-        return;
-    }
-    let width = usize::from(voice.channels) * usize::from(voice.bits) / 8;
-    let frames = voice.data.len().checked_div(width).unwrap_or(0);
-    let next = at.saturating_add(step);
-    let next = if next < frames {
-        next
-    } else if voice.looping && frames > 0 {
-        next % frames
-    } else {
-        voice.position = None;
-        return;
-    };
-    // As `SetCurrentPosition` moves a playing voice.
-    if let Some(fx) = voice.fx.as_mut() {
-        fx.start(&mut voice.data, next);
-    }
-    voice.move_to(next);
-}
-
-/// While the outs are parked: each playing voice moved on by the game's clock since the last
-/// move (`Voices::parked_clock`) at its own frequency ([`move_past`]), so a voice plays through
-/// the gap only for the time it was playing: one started, sought, stopped or played again during
-/// the gap moves from then on, as it would have been heard. At every sound call ([`tick`]) and
-/// once more when the new streams are put in place.
-fn move_parked(v: &mut Voices, clock: u64, rate: u32) {
-    let Some((origin, last)) = v.parked_clock else {
-        return;
-    };
-    // Whole frames counted from the park's origin, so calls microseconds apart lose nothing:
-    // the frames between `last` and `clock` are those from the origin to `clock` less those to
-    // `last`, however often this runs.
-    let (now_us, last_us) = (clock.saturating_sub(origin), last.saturating_sub(origin));
-    for at in v.playing.iter() {
-        if let Some(voice) = v.all.get_mut(at) {
-            let hz = hz_of(voice, rate);
-            let step = frames_in(now_us, hz).saturating_sub(frames_in(last_us, hz));
-            move_frames(voice, step);
-        }
-    }
-    v.parked_clock = Some((origin, clock.max(last)));
-}
+mod voice_gap;
+use voice_gap::{move_parked, move_past};
 
 /// The helper's new streams put in place, under the voices' lock (so neither stream mixes a
 /// frame before it is done): each playing voice moved on for the last stretch of the gap
@@ -3825,16 +3394,8 @@ fn source3d(b: &Buffer) -> super::ds3d::Source {
     }
 }
 
-/// Device periods from `start` to `now` (the platform clock's 10 ms steps).
-fn periods(start: u64, now: u64) -> u64 {
-    now / PERIOD_US - start / PERIOD_US
-}
-
-/// The hundredths of a frame a position `part` hundredths past a whole frame is past one after
-/// `n` periods at `frequency`.
-fn part_after(part: u32, n: u64, frequency: u32) -> u32 {
-    ((u64::from(part) + n * u64::from(frequency)) % 100) as u32
-}
+mod cursor_math;
+use cursor_math::{end_period, part_after, periods, write_after};
 
 /// The rate DirectSound mixes at: the output's when it runs, else the default device's
 /// (`super::sound_out::device_rate`, asked ahead when the game makes its device,
@@ -3885,35 +3446,6 @@ fn steps_of(e: &mut Engine, this: Ptr) -> Steps {
     } else {
         Steps::Dmo
     }
-}
-
-/// A buffer playing through the first converter: its write cursor `n` periods after `start`
-/// (frames counted on round it): from `base`, its position `part` hundredths past a whole frame,
-/// at `frequency`, rounded up, with the lead of a `first` Play ([`Steps`]). Measured: the first
-/// Play (`dsound-capture` `cursors`, `replays`, `setpos`, `endphase`, `endstop`, `freqphase`), a
-/// later Play after it ended, a `Stop` or a `SetCurrentPosition` (`replays`, 2026-10-30), moved
-/// while it plays, stopped, ended or retuned (2026-10-31, `setpos`, `endphase`, `freqphase`): on
-/// by the steps it was taking.
-fn write_after(base: u64, first: bool, part: u32, frequency: u32, steps: Steps, n: u64) -> u64 {
-    let (f, part) = (u64::from(frequency), u64::from(part));
-    let lead = if first { steps.lead(n) } else { 0 };
-    base + (part + n * f).div_ceil(100) - part.div_ceil(100) + lead
-}
-
-/// The period of its `Play` in which a playing buffer that does not loop ends: the first in which
-/// its write cursor reaches `end` (measured, [`cursors`]), at most `now_n` (where it is known to
-/// have).
-fn end_period(at: impl Fn(u64) -> u64, end: u64, now_n: u64) -> u64 {
-    let (mut lo, mut hi) = (0, now_n);
-    while lo < hi {
-        let mid = lo + (hi - lo) / 2;
-        if at(mid) >= end {
-            hi = mid;
-        } else {
-            lo = mid + 1;
-        }
-    }
-    lo
 }
 
 /// Brings a playing non-looping buffer that reached its end to `Ended`; answers the play and
@@ -5669,6 +5201,13 @@ mod tests {
         let mut e = engine();
         let ds = start_up(&mut e);
         let (_, b) = create(&mut e, ds, 0x2e0, false, 1, 44100);
+        let table = e.mem.u32(b);
+        assert_eq!(e.mem.u32(table + 0x10), 0x7e00_0510);
+        assert_eq!(e.mem.u32(table + 0x24), 0x7e00_0524);
+        assert_eq!(e.mem.u32(table + 0x30), 0x7e00_0530);
+        assert_eq!(e.mem.u32(table + 0x34), 0x7e00_0534);
+        assert_eq!(e.mem.u32(table + 0x44), 0x7e00_0544);
+        assert_eq!(e.mem.u32(table + 0x48), 0x7e00_0548);
         e.clock_ms = 5;
         assert_eq!(e.vcall(b, 0x30, &[0, 0, 1]).u32(), DS_OK);
         assert_eq!(position(&mut e, b), (0, 0, 5));
@@ -8018,33 +7557,6 @@ mod tests {
         assert!(next.iter().any(|&x| x != 0.0), "the voice goes on");
     }
 
-    /// Parked voices lose nothing to many sound calls microseconds apart: 20,000 calls 3 us apart
-    /// move a voice exactly as far as one call after the same 60 ms (whole frames counted from
-    /// the park's origin).
-    #[test]
-    fn parked_voices_lose_nothing_to_many_small_calls() {
-        let make = || {
-            let mut v = Voices::default();
-            let mut voice = Voice::new(vec![0; 2 * 48000], 1, 16);
-            voice.rate = 22050;
-            voice.start(0);
-            v.all.insert(1, voice);
-            v.playing.push(1);
-            v.parked_clock = Some((1000, 1000));
-            v
-        };
-        let (mut many, mut one) = (make(), make());
-        let mut clock = 1000;
-        for _ in 0..20_000 {
-            clock += 3;
-            move_parked(&mut many, clock, 48000);
-        }
-        move_parked(&mut one, clock, 48000);
-        let want = frames_in(60_000, 22050);
-        assert_eq!(one.all[&1].position, Some(want));
-        assert_eq!(many.all[&1].position, Some(want));
-    }
-
     /// On a split endpoint the two streams are lost with different gaps (what each had not
     /// mixed): the game's voices move by the game stream's, the platform layers' by their own.
     #[test]
@@ -8115,27 +7627,6 @@ mod tests {
         let q = p.anchored();
         assert_eq!(q.mixed, 0);
         assert!(q.behind_us(48000) < 50_000);
-    }
-
-    /// A playing voice moved past a gap: round its loop, or to its end and stopped there; a voice
-    /// at the device's rate moves by that rate.
-    #[test]
-    fn a_voice_moves_past_a_gap() {
-        let mut v = super::super::mixer::Voice::new(vec![0; 2 * 1000], 1, 16);
-        v.rate = 1000;
-        v.looping = true;
-        v.start(100);
-        move_past(&mut v, 2_500_000, 48000);
-        assert_eq!(v.position, Some(600));
-        v.looping = false;
-        move_past(&mut v, 300_000, 48000);
-        assert_eq!(v.position, Some(900));
-        move_past(&mut v, 200_000, 48000);
-        assert_eq!(v.position, None, "ended");
-        let mut w = super::super::mixer::Voice::new(vec![0; 2 * 48000], 1, 16);
-        w.start(0);
-        move_past(&mut w, 500_000, 48000);
-        assert_eq!(w.position, Some(24000));
     }
 
     /// `GetSpeakerConfig` answers from the endpoint's mix format (measured: 8 for 0x63F,
