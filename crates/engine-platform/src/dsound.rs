@@ -3916,6 +3916,39 @@ fn end_period(at: impl Fn(u64) -> u64, end: u64, now_n: u64) -> u64 {
     lo
 }
 
+#[cfg(test)]
+mod cursor_tests {
+    use super::*;
+
+    #[test]
+    fn periods_count_clock_boundaries() {
+        assert_eq!(periods(9_999, 10_000), 1);
+        assert_eq!(periods(10_000, 19_999), 0);
+    }
+
+    #[test]
+    fn the_fraction_carries_into_the_next_frame() {
+        assert_eq!(part_after(99, 1, 22_050), 49);
+    }
+
+    #[test]
+    fn only_the_first_dmo_play_leads_after_a_period() {
+        assert_eq!(write_after(7, true, 99, 22_050, Steps::Dmo, 1), 261);
+        assert_eq!(write_after(7, false, 99, 22_050, Steps::Dmo, 1), 228);
+        assert_eq!(write_after(7, true, 99, 22_050, Steps::Pass, 1), 228);
+        assert_eq!(write_after(7, true, 99, 22_050, Steps::Dmo, 0), 7);
+    }
+
+    #[test]
+    fn the_first_period_to_reach_the_end_counts() {
+        let at = |n: u64| [0, 254, 474, 695][n as usize];
+        assert_eq!(end_period(at, 254, 3), 1);
+        assert_eq!(end_period(at, 255, 3), 2);
+        let flat = |n: u64| [0, 254, 254, 695][n as usize];
+        assert_eq!(end_period(flat, 254, 3), 1);
+    }
+}
+
 /// Brings a playing non-looping buffer that reached its end to `Ended`; answers the play and
 /// write cursors in bytes.
 fn cursors(e: &mut Engine, this: Ptr) -> (u32, u32) {
@@ -5669,6 +5702,13 @@ mod tests {
         let mut e = engine();
         let ds = start_up(&mut e);
         let (_, b) = create(&mut e, ds, 0x2e0, false, 1, 44100);
+        let table = e.mem.u32(b);
+        assert_eq!(e.mem.u32(table + 0x10), 0x7e00_0510);
+        assert_eq!(e.mem.u32(table + 0x24), 0x7e00_0524);
+        assert_eq!(e.mem.u32(table + 0x30), 0x7e00_0530);
+        assert_eq!(e.mem.u32(table + 0x34), 0x7e00_0534);
+        assert_eq!(e.mem.u32(table + 0x44), 0x7e00_0544);
+        assert_eq!(e.mem.u32(table + 0x48), 0x7e00_0548);
         e.clock_ms = 5;
         assert_eq!(e.vcall(b, 0x30, &[0, 0, 1]).u32(), DS_OK);
         assert_eq!(position(&mut e, b), (0, 0, 5));
