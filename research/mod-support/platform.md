@@ -3,7 +3,9 @@
 A plugin can ask for a Windows function by name, or take an address
 from a device. Rust can build the game even if the answer changes.
 This is the order of the eleven plans and the list of things to check
-against the game before the split (`7e891e9021`, FRO-295).
+against the game before the split (`7e891e9021`, FRO-295). The lists
+of what script extender mode uses were compared with `956c49446` on
+2 January 2027 and corrected where it had changed (FRO-353).
 
 ## Which step goes first
 
@@ -18,7 +20,7 @@ path, registration, address and family.
 
 | Plan | Files or subject | Steps in order |
 | --- | --- | --- |
-| 5 | Import and exit hook order | 12 A |
+| 5 | Import and exit hook order | 12 A, done in `a8e671063` |
 | 4 | File names and DirectSound | 1, 4, 2, 3, 5, 6, 7 |
 | 5 | Settings, machine table, registration and shutdown | 1–11, 12 B |
 | 6 | Processes, windows and devices | 2, 14, 4, 5, 8, 7, 6, 3, 9, 13, 10, 1, 11, 12, 15, 16, 17, 18 |
@@ -38,12 +40,16 @@ path, registration, address and family.
   touches the calendar and its callers. Finish the window converters
   before the geometry in plan 2 and the query and window work before
   plan 1 uses the backend.
+* Step 4 of plan 1 moves the comments `Platform: answers the processor
+  at` out of `d3d9.rs`. [The registration guard](../../crates/nvinspect/tests/mod_support/registration.py)
+  reads them from that file alone. Let it read the new files in the
+  same step.
 
 ### Graphics (`crates/d3d9-wgpu`)
 
 | Plan | Files or subject | Steps in order |
 | --- | --- | --- |
-| 10 | Frame and related integration tests | 1–18 |
+| 10 | Frame and related integration tests | 1–3 done in `62e16b9b6`, `986960068` and `009c6bf23`, then 4–18 |
 | 11 | Window and sun shadow integration tests | 1–7 |
 | 7 | Tools, replay and cache | 1–8, 12, 11, 9, 10, 13 |
 | 8 | Renderer | 1–17 |
@@ -95,8 +101,10 @@ then 11 `GalaxyWrp.dll` aliases of the Steam functions.
 The game registers the first match for a DLL and export. The script
 extender's name lookup takes the last match regardless of DLL.
 `XINPUT1_3.dll` and `WSOCK32.dll` both use `#2` and `#3` for different
-functions. Neither ordinal is among the 31 names it asks for directly.
-A missing name in this list can stop play.
+functions. Neither ordinal is among the 35 names it asks for directly.
+A missing name in this list can stop play. The test
+`every_windows_function_the_bridge_asks_for_by_name_is_there` reads
+the names from the bridge's source and prints them.
 
 | Name | DLL | Handler |
 | --- | --- | --- |
@@ -107,13 +115,13 @@ A missing name in this list can stop play.
 | `DeleteCriticalSection` | `KERNEL32.dll` | core `critical_section_reset` |
 | `DeleteFileA` | `KERNEL32.dll` | platform `files::delete_file_a` |
 | `EnterCriticalSection` | `KERNEL32.dll` | core `enter_critical_section` |
+| `ExitThread` | `KERNEL32.dll` | core `exit_thread` |
 | `FindFirstFileA` | `KERNEL32.dll` | platform `files::find_first_file_a` |
 | `FindNextFileA` | `KERNEL32.dll` | platform `files::find_next_file_a` |
-| `GetAsyncKeyState` | `USER32.dll` | platform `dinput::get_async_key_state` |
-| `GetCurrentProcess` | `KERNEL32.dll` | core `get_current_process` |
 | `GetCurrentThreadId` | `KERNEL32.dll` | core `get_current_thread_id` |
 | `GetFileAttributesA` | `KERNEL32.dll` | platform `files::get_file_attributes_a` |
 | `GetFileSizeEx` | `KERNEL32.dll` | platform `files::get_file_size_ex` |
+| `GetFullPathNameA` | `KERNEL32.dll` | platform `files::get_full_path_name_a` |
 | `GetLastError` | `KERNEL32.dll` | core `get_last_error` |
 | `GetSystemTimeAsFileTime` | `KERNEL32.dll` | platform `time::get_system_time_as_file_time` |
 | `GetTickCount` | `KERNEL32.dll` | core `get_tick_count` |
@@ -124,18 +132,25 @@ A missing name in this list can stop play.
 | `QueryPerformanceCounter` | `KERNEL32.dll` | core `query_performance_counter` |
 | `QueryPerformanceFrequency` | `KERNEL32.dll` | core `query_performance_frequency` |
 | `ReadFile` | `KERNEL32.dll` | platform `files::read_file` |
+| `SetEvent` | `KERNEL32.dll` | core `set_event` |
 | `SetFilePointer` | `KERNEL32.dll` | platform `files::set_file_pointer` |
+| `SetLastError` | `KERNEL32.dll` | core `set_last_error` |
 | `ShellExecuteA` | `SHELL32.dll` | platform `window::shell_execute_a` |
 | `Sleep` | `KERNEL32.dll` | core `sleep` |
 | `TryEnterCriticalSection` | `KERNEL32.dll` | core `try_enter_critical_section` |
+| `VirtualAlloc` | `KERNEL32.dll` | core `virtual_alloc` |
+| `VirtualFree` | `KERNEL32.dll` | core `virtual_free` |
 | `WaitForMultipleObjects` | `KERNEL32.dll` | core `wait_for_multiple_objects` |
 | `WaitForSingleObject` | `KERNEL32.dll` | core `wait_for_single_object` |
 | `WriteFile` | `KERNEL32.dll` | platform `files::write_file` |
 
-A DLL can also reach the following 97 names through its imports or
-`GetProcAddress`. This list overlaps the first. Keep the argument
-sizes in [pops.txt](../../script-extender/src/tables/pops.txt) with
-the names. Other requests can be answered before this table.
+A DLL can also reach the following 106 names in the engine's table
+through its imports or `GetProcAddress`. This list overlaps the first.
+Keep the argument sizes in [pops.txt](../../script-extender/src/tables/pops.txt)
+with the names. Other requests are answered before this table: by the
+bridge's own handlers and by its helper DLL. The test
+`every_windows_function_a_dll_can_ask_for_is_there` holds all 177
+names of the engine's table that have a row in `pops.txt`.
 `D3DXAssembleShader`, `D3DXCompileShader`, `D3DXCreateBuffer` and
 `D3DXGetShaderConstantTable` are Windows-only entries.
 
@@ -146,12 +161,15 @@ CommandLineToArgvW CompareFileTime CopyFileA CreateDirectoryA CreateEventA
 CreateMutexA CreateSemaphoreA CreateThread CreateWindowExA
 D3DPERF_SetOptions D3DXCreateCubeTextureFromFileInMemory
 D3DXCreateTextureFromFileInMemory D3DXGetImageInfoFromFileInMemory
-D3DXGetPixelShaderProfile D3DXGetVertexShaderProfile
-D3DXMatrixRotationYawPitchRoll D3DXVec4Transform DefWindowProcA DeleteFileA
+D3DXGetPixelShaderProfile D3DXGetVertexShaderProfile D3DXMatrixInverse
+D3DXMatrixMultiply D3DXMatrixMultiplyTranspose
+D3DXMatrixRotationYawPitchRoll D3DXMatrixTranspose D3DXPlaneNormalize
+D3DXPlaneTransform D3DXVec3Normalize D3DXVec3TransformCoord
+D3DXVec3TransformNormal D3DXVec4Transform DefWindowProcA DeleteFileA
 DirectInput8Create DispatchMessageA EnumDisplayDevicesA ExitThread
 FileTimeToLocalFileTime FileTimeToSystemTime FindClose FindWindowA
-GetActiveWindow GetClassLongA GetDoubleClickTime GetExitCodeThread
-GetFileSizeEx GetFileType GetFullPathNameA GetLocalTime
+GetActiveWindow GetAsyncKeyState GetClassLongA GetDoubleClickTime
+GetExitCodeThread GetFileSizeEx GetFileType GetLocalTime
 GetPrivateProfileIntA GetPrivateProfileStringA GetStockObject
 GetSystemMetrics GetSystemTimeAsFileTime GetTickCount GetUserNameA
 GlobalMemoryStatus GlobalMemoryStatusEx LoadIconA MoveFileA PeekMessageA
@@ -223,7 +241,11 @@ the kernel procedures at `7e010000` and NVAPI at `7e040000`.
 These are checked when the separate workspace compiles. Keep the
 exports used by the tests as well as those used in play.
 
-* `engine_platform` supplies `on_end`, `files::host_path` and `imports`.
+* `engine_platform` supplies `on_end` and `imports`, in `files`
+  `host_path`, `full_path`, `read_whole`, `made_in_this_run` and
+  `attributes`, in `host_paths` `unix_text` and `NotHere`, in `d3d9`
+  `folder_path` and `system_metric`, and in `dinput` `DIRECT_INPUT_CODE`,
+  `DEVICE_CODE`, `DIERR_INVALIDPARAM` and `DIERR_UNSUPPORTED`.
   Tests use `dinput::key`, `machine_table::display_part`,
   `DisplayInputs`, `Mode` and `Monitor` in `machine_table`, and the
   following device items.
@@ -238,17 +260,22 @@ exports used by the tests as well as those used in play.
 | `dsound` | `load_table`, `fixed_table`, `SOUND_SLOTS`, `BUFFER_SLOTS` |
 
 * `engine_core` supplies `exe::{sections, game_view, imports, fnv1a64}`,
-  `real_threads::kernel_guard`, `thread_host::on_main` and
-  `units::platform::imports`. Tests also use `exe::Import` and
-  `real_threads::start`. The prelude provides `Engine`, `AbiFn`,
+  `real_threads::kernel_guard`, `thread_host::on_main`,
+  `units::platform::{imports, KernelObject}`, `Displaced`,
+  `mem::HEAP_END`, `typed::keep_objects_for_plugins` and
+  `typed::moved::MOVED_AREA`. Tests also use `exe::Import`,
+  `real_threads::{start, without_kernel_lock_mut}`, `typed::leaf` and
+  `typed_call!`. The prelude provides `Engine`, `AbiFn`,
   `Ret` (including `eax`, `edx`, `st0` and its default) and `Ptr::addr`.
-* On `Engine` keep `call`, `call_stack`, `is_registered`, `map`, `real`,
-  `register`, `thread_index`, `tls`, `with_stack` and the kernel's
-  `current_directory`, `last_error` and `main_window`. Memory operations
-  include `atomic_u32`, `bytes`, `cstr`, `is_mapped`, `u8`, `u16`, `u32`,
-  `set_u8`, `set_u16`, `set_u32` and `write`. Tests also use `new`,
-  `register_imports`, `start_real_clock`, `vcall`, `mem.alloc`, `mem.map`
-  and `mem.set_cstr`.
+* On `Engine` keep `call`, `call_stack`, `displace`, `is_registered`,
+  `map`, `put_back`, `real`, `register`, `take_registrations`,
+  `thread_index`, `tls`, `with_stack` and the kernel's
+  `current_directory`, `main_window`, `objects` and `regions`. Memory
+  operations include `atomic_u32`, `bytes`, `cstr`, `is_mapped`, `u16`,
+  `u32`, `set_u8`, `set_u16`, `set_u32` and `write`. Tests also use
+  `new`, `is_replaced`, `register_imports`, `start_real_clock`,
+  `typed_direct`, `vcall`, `mem.alloc`, `mem.map`, `mem.set_cstr` and
+  `mem.u8`.
 * `game_folders` supplies `Home::from_process`, `own_folder` and
   `data_folder`. `host` supplies `game_exe`, `check_installation`,
   `test_session::set_extender_plugins`, `set_after_static_init`,
@@ -275,10 +302,22 @@ or threading. All addresses and offsets below are hexadecimal.
 | `00fdf108` | `WaitForMultipleObjects` |
 | `00fdf05c` | `EnterCriticalSection` |
 | `00fdf0ec` | `ExitProcess` at shutdown |
+| `00fdf02c` | `DirectInput8Create` |
+| `00fdf044` | `TlsGetValue` |
+| `00fdf048` | `TlsAlloc` |
+| `00fdf04c` | `TlsSetValue` |
+| `00fdf050` | `TlsFree` |
+| `00fdf094` | `GetLastError` |
+| `00fdf1dc` | `SetLastError` |
 
 The first three have special registrations when threads take turns.
 With parallel threads the calls go through the engine's registered
-imports. Keep the following game functions and data in place.
+imports. The game's jump at `00ee7f10` goes on to whatever address
+stands in `00fdf02c`: xNVSE puts its own function there. The
+[helper DLL](../../script-extender/nt/nt.c) calls the engine's thread
+storage and last error through the last six, so that the game and the
+plugins share them. Keep the following game functions and data in
+place.
 
 | Address | Use |
 | --- | --- |
@@ -286,7 +325,6 @@ imports. Keep the following game functions and data in place.
 | `007d6d70` | Write changed settings |
 | `0086a0a0` | Window procedure |
 | `011daac0` | Start menu, flags at offset `1a8` |
-| `011f35cc` | Controls, key states at offset `18f8` |
 | `0126fd98` | Thread local storage index |
 | `01187020` | Object with offsets `240` and `248` |
 
