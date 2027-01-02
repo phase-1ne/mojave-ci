@@ -8,7 +8,7 @@
 [![Download source ZIP](https://img.shields.io/badge/Download-source-brightgreen)](https://github.com/phase-1ne/mojave-ci/archive/refs/heads/main.zip)
 [![Rust 2021 edition](https://img.shields.io/badge/Rust-2021%20edition-orange)](Cargo.toml)
 [![Original code license: GPLv3 or later](https://img.shields.io/badge/License-GPLv3%2B-blue)](LEGAL.md#licence)
-[![Target platforms: Windows, Linux and macOS](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-purple)](.github/workflows/rust.yml "Target platforms")
+[![Target platform for MCI 1.0: Linux. Work on Windows and macOS comes later, with no promise](https://img.shields.io/badge/Platform-Linux%20first-purple)](#project-purity-mci-10 "Target platform")
 [![Join Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/c4G6PZBrdK)
 
 We're building a native 64-bit Rust engine for Fallout: New Vegas
@@ -68,6 +68,9 @@ That includes the original game's quirks and bugs, because mods rely on
 them. We also want MCI to load your own copy of xNVSE and your plugins.
 We don't ship either.
 
+MCI 1.0 is for Linux. Work on Windows and macOS comes after the first
+release, and we make no promise for either.
+
 Cleaning up the Rust code is part of the release too. We want small
 modules that other people can read, maintain and build on. The
 milestones from Foundations through Release lead to MCI 1.0.
@@ -78,8 +81,8 @@ milestones from Foundations through Release lead to MCI 1.0.
 | Baseline | In progress | 13 of 16 | Bring in the nv-rs code, map its limits and dependencies, and set up repeatable comparisons with the original game. |
 | Engine review | In progress | 31 of 68 | Split the platform layer and the renderer into readable modules, beginning with one part as a test that the split works and mods keep working. Move game data that plugins can't reach out of the 32-bit space. Remove code and dependencies we don't need. |
 | Game testing | In progress | 10 of 43 | Compare the game with the original, get your own xNVSE plugins working, use more processor cores where a measurement shows it helps, and find the causes of stutter. |
-| Release | In progress | 1 of 12 | Build one release candidate, check it with mod lists and old saves, check credits and licenses, then verify the MCI 1.0 downloads against the build we tested. |
-| After the first release | Planned | 0 of 1 | Keep the sound recording tool from stalling the game when its disk is slow. Rough goals, with no promise: optional fixes for the original game's bugs that don't interfere with mods, and engine modules that players can install separately. |
+| Release | In progress | 1 of 10 | Build one release candidate, check it with mod lists and old saves, check credits and licenses, then verify the MCI 1.0 downloads against the build we tested. |
+| After the first release | Planned | 0 of 3 | Check the game and its packages on Windows and macOS, with no promise that we'll support them. Keep the sound recording tool from stalling the game when its disk is slow. Rough goals, with no promise: optional fixes for the original game's bugs that don't interfere with mods, and engine modules that players can install separately. |
 
 ### Mods in MCI 1.0
 
@@ -87,8 +90,8 @@ Some Linux builds have an experimental mode for mods that need xNVSE.
 It's off by default. It loads your own copy of xNVSE and your plugins
 and translates their 32-bit code to 64 bits as it runs. Today it needs an
 x86-64 Linux PC and the English GOG version of the game. The public MCI
-playtest leaves this mode out. We haven't decided which other systems
-will support it in MCI 1.0.
+playtest leaves this mode out. We haven't decided whether other systems
+will support it later.
 
 MCI 1.0 leaves fixes for the original game's own bugs and crashes to
 mods. After 1.0, we want to try optional fixes of our own. If a mod
