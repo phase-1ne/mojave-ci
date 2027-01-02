@@ -1391,6 +1391,74 @@ impl Record {
     }
 }
 
+#[cfg(test)]
+mod recording_tests {
+    use super::{Layout, Record, Which};
+    use std::fs;
+
+    fn directory(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("nv-rs-record-{name}-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn reopening_starts_the_game_frame_count_again_in_a_new_wav() {
+        let dir = directory("reopen");
+        let path = dir.join("game.wav");
+        let next = dir.join("game.8ch.wav");
+        let game = [0.25, -0.5];
+        let own = [-0.75, 0.125, 0.5, -1.0];
+        let surround = [1.0, -0.25, 0.75, -0.125, 0.5, -0.75, 0.25, -0.5];
+        let mut r = Record::create(&path, 48_000, Layout::STEREO, Some(Layout::STEREO)).unwrap();
+        r.repeatable = true;
+        r.write(Which::Game, &game);
+        r.write(Which::Own, &own);
+        r.reopened(Layout {
+            channels: 8,
+            mask: 0x63f,
+        });
+        r.note("next");
+        r.write(Which::Game, &surround);
+        r.finish();
+        drop(r);
+
+        let first = fs::read(&path).unwrap();
+        let other = fs::read(dir.join("game.own.wav")).unwrap();
+        let last = fs::read(&next).unwrap();
+        let log = fs::read_to_string(dir.join("game.log")).unwrap();
+        fs::remove_dir_all(dir).unwrap();
+
+        assert_eq!(&first[40..44], &8u32.to_le_bytes());
+        assert_eq!(&first[44..], game.map(f32::to_le_bytes).concat());
+        assert_eq!(&other[40..44], &16u32.to_le_bytes());
+        assert_eq!(&other[44..], own.map(f32::to_le_bytes).concat());
+        assert_eq!(&last[40..44], &0x63fu32.to_le_bytes());
+        assert_eq!(&last[64..68], &32u32.to_le_bytes());
+        assert_eq!(&last[68..], surround.map(f32::to_le_bytes).concat());
+        assert_eq!(
+            log,
+            format!("0\t1\trecording on in {}\n0\t0\tnext\n", next.display())
+        );
+    }
+
+    #[test]
+    fn the_wav_size_is_rewritten_at_one_second_before_finish() {
+        let dir = directory("size");
+        let path = dir.join("game.wav");
+        let mut r = Record::create(&path, 48_000, Layout::STEREO, None).unwrap();
+        r.write(Which::Game, &vec![0.0; 47_999 * 2]);
+        let before = fs::read(&path).unwrap();
+        r.write(Which::Game, &[0.0, 0.0]);
+        let at = fs::read(&path).unwrap();
+        drop(r);
+        fs::remove_dir_all(dir).unwrap();
+
+        assert_eq!(&before[40..44], &0u32.to_le_bytes());
+        assert_eq!(&at[40..44], &384_000u32.to_le_bytes());
+    }
+}
+
 impl Voices {
     fn out(&mut self, which: Which) -> &mut Out {
         match which {
