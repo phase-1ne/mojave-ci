@@ -542,6 +542,48 @@ pub fn set_blend_of(e: &mut Engine, _this: u32, block: u32) {
 /// The world origin offset the matrices are made relative to (`011f474c`).
 const ORIGIN: u32 = 0x011f_474c;
 
+/// The smallest and the largest product [`times`] takes as plain: 2^-125 and 2^125.
+const PLAIN_LOWEST: f32 = f32::MIN_POSITIVE * 2.0;
+const PLAIN_HIGHEST: f32 = 1.0 / PLAIN_LOWEST;
+
+/// `x * y` as a float, and whether that is what the x87 holds after `FMUL` at 24 bits, to nearest.
+/// A product from 2^-125 to 2^125 is in a float's normal range before it is rounded, where the x87
+/// rounds as a float multiply does, and a zero with a zero factor is exact. A zero made by rounding,
+/// a denormal, a larger product, an infinity and a NaN are not taken.
+#[inline(always)]
+fn times(x: f32, y: f32) -> (f32, bool) {
+    let p = x * y;
+    let plain =
+        (PLAIN_LOWEST..=PLAIN_HIGHEST).contains(&p.abs()) || (p == 0.0 && (x == 0.0 || y == 0.0));
+    (p, plain)
+}
+
+/// [`x87_mul_store32_under`], by [`times`] where that answers.
+#[inline(always)]
+fn product(word: u16, a: u32, b: u32) -> u32 {
+    if word & 0x0f00 == 0 {
+        let (p, plain) = times(f32::from_bits(a), f32::from_bits(b));
+        if plain {
+            return p.to_bits();
+        }
+    }
+    x87_mul_store32_under(word, a, b)
+}
+
+/// [`x87_dot3_plain`], by [`times`] where that answers: three such products are at most 2^125
+/// each, so neither sum leaves a float's range, and a sum of two floats rounds as the x87's does
+/// at 24 bits (one below the normal range is exact in both).
+#[inline(always)]
+fn dot3(word: u16, a: [u32; 3], b: [u32; 3]) -> Option<u32> {
+    if word & 0x0f00 == 0 {
+        let p = [0, 1, 2].map(|i| times(f32::from_bits(a[i]), f32::from_bits(b[i])));
+        if p[0].1 & p[1].1 & p[2].1 {
+            return Some(((p[0].0 + p[1].0) + p[2].0).to_bits());
+        }
+    }
+    x87_dot3_plain(word, a, b)
+}
+
 // Typed from 00b71a40
 /// `cdecl(out, rotation, point, scale)`: a Direct3D matrix (row vectors) from a rotation scaled, the
 /// point less the world origin as the translation, 0 0 0 1 as the last column. Returns the destination.
@@ -561,7 +603,7 @@ pub fn make_matrix(
     // r2 r5 r8, each times the scale.
     for (row, first) in (0u32..).zip([0u32, 1, 2]) {
         for column in 0..3u32 {
-            let bits = x87_mul_store32_under(word, r(e, first + 3 * column), scale);
+            let bits = product(word, r(e, first + 3 * column), scale);
             put(e, 4 * row + column, f32::from_bits(bits));
         }
         put(e, 4 * row + 3, 0.0);
@@ -629,7 +671,7 @@ fn model_directions(e: &mut Engine, this: Ptr<NiDX9Renderer>, transform: Ptr<NiT
     let a: [u32; 9] = std::array::from_fn(|i| {
         let r = e.global::<u32>(t.wrapping_add(i as u32 * 4));
         let (loaded, operand) = if i == 8 { (s, r) } else { (r, s) };
-        x87_mul_store32_under(word, loaded, operand)
+        product(word, loaded, operand)
     });
     let column = |i: usize| [a[i], a[i + 3], a[i + 6]];
     let direction = |e: &Engine, field| -> [u32; 3] {
@@ -638,7 +680,7 @@ fn model_directions(e: &mut Engine, this: Ptr<NiDX9Renderer>, transform: Ptr<NiT
     let x87 = Main24::load;
     let v = direction(e, R::kDirectionA);
     let sums: [u32; 3] = std::array::from_fn(|i| {
-        x87_dot3_plain(word, column(i), v).unwrap_or_else(|| {
+        dot3(word, column(i), v).unwrap_or_else(|| {
             let (a, v) = (a.map(x87), v.map(x87));
             let sum = match i {
                 0 => v[2] * a[6] + (v[1] * a[3] + v[0] * a[0]),
@@ -653,7 +695,7 @@ fn model_directions(e: &mut Engine, this: Ptr<NiDX9Renderer>, transform: Ptr<NiT
     }
     let w = direction(e, R::kDirectionB);
     let sums: [u32; 3] = std::array::from_fn(|i| {
-        x87_dot3_plain(word, column(i), w).unwrap_or_else(|| {
+        dot3(word, column(i), w).unwrap_or_else(|| {
             // 00e6fd3b multiplies by the second component directly from memory.
             let y = Main24::operand(w[1]);
             let (a, w) = (a.map(x87), w.map(x87));
@@ -993,5 +1035,112 @@ pub fn restore_states(e: &mut Engine, _this: u32, block: u32) {
         let count = capture::own_at::<u32>(e, LOCK_COUNTER_COLOR_MASK).wrapping_sub(1);
         capture::set_own_at(e, LOCK_COUNTER_COLOR_MASK, count);
         typed_call!(FAMILY, 0x00b9_8380, state::set_color_write(e, 7u32, 0u32));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{dot3, product, times};
+    use engine_core::x87::{
+        control_word, set_control_word, x87_add, x87_load32, x87_m32, x87_mul, x87_store32,
+    };
+
+    /// Floats' bits of every kind: zeros, denormals, the ends of the normal range, ordinary
+    /// values, infinities and NaNs, then values made by a generator.
+    fn values() -> Vec<u32> {
+        let mut all = vec![
+            0,
+            1,
+            0x007f_ffff,
+            0x0080_0000,
+            0x0080_0001,
+            0x00ff_ffff,
+            0x0100_0000,
+            0x1f80_0000,
+            0x2000_0001,
+            0x3300_0000,
+            0x3f00_0004,
+            0x3f7f_ffff,
+            0x3f80_0000,
+            0x3f80_0001,
+            0x4049_0fdb,
+            0x5f00_0000,
+            0x5f7f_ffff,
+            0x7e00_0000,
+            0x7e80_0000,
+            0x7f7f_ffff,
+            0x7f80_0000,
+            0x7f80_0001,
+            0x7fc0_0000,
+        ];
+        let mut state = 0x2545_f491_4f6c_dd1d_u64;
+        for i in 0..40u32 {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            #[allow(clippy::cast_possible_truncation)]
+            let bits = state as u32;
+            // Half of them of an ordinary size, the other half of any.
+            all.push(if i % 2 == 0 {
+                bits & 0x807f_ffff | 0x3f00_0000
+            } else {
+                bits
+            });
+        }
+        let negative: Vec<u32> = all.iter().map(|bits| bits | 0x8000_0000).collect();
+        all.extend(negative);
+        all
+    }
+
+    /// The products and the sums of three products are the x87 model's under every precision
+    /// and rounding, and at 24 bits to nearest the plain path takes the ordinary ones and leaves
+    /// the rest.
+    #[test]
+    fn plain_products_and_sums_are_the_x87s() {
+        let saved = control_word();
+        let all = values();
+        for word in [0x007f, 0x027f, 0x037f, 0x047f, 0x087f, 0x0c7f] {
+            set_control_word(word);
+            for &a in &all {
+                for &b in &all {
+                    let model = x87_store32(x87_mul(x87_load32(a), x87_m32(b)));
+                    assert_eq!(
+                        product(word, a, b),
+                        model,
+                        "{a:#010x} * {b:#010x} under {word:#06x}"
+                    );
+                }
+            }
+            for (i, &a0) in all.iter().enumerate() {
+                for (j, &b0) in all.iter().enumerate() {
+                    // The other two products from the list too: equal, opposite and unrelated ones.
+                    let pick = |k: usize| all[(i * 7 + j * 13 + k * 31) % all.len()];
+                    for (a, b) in [
+                        ([a0, pick(1), pick(2)], [b0, pick(3), pick(4)]),
+                        ([a0, a0 ^ 0x8000_0000, pick(2)], [b0, b0, pick(4)]),
+                        ([a0, pick(1), a0], [b0, 0, b0 ^ 0x8000_0000]),
+                        ([a0, a0, a0 ^ 0x8000_0000], [b0, b0, b0]),
+                    ] {
+                        let Some(got) = dot3(word, a, b) else {
+                            continue;
+                        };
+                        let term = |k: usize| x87_mul(x87_load32(a[k]), x87_m32(b[k]));
+                        let model = x87_store32(x87_add(x87_add(term(0), term(1)), term(2)));
+                        assert_eq!(got, model, "{a:x?} . {b:x?} under {word:#06x}");
+                    }
+                }
+            }
+        }
+        set_control_word(saved);
+        let plain = |a: u32, b: u32| times(f32::from_bits(a), f32::from_bits(b)).1;
+        // Taken: ordinary values, both ends of the range, a zero factor.
+        assert!(plain(0x3f00_0004, 0x4049_0fdb));
+        assert!(plain(0x0100_0000, 0x3f80_0000) && plain(0x7e00_0000, 0xbf80_0000));
+        assert!(plain(0, 0x4049_0fdb) && plain(0x8000_0000, 0x0000_0001));
+        // Left to the model: just outside either end, a zero made by rounding, infinities, NaNs.
+        assert!(!plain(0x00ff_ffff, 0x3f80_0000) && !plain(0x7e00_0001, 0x3f80_0000));
+        assert!(!plain(0x0080_0000, 0x0080_0000) && !plain(0x3f00_0004, 0x0080_0001));
+        assert!(!plain(0x7f80_0000, 0x3f80_0000) && !plain(0, 0x7f80_0000));
+        assert!(!plain(0x7fc0_0000, 0x3f80_0000) && !plain(0, 0x7f80_0001));
     }
 }
