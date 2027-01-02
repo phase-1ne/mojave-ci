@@ -66,8 +66,18 @@ jobs:
           sudo chmod 600 /mnt/swap-more
           sudo mkswap /mnt/swap-more
           sudo swapon /mnt/swap-more
-      - name: Make room on the disk
-        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+      # Nothing is deleted to make room. Some hosted runners are on AWS, with their root on a
+      # copy-on-write device (dm-snapshot). In experiments on 2 January 2027, 10 of 11 such machines
+      # that had deleted the folders a job doesn't need stopped for good soon after they began to
+      # write to the swap file, and none of 7 that deleted nothing. GitHub ends such a job about 45
+      # minutes later as "The hosted runner lost communication with the server". Three jobs of these
+      # tests ended that way up to 1 January 2027, and the one whose machine is known ran on AWS.
+      # The disk has room without the deletion: scripts/test-engine.sh says how much was left.
+      - name: What machine this is
+        run: |
+          echo "$(systemd-detect-virt || true), root on $(findmnt -no SOURCE / || true)"
+          cat /proc/swaps
+          df -h /
       - run: bash scripts/test-engine.sh ${{ matrix.tests }}
 
   # The commit counts as tested only when every part passed, in a daily run or one started by hand
