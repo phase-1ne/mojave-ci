@@ -701,6 +701,136 @@ fn answering(mut captured: Table, say: impl FnOnce(String)) -> Table {
     fixed
 }
 
+#[cfg(test)]
+mod capture_tests {
+    use super::answering;
+    use crate::abi::RetVal;
+    use crate::dsound::{fixed_table, load_table, Table};
+    use crate::Engine;
+
+    #[test]
+    #[should_panic(expected = "the sound table is cut short (no DsEnd)")]
+    fn a_cursor_line_does_not_end_the_table() {
+        Table::parse("DsCursor\n");
+    }
+
+    #[test]
+    #[should_panic(expected = "the sound table has a line this layer does not know: DsOther")]
+    fn an_unknown_line_before_the_end_stops() {
+        Table::parse("DsOther\nDsEnd\n");
+    }
+
+    #[test]
+    #[should_panic(expected = "the sound table has a line this layer does not know: DsOther")]
+    fn an_unknown_line_after_the_end_stops() {
+        Table::parse("DsEnd\nDsOther\n");
+    }
+
+    /// Without pan control, 10001 is out of range and 10000 lacks the control.
+    #[test]
+    fn pan_checks_the_range_before_the_control() {
+        let right = Table::parse(
+            "DsSet\t302b0 pan 2711\t80070057\t0\n\
+             DsSet\t302b0 pan 2710\t8878001e\t0\nDsEnd\n",
+        );
+        assert_eq!(right.differing, 0);
+        let first = "DsSet\t302b0 pan 2711\t0\t0";
+        let wrong = Table::parse(&format!("{first}\nDsSet\t302b0 pan 2710\t0\t0\nDsEnd\n"));
+        assert_eq!(wrong.differing, 2);
+        let (rule, line) = wrong.first_difference.as_ref().unwrap();
+        assert_eq!(rule, "answers 80070057");
+        assert_eq!(line, first);
+
+        let mut warnings = Vec::new();
+        let fixed = answering(wrong, |line| warnings.push(line));
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].contains("2 line(s)"));
+        assert!(warnings[0].contains("answers 80070057"));
+        assert!(!warnings[0].contains('\t'));
+        assert_eq!(fixed.differing, 0);
+        assert_eq!(fixed.create, 0);
+        assert_eq!(fixed.effect("distortion", true), (0, 2, 0));
+    }
+
+    const CREATE: u32 = 0x00fd_f034;
+
+    fn with_device(present: bool) -> Engine {
+        let mut e = Engine::new();
+        let import = crate::exe::Import {
+            slot: CREATE,
+            dll: "DSOUND.dll".into(),
+            name: "#11".into(),
+        };
+        assert_eq!(e.register_imports(&[import]), 1);
+        load_table(&mut e, &fixed_table(present));
+        e
+    }
+
+    #[test]
+    fn the_import_clears_the_output_without_a_device() {
+        let mut e = with_device(false);
+        let out = e.mem.alloc(4);
+        e.mem.set_u32(out, 0x55);
+        assert_eq!(e.call(CREATE, &[0, out, 0]).u32(), 0x8878_0078);
+        assert_eq!(e.mem.u32(out), 0);
+    }
+
+    /// Every slot has a word, even where a call would stop.
+    fn slots(e: &Engine, table: u32, base: u32, count: u32, provided: &[u32]) {
+        for slot in 0..count {
+            let code = base + 4 * slot;
+            assert_eq!(e.mem.u32(table + 4 * slot), code, "slot {slot} of {base:x}");
+            assert_eq!(e.is_registered(code), provided.contains(&slot), "{code:x}");
+        }
+    }
+
+    #[test]
+    fn the_import_registers_the_sound_slots_only_once() {
+        let mut e = with_device(true);
+        let out = e.mem.alloc(4);
+        assert_eq!(e.call(CREATE, &[0, out, 0]).u32(), 0);
+        let device = e.mem.u32(out);
+        assert_ne!(device, 0);
+        let table = e.mem.u32(device);
+        assert_eq!(e.mem.u32(table + 12), 0x7e00_040c);
+        let sound = &state_ref!(e).sound;
+        assert_eq!(table, sound.sound_vtable);
+        slots(&e, table, 0x7e00_0400, 12, &[0, 1, 2, 3, 4, 6, 8]);
+        slots(
+            &e,
+            sound.buffer_vtable,
+            0x7e00_0500,
+            24,
+            &[
+                0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 15, 16, 17, 18, 19, 21, 23,
+            ],
+        );
+        slots(
+            &e,
+            sound.listener_vtable,
+            0x7e00_0600,
+            18,
+            &[0, 1, 2, 3, 7, 10, 11, 12, 13, 14, 15, 16, 17],
+        );
+        slots(
+            &e,
+            sound.buffer3d_vtable,
+            0x7e00_0700,
+            21,
+            &[0, 1, 2, 16, 17, 19, 20],
+        );
+        slots(&e, sound.distortion_vtable, 0x7e00_0780, 5, &[0, 1, 2, 3]);
+
+        e.register(0x7e00_0410, |_, _| 0x1234u32.into_ret());
+        assert_eq!(e.call(CREATE, &[0, out, 0]).u32(), 0);
+        let second = e.mem.u32(out);
+        assert_ne!(second, device);
+        let caps = e.mem.alloc(0x60);
+        e.mem.set_u32(caps, 0x60);
+        assert_eq!(e.vcall(second, 0x10, &[caps]).u32(), 0x1234);
+    }
+}
+
 /// The loaded table; loaded from `NV_DSOUND_TABLE` (default `%LOCALAPPDATA%\mojave-ci\dsound.tsv`)
 /// the first time it is needed. Without one the run stops and says how to capture it.
 fn table(e: &mut Engine) -> &Table {
