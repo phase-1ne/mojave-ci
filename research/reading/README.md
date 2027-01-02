@@ -42,6 +42,11 @@ there with the addresses of its instructions, and the tests. It has more
 functions than the `differs` rows, because readers also noted differences
 beside the function they were reading.
 
+Two differences stay on purpose, by the owner's decision of 2 January 2027:
+`00e90b10` (`differs` in the list) and the walk over said-once entries in
+`004103d0`. The original crashes or never returns there, and MCI goes on. The
+source names both, so a later pass reports them as `deliberate`.
+
 Another pass on 30 December looked for calls that a plugin can replace and our
 code goes around. It isn't in the list. It found faults in `0055f5f0`,
 `0067ec40` and `00784710`, which are `match` here.

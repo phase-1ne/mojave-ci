@@ -768,6 +768,10 @@ fn copy_by_arm(e: &mut Engine, list: u32, extra: u32, kind: u8) {
                 rooms::set_collision_data(e, list, object)
             );
         }
+        // A known exception to "behaves like the original" (owner, 2 January 2027): the original
+        // drops the next node it asks for (`0041164f`) and goes back with the same one (`00411654`).
+        // With a first entry it adds that entry again and again and never returns. This walk goes
+        // on to the next node and ends.
         0x73 => each_item(e, word_at(e, extra, 0x0c), true, |e, entry| {
             typed_call!(
                 FAMILY,

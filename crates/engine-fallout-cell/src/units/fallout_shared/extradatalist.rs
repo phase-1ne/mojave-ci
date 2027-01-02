@@ -1390,6 +1390,9 @@ pub fn extra_data_list_add_extra_copy(
             e.call(0x0053_7e90, &args![object, read]);
             e.call(0x0042_0fd0, &args![list, object]);
         }
+        // A known exception to "behaves like the original" (owner, 2 January 2027): the original
+        // drops the next node it asks for (`0041164f`) and goes back with the same one (`00411654`),
+        // so with a first entry it never returns. This walk takes the next node and ends.
         0x73 => {
             let mut node = payload(e, extra, 0x0c);
             while node != 0 {
