@@ -1718,6 +1718,9 @@ pub fn middle_high_process_resolve_equipment_queue(
     if word(e, p, 0x230) == 0 {
         return;
     }
+    let Some(_resolution) = engine_core::equipment_queue::enter(e, p) else {
+        return;
+    };
     let mut node = word(e, p, 0x230);
     while node != 0 && node_item(e, node) != 0 {
         let item = node_item(e, node);

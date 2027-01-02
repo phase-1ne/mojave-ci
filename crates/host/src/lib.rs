@@ -19,6 +19,7 @@
 pub mod cell_entry_wait;
 pub mod cell_offsets;
 pub mod crash_fixes;
+mod equipment_queue;
 pub mod first_profile;
 pub mod fixes;
 pub mod form_types;
