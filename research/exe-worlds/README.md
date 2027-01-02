@@ -95,3 +95,24 @@ of memory set on top of the seed's. `from` and `[...]` are addresses in the orig
 the made-up memory (objects start at `06000000`, every `8000`). Read the original's code at that
 place and the translation beside it. If the difference needs an input the game can't make, it's
 none.
+
+## Results so far
+
+`results/` has what is left after the runs of 2026-12-25 and 26, on 5848a1e1
+(2026-12-25). They covered 47,730 hand-written functions.
+
+| Functions | Result |
+| --- | --- |
+| 42,296 | `equal` in every world that could be judged |
+| 956 | `differs`: `flagged.tsv` |
+| 454 | `uninit`, `stop` or `order`: `unjudged.tsv` |
+| 4,024 | never ran, because the search found no world that ends: `unjudged.tsv` |
+
+`flagged.tsv` has the worlds alike and judged, and how many worlds showed each kind of difference
+first: the calls, their words, memory, or the answer. `read` is filled in where our notes name the
+function as read in full or traced, else `-`. We read more than these, but noted only their number. The
+others were sorted by the kind of their first difference, so a rare bug can still be among them.
+
+`run.py` was cleaned up after the runs. The functions that did not come out `equal` were run again
+with it, on the same worlds. So were, by 2026-12-30, the 4,555 whose verdict a later fix of
+`run.py` could change. Of the other equal ones, only a sample of 300 was.
