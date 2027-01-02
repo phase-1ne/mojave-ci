@@ -394,7 +394,9 @@ On a pull request that changes code, CI builds the game and the launcher on
 Linux (the job `game` of the [Rust workflow](.github/workflows/rust.yml)). It
 does not test the engine crates there. The
 [engine tests](.github/workflows/engine-tests.yml) run every crate's tests once a
-day on `main` when it has changed, and on a branch when started by hand. For
+day on `main` when it has changed, and on a branch when started by hand. A job
+of theirs that loses its runner is started once more by itself
+([`engine-tests-again.yml`](.github/workflows/engine-tests-again.yml)). For
 engine changes, describe what you built and tested in the pull request, and see
 [Changes to the game's behavior](#changes-to-the-games-behavior).
 
