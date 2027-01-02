@@ -2070,6 +2070,57 @@ fn move_parked(v: &mut Voices, clock: u64, rate: u32) {
     v.parked_clock = Some((origin, clock.max(last)));
 }
 
+#[cfg(test)]
+mod voice_gap_tests {
+    use super::*;
+
+    #[test]
+    fn sixty_milliseconds_at_22050_hz_move_a_voice_1323_frames() {
+        let mut voice = Voice::new(vec![0; 2 * 22_050], 1, 16);
+        voice.rate = 22_050;
+        voice.start(0);
+        move_past(&mut voice, 60_000, 48_000);
+        assert_eq!(voice.position, Some(1_323));
+    }
+
+    fn one_second_at_1000_hz(at: usize) -> Voice {
+        let mut voice = Voice::new(vec![0; 2 * 1_000], 1, 16);
+        voice.rate = 1_000;
+        voice.start(at);
+        voice
+    }
+
+    #[test]
+    fn only_listed_voices_advance_and_only_past_the_last_parked_clock() {
+        let mut v = Voices::default();
+        v.all.insert(1, one_second_at_1000_hz(0));
+        v.all.insert(2, one_second_at_1000_hz(0));
+        v.playing.push(1);
+        v.parked_clock = Some((1_000, 1_000));
+        for (clock, frame, last) in [
+            (2_000, 1, 2_000),
+            (1_500, 1, 2_000),
+            (2_000, 1, 2_000),
+            (3_000, 2, 3_000),
+        ] {
+            move_parked(&mut v, clock, 48_000);
+            assert_eq!(v.all[&1].position, Some(frame));
+            assert_eq!(v.all[&2].position, Some(0));
+            assert_eq!(v.parked_clock, Some((1_000, last)));
+        }
+    }
+
+    #[test]
+    fn one_frame_past_the_last_wraps_or_ends_the_voice() {
+        for (looping, want) in [(true, Some(0)), (false, None)] {
+            let mut voice = one_second_at_1000_hz(999);
+            voice.looping = looping;
+            move_past(&mut voice, 1_000, 48_000);
+            assert_eq!(voice.position, want);
+        }
+    }
+}
+
 /// The helper's new streams put in place, under the voices' lock (so neither stream mixes a
 /// frame before it is done): each playing voice moved on for the last stretch of the gap
 /// ([`move_parked`]; at the loss each was moved past what its stream had not mixed, and at each
