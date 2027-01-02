@@ -1786,6 +1786,67 @@ fn search_finds_with_short_names(pattern: &[u8], name: &str, shown: &str) -> boo
     panic!("FindFirstFileA(\"{shown}\"): matching the short name of \"{name}\" is not provided")
 }
 
+#[cfg(test)]
+mod wildcard_tests {
+    use super::{search_finds_long_names, search_finds_with_short_names, short_extension};
+    use crate::files::{tests_changed_directories::scratch, INVALID_HANDLE_VALUE};
+    use crate::Engine;
+
+    #[test]
+    fn a_question_mark_can_skip_or_consume_a_dot() {
+        for (pattern, name, found) in [
+            (&b"A?.TXT"[..], "A.TXT", true),
+            (b"A?TXT", "A.TXT", true),
+            (b"A?TXT", "A12.TXT", false),
+        ] {
+            assert_eq!(search_finds_long_names(pattern, name), found);
+            assert_eq!(search_finds_with_short_names(pattern, name, "test"), found);
+        }
+    }
+
+    #[test]
+    fn only_the_short_extension_omits_spaces_and_stops_at_three_letters() {
+        let name = "long name.e s m x";
+        assert_eq!(short_extension(name).as_deref(), Some("ESM"));
+        assert!(search_finds_with_short_names(b"*.esm", name, "test"));
+        assert!(!search_finds_long_names(b"*.esm", name));
+    }
+
+    #[test]
+    fn a_question_mark_before_a_dot_through_the_search_slots() {
+        const FIND_FIRST_FILE: u32 = 0x00fd_f070;
+        const FIND_NEXT_FILE: u32 = 0x00fd_f068;
+        const FIND_CLOSE: u32 = 0x00fd_f064;
+        crate::imports();
+        let mut e = Engine::new();
+        let imports = [
+            (FIND_FIRST_FILE, "FindFirstFileA"),
+            (FIND_NEXT_FILE, "FindNextFileA"),
+            (FIND_CLOSE, "FindClose"),
+        ]
+        .map(|(slot, name)| engine_core::exe::Import {
+            slot,
+            dll: "KERNEL32.dll".into(),
+            name: name.into(),
+        });
+        assert_eq!(e.register_imports(&imports), imports.len());
+        let dir = scratch("wildcard", &[("A.TXT", 0), ("A12.TXT", 0)]);
+        e.kernel.current_directory = dir.as_bytes().to_vec();
+        let path = e.mem.alloc(16);
+        let data = e.mem.alloc(0x140);
+        e.mem.set_cstr(path, b"A?.TXT");
+        e.kernel.last_error = 203;
+        let search = e.call(FIND_FIRST_FILE, &[path, data]).u32();
+        assert_ne!(search, INVALID_HANDLE_VALUE);
+        assert_eq!(e.mem.cstr(data + 0x2c), b"A.TXT");
+        assert_eq!(e.kernel.last_error, 203);
+        assert_eq!(e.call(FIND_NEXT_FILE, &[search, data]).u32(), 0);
+        assert_eq!(e.kernel.last_error, 18);
+        assert_eq!(e.call(FIND_CLOSE, &[search]).u32(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}
+
 /// `FindFirstFileA` with wildcards in the last part of the name: every entry of the directory
 /// the pattern finds, in Windows' order, the first written as [`find_first_file_a`] writes one
 /// with its short name; the last error stays as it was (measured). Nothing found:
