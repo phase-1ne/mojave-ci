@@ -42,6 +42,13 @@ there with the addresses of its instructions, and the tests. It has more
 functions than the `differs` rows, because readers also noted differences
 beside the function they were reading.
 
+Where the original crashes or never returns and MCI goes on, the difference
+stays on purpose, by the owner's decision of 2 January 2027. So far these are
+`00e90b10` (`differs` in the list) and the walk over said-once entries in
+`004103d0`. The source names both and
+[CONTRIBUTING.md](../../CONTRIBUTING.md#known-exceptions) lists them, so a
+later pass reports them as `deliberate`.
+
 Another pass on 30 December looked for calls that a plugin can replace and our
 code goes around. It isn't in the list. It found faults in `0055f5f0`,
 `0067ec40` and `00784710`, which are `match` here.

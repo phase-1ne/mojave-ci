@@ -1035,6 +1035,11 @@ const MAKE_RENDERER_DATA_00E68EF0: u32 = 0x00e6_8ef0;
 /// The texture's renderer data (+0x24) under the renderer's lock; when there is none it is
 /// made from the texture's source (`00653290`, `00e68ef0` with the manager's +0xc) and
 /// `made` is called; no source answers null.
+///
+/// A known exception to "behaves like the original" (`CONTRIBUTING.md`, "Known exceptions";
+/// owner, 2 January 2027): for data that `00e68ef0` couldn't make, `made` is still called and
+/// the answer is null, and the caller answers null. The original reads the width at address
+/// `0x0c` without a test (`00e90b74` to `00e90b80`) and crashes.
 fn renderer_data(e: &mut Engine, this: Ptr, texture: u32, made: impl FnOnce(&mut Engine)) -> u32 {
     let lock = e.mem.u32(RENDERER_011F4748).wrapping_add(0x180);
     e.call(IMPORT_ENTER_CRITICAL_SECTION, &args![lock]);
