@@ -6,9 +6,13 @@ const SECOND: u64 = 10_000_000;
 const SAVE_138: &str = "Save 138   Alexxander  Doc Mitchell s House  02 02 23.fos";
 
 /// A scratch folder of the test's own (under the system's temporary folder) holding `files`
-/// (name, size), made one after the other.
+/// (name, size), made one after the other. Each call gets a folder of its own, also for a name
+/// given before: the tests run at the same time, and a folder two of them shared was removed by
+/// the one while the other used it.
 pub(super) fn scratch(test: &str, files: &[(&str, usize)]) -> String {
-    let dir = std::env::temp_dir().join(format!("nv-rs-{test}-{}", std::process::id()));
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let number = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("nv-rs-{test}-{}-{number}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     for &(name, size) in files {
