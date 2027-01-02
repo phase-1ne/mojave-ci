@@ -3595,6 +3595,21 @@ mod tests_direct {
         e
     }
 
+    /// `call`, made again until it went direct. A direct call goes by address while a function waits
+    /// that a real thread registered, in any engine of the process: one word tells them all. So a
+    /// test running beside this one can send a call here by address. That call takes what waits,
+    /// and the next one goes direct.
+    fn directly<T>(e: &mut Engine, mut call: impl FnMut(&mut Engine) -> T) -> T {
+        for _ in 0..64 {
+            let before = direct::direct_calls();
+            let answer = call(e);
+            if direct::direct_calls() > before {
+                return answer;
+            }
+        }
+        panic!("the call never went direct");
+    }
+
     /// Each import called directly gives the memory and the answer of the call by address and of the
     /// function of its name called as itself, over matrices, vectors and planes with zeros, NaNs,
     /// infinities, denormals and ordinary values: the out words, the inverse's determinant word, and
@@ -3657,17 +3672,25 @@ mod tests_direct {
                 };
                 let first = e.call(*slot, &words).u32();
                 let (out, det) = (Ptr::new(outs[1]), Ptr::new(dets[1]));
-                let second = match k {
-                    0 => direct::matrix_multiply_transpose(&mut e, out, a, b),
-                    1 => direct::vec3_transform_coord(&mut e, out, a, b),
-                    2 => direct::plane_transform(&mut e, out, a, b),
-                    3 => direct::vec3_normalize(&mut e, out, a),
-                    4 => direct::vec3_transform_normal(&mut e, out, a, b),
-                    5 => direct::matrix_multiply(&mut e, out, a, b),
-                    6 => direct::matrix_inverse(&mut e, out, det, b),
-                    7 => direct::matrix_transpose(&mut e, out, a),
-                    _ => direct::plane_normalize(&mut e, out, a),
-                };
+                let second = directly(&mut e, |e| {
+                    // Filled again for a call made again: what a call by address wrote there must
+                    // not stand for what the direct call writes.
+                    for i in 0..16 {
+                        e.mem.set_u32(out.addr() + 4 * i, 0xdead_beef);
+                    }
+                    e.mem.set_u32(det.addr(), 0xdead_beef);
+                    match k {
+                        0 => direct::matrix_multiply_transpose(e, out, a, b),
+                        1 => direct::vec3_transform_coord(e, out, a, b),
+                        2 => direct::plane_transform(e, out, a, b),
+                        3 => direct::vec3_normalize(e, out, a),
+                        4 => direct::vec3_transform_normal(e, out, a, b),
+                        5 => direct::matrix_multiply(e, out, a, b),
+                        6 => direct::matrix_inverse(e, out, det, b),
+                        7 => direct::matrix_transpose(e, out, a),
+                        _ => direct::plane_normalize(e, out, a),
+                    }
+                });
                 let (out, det) = (Ptr::new(outs[2]), Ptr::new(dets[2]));
                 let third = match (k, *plain) {
                     (3 | 7 | 8, Plain::Two(f)) => f(&mut e, out, a),
@@ -3702,6 +3725,30 @@ mod tests_direct {
             }
         }
         assert_eq!(direct::direct_calls() - before, u64::from(rounds) * 9);
+    }
+
+    /// A function that a real thread of another engine registers sends this engine's next direct
+    /// call by address, and the one after it goes direct again.
+    #[test]
+    fn another_engines_registration_sends_one_direct_call_by_address() {
+        let mut e = engine_with_imports();
+        let out = Ptr::new(e.mem.alloc(64));
+        let (a, b) = (Ptr::new(e.mem.alloc(64)), Ptr::new(e.mem.alloc(64)));
+        // By address first, so the call cache holds the slot's registration.
+        e.call(direct::MATRIX_MULTIPLY, &[out.addr(), a.addr(), b.addr()]);
+        directly(&mut e, |e| direct::matrix_multiply(e, out, a, b));
+        std::thread::spawn(|| {
+            let mut other = Engine::new();
+            engine_core::real_threads::start(&mut other).expect("real threads on");
+            other.register(0x00aa_0000, |_, _| crate::Ret::default());
+        })
+        .join()
+        .expect("the other engine's thread");
+        let before = direct::direct_calls();
+        direct::matrix_multiply(&mut e, out, a, b);
+        assert_eq!(direct::direct_calls(), before, "by address");
+        directly(&mut e, |e| direct::matrix_multiply(e, out, a, b));
+        assert_eq!(direct::direct_calls(), before + 1, "direct again");
     }
 
     /// A double registered over each slot (a test's, or a hook's) is what the calls reach from then
