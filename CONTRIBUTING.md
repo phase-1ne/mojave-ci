@@ -214,6 +214,26 @@ or a log, when it is off by default and changes nothing while it's off.
 If your change touches the game, say in the pull request what the
 original does and how you know.
 
+### Known exceptions
+
+Where the original crashes or never returns and MCI already goes on, MCI
+stays as it is. Rebuilding a crash has no use for a player. Each such place
+is an exception to "behaves like the original". It is named in a comment at
+the place itself and listed here:
+
+| Place | The original | MCI |
+| --- | --- | --- |
+| `00e90b10`, the texture manager's lookup | Reads the texture data it couldn't make, at address `0x0c`, and crashes | Sets `made` and answers that there is no texture, and the game goes on |
+| `004103d0`, `ExtraDataList::AddExtraCopy`, for an extra data with said-once entries | Hands over the first entry again and again and never returns | Hands over each entry once |
+
+If you find another such place, don't rebuild the crash. Add the
+comment and a row here, and say in the pull request what the original
+does and how you know.
+
+This is only for places where MCI already goes on. A new guard against
+one of the original's crashes is a fix for the original's problem and
+stays out, as above.
+
 ### Before repairing game code
 
 - **Check the original instructions first.** For each repair, give the

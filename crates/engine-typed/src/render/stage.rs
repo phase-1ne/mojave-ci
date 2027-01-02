@@ -343,10 +343,11 @@ fn power_of_two(value: u32) -> bool {
 /// or the texture's byte +0x40 is clear; `mipmapped` is whether the data's slot 0x98 answers more than
 /// 1, and the data's slot 0x9c is the answer.
 ///
-/// A known exception to "behaves like the original" (owner, 2 January 2027): when `00e68ef0` makes
-/// no data, the original goes on without a test (`00e90b74` to `00e90b80`), reads the width at
-/// address `0x0c` and crashes. By the reading of 30 December 2026 that is a cube map that can't be
-/// created. Here `made` is set as in the original, the answer is null, and the game goes on.
+/// A known exception to "behaves like the original" (`CONTRIBUTING.md`, "Known exceptions"; owner,
+/// 2 January 2027): when `00e68ef0` makes no data, the original goes on without a test (`00e90b74`
+/// to `00e90b80`), reads the width at address `0x0c` and crashes. By the reading of 30 December
+/// 2026 that is a cube map that can't be created. Here `made` is set as in the original, the
+/// answer is null, and the game goes on.
 pub fn texture_data(
     e: &mut Engine,
     this: Ptr,
