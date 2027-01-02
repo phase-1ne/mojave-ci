@@ -1,0 +1,58 @@
+name: Engine tests, again
+
+# Starts the engine tests' failed jobs once more when all that failed is a lost runner.
+#
+# Some of GitHub's runners are on AWS, and such a machine sometimes stops for good while the
+# engine tests run. GitHub then ends the job about 45 minutes later with "The hosted runner lost
+# communication with the server". Up to 2 January 2027 that happened in 4 of the 10 runs that ran
+# all five test jobs, to one job each. Such a job says nothing about the code, and about four of
+# five jobs get a machine that is not on AWS. Why the machine stops is not known
+# (engine-tests.yml has what was tried).
+#
+# Only the first attempt of a run is started again, and only when every job that did not pass
+# lost its runner: a test that fails stays failed and is seen at once. Jobs started again count
+# as the run's second attempt, so `tested` in engine-tests.yml still marks the commit only after
+# every part has passed.
+#
+# This acts on every run of a workflow named "Engine tests", on any branch. An experiment that
+# loses runners on purpose needs another name.
+on:
+  workflow_run:
+    workflows: [Engine tests]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  again:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+    steps:
+      - name: Start the failed jobs again if each of them lost its runner
+        run: |
+          lost=0 other=0
+          jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN/attempts/1/jobs?per_page=100" --paginate \
+            --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | "\(.id) \(.name)"')
+          while read -r id name; do
+            [ -n "$id" ] || continue
+            notes=$(gh api "repos/$GH_REPO/check-runs/$id/annotations?per_page=50" --paginate --jq '.[].message')
+            case $notes in
+              *'lost communication with the server'*) lost=$((lost + 1)); echo "lost its runner: $name" ;;
+              *) other=$((other + 1)); echo "failed otherwise: $name" ;;
+            esac
+          done <<<"$jobs"
+          if [ "$lost" -gt 0 ] && [ "$other" = 0 ]; then
+            gh run rerun "$RUN" --failed
+            say="Run $RUN: $lost job(s) lost their runner and nothing else failed. Started again."
+          else
+            say="Run $RUN: $lost job(s) lost their runner, $other failed otherwise. Not started again."
+          fi
+          echo "$say"
+          echo "$say" >>"$GITHUB_STEP_SUMMARY"
