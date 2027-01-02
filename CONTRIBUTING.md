@@ -351,6 +351,11 @@ With the default Cargo output directory, run
 installation or its `Data` folder, followed by `--check`, to check the
 installation without starting a game.
 
+The `play` profile builds fast and runs slower. Measure frame times on
+the optimized build, `--profile play-opt`, which has the settings the
+packages ship. It gives `target/play-opt/nv-viewer`
+(`target\play-opt\nv-viewer.exe` on Windows).
+
 ### Run a source build on Linux or macOS
 
 The [launcher script](distribution/unix/play.sh) keeps MCI's saves and

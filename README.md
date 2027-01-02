@@ -58,7 +58,7 @@ includes the game or its add-ons.
 
 ## Roadmap
 
-Updated 2026-12-31
+Updated 2027-01-02
 
 ### Project Purity: MCI 1.0
 
@@ -74,12 +74,12 @@ milestones from Foundations through Release lead to MCI 1.0.
 
 | Milestone | Status | Tasks done | What we're working toward |
 | --- | --- | --- | --- |
-| Foundations | In progress | 4 of 6 | Agree on what to preserve, how the engine fits together and how people can contribute. |
-| Baseline | In progress | 12 of 16 | Bring in the nv-rs code, map its limits and dependencies, and set up repeatable comparisons with the original game. |
-| Engine review | In progress | 28 of 84 | Review the converted code and split it into readable modules. Remove unnecessary dependencies. Move game data beyond the 32-bit memory limit. |
-| Game testing | In progress | 8 of 65 | Play through the game, load old saves, try mods with and without xNVSE plugins, and check for stutter on the same hardware. |
-| Release | In progress | 1 of 9 | Test installation and recovery, check credits and licenses, then verify the MCI 1.0 downloads against the build we tested. |
-| After the first release | Planned | 0 of 4 | Explore optional fixes for the original game's bugs that won't interfere with mods. Explore engine modules that players can install separately. |
+| Foundations | Done | 5 of 5 | Agree on what to preserve, how the engine fits together and how people can contribute. |
+| Baseline | In progress | 13 of 16 | Bring in the nv-rs code, map its limits and dependencies, and set up repeatable comparisons with the original game. |
+| Engine review | In progress | 31 of 68 | Split the platform layer and the renderer into readable modules, beginning with one part as a test that the split works and mods keep working. Move game data that plugins can't reach out of the 32-bit space. Remove code and dependencies we don't need. |
+| Game testing | In progress | 10 of 43 | Compare the game with the original, get your own xNVSE plugins working, use more processor cores where a measurement shows it helps, and find the causes of stutter. |
+| Release | In progress | 1 of 12 | Build one release candidate, check it with mod lists and old saves, check credits and licenses, then verify the MCI 1.0 downloads against the build we tested. |
+| After the first release | Planned | 0 of 1 | Keep the sound recording tool from stalling the game when its disk is slow. Rough goals, with no promise: optional fixes for the original game's bugs that don't interfere with mods, and engine modules that players can install separately. |
 
 ### Mods in MCI 1.0
 
@@ -98,8 +98,9 @@ test each fix with mods before bringing it back.
 Our [automated load order tests](crates/esm/tests/mods.rs) use small
 `.esm` and `.esp` files made for the tests.
 
-Work can overlap. The counts track completed tasks, which vary in size
-and can change as we find problems. They don't predict a release date.
+Work can overlap. The counts track tasks with a clear end, not rough
+goals. Tasks vary in size and can change as we find problems. The counts
+don't predict a release date.
 [See the roadmap on the website](https://mojaveconservationinitiative.org/#roadmap)
 or [follow recent changes](https://github.com/phase-1ne/mojave-ci/commits/main/).
 
